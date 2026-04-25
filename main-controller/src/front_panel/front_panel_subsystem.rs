@@ -43,35 +43,33 @@ impl FrontPanelSubsystem {
             exti::InterruptHandler<<<P as ExtiPin>::ExtiChannel as Channel>::IRQ>,
         >,
 
-        sai2_b: sai::SubBlock<'static, stm_peripherals::SAI2, sai::B>,
-        sai2_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
-        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
-        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
-        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
-        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
-        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
-        sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
-        sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
+        sai_peri: Peri<'static, stm_peripherals::SAI1>,
+        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
+        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
+        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
+        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
+        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
+        sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
+        sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
         crc_peripheral: Peri<'static, CRC_PERI>,
     ) {
         static SPI_LINK: StaticCell<Mutex<ThreadModeRawMutex, ControlBus>> = StaticCell::new();
 
         let control_bus_instance = ControlBus::new(
-            spi_bus, bus_mosi, bus_miso, bus_sck, bus_dma_tx, bus_dma_rx, bus_cs_pin,
+            spi_bus,
+            bus_mosi,
+            bus_miso,
+            bus_sck,
+            bus_dma_tx,
+            bus_dma_rx,
+            bus_cs_pin,
             crc_peripheral,
         );
         let bus = SPI_LINK.init(Mutex::new(control_bus_instance));
 
+        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         let audio = Audio::new(
-            bus,
-            sai2_b,
-            sai2_a,
-            sai_sck,
-            sai_sd_b,
-            sai_sd_a,
-            sai_fs,
-            sai_mclk,
-            sai_dma_b,
+            bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b,
             sai_dma_a,
         );
         let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Up, alert_irqs);

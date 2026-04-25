@@ -1,11 +1,17 @@
 use embassy_executor::Spawner;
 use embassy_stm32::gpio::Pin;
-use embassy_stm32::i2c::{ErrorInterruptHandler, EventInterruptHandler, RxDma as I2cRxDma, TxDma as I2cTxDma};
 use embassy_stm32::i2c::{self, mode as i2c_mode, I2c, SclPin, SdaPin};
+use embassy_stm32::i2c::{
+    ErrorInterruptHandler, EventInterruptHandler, RxDma as I2cRxDma, TxDma as I2cTxDma,
+};
 use embassy_stm32::mode;
-use embassy_stm32::peripherals::{self as stm_peripherals, GPDMA1_CH6, GPDMA1_CH7, IWDG, PA0, PB13, PB14, RTC as RTC_PERI, TIM2, UCPD1};
+use embassy_stm32::peripherals::{
+    self as stm_peripherals, GPDMA1_CH6, GPDMA1_CH7, IWDG, PB13, PB14, RTC as RTC_PERI, TIM4,
+    UCPD1,
+};
 use embassy_stm32::rtc::{Rtc, RtcConfig, RtcTimeProvider};
 use embassy_stm32::spi::{self, CkPin, MckPin, MosiPin, TxDma, WsPin};
+use embassy_stm32::timer::{Ch1, TimerPin};
 use embassy_stm32::usb;
 use embassy_stm32::{interrupt, Peri};
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
@@ -18,7 +24,9 @@ use crate::control_board::modules::fan::Fan;
 use crate::control_board::modules::ptt_button::PttButton;
 use crate::control_board::modules::usb::Usb;
 use crate::control_board::modules::watchdog::Watchdog;
-use crate::control_board::tasks::{audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task};
+use crate::control_board::tasks::{
+    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task,
+};
 use crate::control_board::{modules::power_control::PowerControl, tasks::power_tasks};
 use crate::i2c_map::ControlBoardI2cMap;
 
@@ -55,8 +63,8 @@ impl ControlBoardSybstem {
 
         status_led_pin: Peri<'static, impl Pin>,
 
-        fan_tim: Peri<'static, TIM2>,
-        fan_pin: Peri<'static, PA0>,
+        fan_tim: Peri<'static, TIM4>,
+        fan_pin: Peri<'static, impl TimerPin<TIM4, Ch1>>,
 
         rtc_peri: Peri<'static, RTC_PERI>,
 
@@ -101,16 +109,21 @@ impl ControlBoardSybstem {
             i2c_map.ina228_pa,
             i2c_map.ina228_3v3,
         );
-        let audio = Audio::new(
-            spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma,
-        );
+        let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma);
 
         let fan = Fan::new(fan_tim, fan_pin);
 
         status_led::create_task(spawner, status_led_pin);
         power_tasks::create_tasks(spawner, power_control);
         audio_tasks::create_tasks(spawner, audio).await;
-        ucpd_task::create_tasks(spawner, ucpd_peri, ucpd_cc1, ucpd_cc2, ucpd_rx_dma, ucpd_tx_dma);
+        ucpd_task::create_tasks(
+            spawner,
+            ucpd_peri,
+            ucpd_cc1,
+            ucpd_cc2,
+            ucpd_rx_dma,
+            ucpd_tx_dma,
+        );
         fan_task::create_task(spawner, fan);
 
         let watchdog = Watchdog::new(iwdg_peri, 4_000_000);

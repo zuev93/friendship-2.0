@@ -16,12 +16,11 @@ use static_cell::StaticCell;
 use crate::i2c_map::MainI2cMap;
 use crate::main_board::{
     modules::{
-        audio_panel::AudioPanel, crystal_filter::CrystalFilter,
-        if_amplifier::IfAmplifier, mixer::Mixer,
+        audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
+        mixer::Mixer,
     },
     tasks::{
-        audio::audio_panel_task, crystal_filter,
-        if_amplifier_tasks, mixer_tasks::mixer_tasks,
+        audio::audio_panel_task, crystal_filter, if_amplifier_tasks, mixer_tasks::mixer_tasks,
     },
 };
 use common::drivers::si5351::Si5351;
@@ -40,15 +39,14 @@ impl MainBoardSubsystem {
         scl: Peri<'static, impl SclPin<T1>>,
         i2c_txdma: Peri<'static, impl I2cTxDma<T1>>,
         i2c_rxdma: Peri<'static, impl I2cRxDma<T1>>,
-        sai1_a: sai::SubBlock<'static, stm_peripherals::SAI1, sai::A>,
-        sai1_b: sai::SubBlock<'static, stm_peripherals::SAI1, sai::B>,
-        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
-        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
-        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
-        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
-        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
-        sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
-        sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
+        sai_peri: Peri<'static, stm_peripherals::SAI2>,
+        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
+        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
+        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
+        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
+        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
+        sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
+        sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) {
         let mut i2c_config = i2c::Config::default();
         i2c_config.sda_pullup = true;
@@ -71,14 +69,15 @@ impl MainBoardSubsystem {
                 main_i2c_map.if_amp_ads1015_rssi,
             ),
         );
+        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         audio_panel_task::create_tasks(
             spawner,
             AudioPanel::new(
                 i2c_mutex,
                 main_i2c_map.audio_cs4272,
                 main_i2c_map.audio_panel_pca9534,
-                sai1_a,
-                sai1_b,
+                sai_a,
+                sai_b,
                 sai_sck,
                 sai_sd_a,
                 sai_sd_b,
@@ -97,6 +96,5 @@ impl MainBoardSubsystem {
                 main_i2c_map.filter_nb_mcp4725,
             ),
         );
-
     }
 }

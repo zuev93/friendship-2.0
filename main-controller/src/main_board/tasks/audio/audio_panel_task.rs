@@ -13,8 +13,8 @@ use crate::{
 };
 use druzhba_macros::instrumented;
 
-type SaiTx = Sai<'static, stm_peripherals::SAI1, u32>;
-type SaiRx = Sai<'static, stm_peripherals::SAI1, u32>;
+type SaiTx = Sai<'static, stm_peripherals::SAI2, u32>;
+type SaiRx = Sai<'static, stm_peripherals::SAI2, u32>;
 
 static AUDIO_PANEL: StaticCell<AudioPanel> = StaticCell::new();
 

@@ -45,7 +45,7 @@ impl PeripheralsSubsystem {
 
         lpf_tasks::create_tasks(
             spawner,
-            Lpf::new(i2c_mutex, i2c_map.lpf_gpio, i2c_map.lpf_ads1115, cordic),
+            Lpf::new(i2c_mutex, i2c_map.lpf_gpio, i2c_map.lpf_ads1015, cordic),
         );
         spawner.must_spawn(bpf_task(Bpf::new(
             i2c_mutex,

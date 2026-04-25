@@ -1,9 +1,9 @@
 use embassy_stm32::gpio::OutputType;
-use embassy_stm32::peripherals::{PA0, TIM2};
+use embassy_stm32::peripherals::TIM4;
 use embassy_stm32::time::Hertz;
 use embassy_stm32::timer::low_level::CountingMode;
 use embassy_stm32::timer::simple_pwm::{PwmPin, SimplePwm};
-use embassy_stm32::timer::Channel;
+use embassy_stm32::timer::{Ch1, Channel, TimerPin};
 use embassy_stm32::Peri;
 
 const FAN_PWM_FREQ: Hertz = Hertz(25_000);
@@ -16,12 +16,12 @@ const DUTY_MIN: u8 = 30;
 const DUTY_MAX: u8 = 100;
 
 pub struct Fan {
-    pwm: SimplePwm<'static, TIM2>,
+    pwm: SimplePwm<'static, TIM4>,
     running: bool,
 }
 
 impl Fan {
-    pub fn new(tim: Peri<'static, TIM2>, pin: Peri<'static, PA0>) -> Self {
+    pub fn new(tim: Peri<'static, TIM4>, pin: Peri<'static, impl TimerPin<TIM4, Ch1>>) -> Self {
         let ch1_pin = PwmPin::new(pin, OutputType::PushPull);
         let pwm = SimplePwm::new(
             tim,

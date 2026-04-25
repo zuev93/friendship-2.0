@@ -8,7 +8,7 @@ use crate::control_board::events::{
 };
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripherialI2c, PeripherialI2cMutex};
-use common::drivers::ads1115::{ADS1115, ADS1115Config};
+use common::drivers::ads1015::ADS1015;
 use common::drivers::mcp4725::MCP4725;
 
 const FINAL_TARGET_IDQ_MA: i32 = 150;
@@ -29,7 +29,7 @@ const NTC_B: f32 = 3455.0;
 const PULL_UP_R: f32 = 10000.0;
 const VCC: f32 = 3.3;
 const ADC_FSR: f32 = 4.096;
-const ADC_MAX: f32 = 32768.0;
+const ADC_MAX: f32 = 2048.0;
 
 const CALIBRATION_TEMP_DRIFT_C: i16 = 15;
 
@@ -58,7 +58,7 @@ impl CalibrationState {
 pub struct HfAmp {
     driver_dac: MCP4725<PeripherialI2c>,
     final_dac: MCP4725<PeripherialI2c>,
-    adc: ADS1115<PeripherialI2c>,
+    adc: ADS1015<PeripherialI2c>,
     adc_initialized: bool,
     mode: Mode,
     cal: CalibrationState,
@@ -79,7 +79,7 @@ impl HfAmp {
         Self {
             driver_dac: MCP4725::new(driver_dac_addr.into(), i2c),
             final_dac: MCP4725::new(final_dac_addr.into(), i2c),
-            adc: ADS1115::new(adc_addr.into(), ADS1115Config::default(), i2c),
+            adc: ADS1015::new(adc_addr.into(), i2c),
             adc_initialized: false,
             mode: Mode::StandBy,
             cal: CalibrationState::new(),
@@ -305,7 +305,7 @@ impl HfAmp {
             self.adc
                 .init()
                 .await
-                .map_err(|_| "HfAmp: ADS1115 init failed")?;
+                .map_err(|_| "HfAmp: ADS1015 init failed")?;
             self.adc_initialized = true;
         }
 

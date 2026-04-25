@@ -1,6 +1,5 @@
 use embassy_executor::Spawner;
 use embassy_stm32::exti::{self};
-use embassy_stm32::sai;
 use embassy_stm32::{
     bind_interrupts,
     i2c::{self},
@@ -26,6 +25,8 @@ use crate::{
 bind_interrupts!(pub struct Irqs {
     I2C1_EV => i2c::EventInterruptHandler<stm_peripherals::I2C1>;
     I2C1_ER => i2c::ErrorInterruptHandler<stm_peripherals::I2C1>;
+    I2C2_EV => i2c::EventInterruptHandler<stm_peripherals::I2C2>;
+    I2C2_ER => i2c::ErrorInterruptHandler<stm_peripherals::I2C2>;
     I2C3_EV => i2c::EventInterruptHandler<stm_peripherals::I2C3>;
     I2C3_ER => i2c::ErrorInterruptHandler<stm_peripherals::I2C3>;
     I2C4_EV => i2c::EventInterruptHandler<stm_peripherals::I2C4>;
@@ -83,25 +84,21 @@ impl Hardware {
         let irqs = Irqs;
         let i2c_map = I2cMap::new();
 
-        let (sai1_a, sai1_b) = sai::split_subblocks(p.SAI1);
-        let (sai2_a, sai2_b) = sai::split_subblocks(p.SAI2);
-
         MainBoardSubsystem::init_subsystem(
             spawner,
             i2c_map.main,
             irqs,
-            p.I2C1,
-            p.PB9,
-            p.PB8,
+            p.I2C4,
+            p.PD13,
+            p.PD12,
             p.GPDMA1_CH0,
             p.GPDMA1_CH1,
-            sai1_a,
-            sai1_b,
-            p.PE5,
-            p.PE6,
-            p.PE3,
-            p.PE4,
-            p.PE2,
+            p.SAI2,
+            p.PE12,
+            p.PD11,
+            p.PE11,
+            p.PE13,
+            p.PE14,
             p.GPDMA1_CH2,
             p.GPDMA1_CH3,
         )
@@ -119,13 +116,12 @@ impl Hardware {
             p.PC13,
             p.EXTI13,
             irqs,
-            sai2_b,
-            sai2_a,
-            p.PE12,
-            p.PE11,
-            p.PD11,
-            p.PE13,
-            p.PE14,
+            p.SAI1,
+            p.PE5,
+            p.PE6,
+            p.PE3,
+            p.PE4,
+            p.PE2,
             p.GPDMA2_CH0,
             p.GPDMA2_CH1,
             p.CRC,
@@ -135,9 +131,9 @@ impl Hardware {
         ControlBoardSybstem::init_subsystem(
             spawner,
             i2c_map.control_board,
-            p.PB0,
+            p.PD14,
             p.PB2,
-            p.PB1,
+            p.PD15,
             p.I2C3,
             p.PC9,
             p.PA8,
@@ -146,7 +142,7 @@ impl Hardware {
             irqs,
             p.SPI2,
             p.PB15,
-            p.PB12,
+            p.PA3,
             p.PA9,
             p.PC6,
             p.GPDMA2_CH2,
@@ -156,13 +152,13 @@ impl Hardware {
             p.GPDMA1_CH6,
             p.GPDMA1_CH7,
             p.PA15,
-            p.TIM2,
-            p.PA0,
+            p.TIM4,
+            p.PB6,
             p.RTC,
             p.IWDG,
             p.PD0,
             p.PD1,
-            p.PC0,
+            p.PA10,
             p.USB,
             p.PA12,
             p.PA11,
@@ -174,9 +170,9 @@ impl Hardware {
         PeripheralsSubsystem::init_subsystem(
             spawner,
             i2c_map.peripherals,
-            p.I2C4,
-            p.PB7,
-            p.PB6,
+            p.I2C2,
+            p.PB12,
+            p.PB10,
             p.GPDMA2_CH4,
             p.GPDMA2_CH5,
             irqs,

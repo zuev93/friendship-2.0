@@ -12,14 +12,14 @@ use static_cell::StaticCell;
 
 static TX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
 static RX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
-static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI1, u32>> = StaticCell::new();
-static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI1, u32>> = StaticCell::new();
+static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
+static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
 
 pub struct AudioPanel {
     audio_codec: Cs4272<MainBoardI2C>,
     io: PCA9534<MainBoardI2C>,
-    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u32>>,
-    sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u32>>,
+    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
+    sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
 }
 
 impl AudioPanel {
@@ -27,15 +27,15 @@ impl AudioPanel {
         i2c: &'static MainBoardI2CMutex,
         cs4272_addr: I2cAddress,
         pca9534_addr: I2cAddress,
-        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI1, sai::A>,
-        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI1, sai::B>,
-        sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
-        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
-        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
-        fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
-        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
-        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
-        dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
+        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
+        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI2, sai::B>,
+        sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
+        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
+        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
+        fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
+        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
+        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
+        dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) -> Self {
         let cs4272 = Cs4272::new(cs4272_addr.into(), i2c);
         let pca9534 = PCA9534::new(pca9534_addr.into(), i2c);
@@ -79,9 +79,16 @@ impl AudioPanel {
         let rx_buffer = RX_BUFFER.init([0u32; ADC_BUFFER_SIZE]);
 
         let sai_tx = Sai::new_asynchronous_with_mclk(
-            sub_block_a, sck, sd_a, fs, mclk, dma_a, tx_buffer, tx_config,
+            sub_block_b,
+            sck,
+            sd_b,
+            fs,
+            mclk,
+            dma_b,
+            tx_buffer,
+            tx_config,
         );
-        let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, rx_config);
+        let sai_rx = Sai::new_synchronous(sub_block_a, sd_a, dma_a, rx_buffer, rx_config);
 
         let sai_tx = SAI_TX.init(sai_tx);
         let sai_rx = SAI_RX.init(sai_rx);
@@ -100,24 +107,20 @@ impl AudioPanel {
                 self.set_mute(false).await?;
                 self.set_signal_detector_to_adc().await
             }
-            Mode::Tx => {
-                self.set_signal_detector_to_dac().await
-            }
+            Mode::Tx => self.set_signal_detector_to_dac().await,
             Mode::WarmUp => {
                 self.init().await?;
                 self.set_hpf(false).await
             }
-            Mode::StandBy => {
-                self.set_mute(true).await
-            }
+            Mode::StandBy => self.set_mute(true).await,
         }
     }
 
     pub fn split_sai(
         &mut self,
     ) -> (
-        &'static mut Sai<'static, stm_peripherals::SAI1, u32>,
-        &'static mut Sai<'static, stm_peripherals::SAI1, u32>,
+        &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
+        &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
     ) {
         let tx = self.sai_tx.take().expect("SAI TX already split");
         let rx = self.sai_rx.take().expect("SAI RX already split");

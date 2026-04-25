@@ -1,19 +1,19 @@
 /*
  * LPF (Low Pass Filter) Module
- * Controls low-pass filters (TCA9555) and reads coupler power/VSWR (ADS1115) on the same board.
+ * Controls low-pass filters (TCA9555) and reads coupler power/VSWR (ADS1015) on the same board.
  * TCA9555 pins are routed through ULN2002 Darlington drivers to relay coils.
  * Pin mapping is non-linear due to PCB routing through two ULN2002 chips (U4, U6).
- * ADS1115: AIN0 = forward voltage (AD8307 log detector), AIN1 = reflected voltage (AD8307 log detector)
+ * ADS1015: AIN0 = forward voltage (AD8307 log detector), AIN1 = reflected voltage (AD8307 log detector)
  */
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
 use crate::app::types::{CouplerMetrics, Frequency, Mode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripherialI2c, PeripherialI2cMutex};
-use common::drivers::ads1115::{ADS1115Config, ADS1115};
+use common::drivers::ads1015::ADS1015;
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
-const ADC_V_PER_COUNT: f32 = 4.096 / 32768.0;
+const ADC_V_PER_COUNT: f32 = 4.096 / 2048.0;
 
 const AD8307_SLOPE_V_PER_DB: f32 = 0.025;
 const AD8307_INTERCEPT_DBM: f32 = -84.0;
@@ -119,7 +119,7 @@ impl LpfFilter {
 pub struct Lpf {
     config: LpfConfig,
     gpio: TCA9555<PeripherialI2c>,
-    adc: ADS1115<PeripherialI2c>,
+    adc: ADS1015<PeripherialI2c>,
     coupler_initialized: bool,
     mode: Mode,
     frequency: Frequency,
@@ -130,13 +130,13 @@ impl Lpf {
     pub fn new(
         i2c: PeripherialI2cMutex,
         gpio_addr: I2cAddress,
-        ads1115_addr: I2cAddress,
+        ads1015_addr: I2cAddress,
         cordic: &'static CordicMutex,
     ) -> Self {
         Self {
             config: LpfConfig::default(),
             gpio: TCA9555::new(gpio_addr.into(), i2c),
-            adc: ADS1115::new(ads1115_addr.into(), ADS1115Config::default(), i2c),
+            adc: ADS1015::new(ads1015_addr.into(), i2c),
             coupler_initialized: false,
             mode: Mode::StandBy,
             frequency: 0,
@@ -159,7 +159,7 @@ impl Lpf {
             self.adc
                 .init()
                 .await
-                .map_err(|_| "Failed to init ADS1115 on LPF")?;
+                .map_err(|_| "Failed to init ADS1015 on LPF")?;
             self.coupler_initialized = true;
         }
 

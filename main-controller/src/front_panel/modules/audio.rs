@@ -10,13 +10,13 @@ use crate::front_panel::types::ControlBusType;
 
 static TX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
 static RX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
-static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI2, u16>> = StaticCell::new();
-static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u16>> = StaticCell::new();
+static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
+static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
 
 pub struct Audio {
     control_bus: ControlBusType,
-    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u16>>,
-    sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u16>>,
+    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
+    sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
     volume_percent: u8,
     mic_gain_percent: u8,
 }
@@ -24,15 +24,15 @@ pub struct Audio {
 impl Audio {
     pub fn new(
         control_bus: ControlBusType,
-        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI2, sai::B>,
-        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
-        sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
-        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
-        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
-        fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
-        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
-        dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
-        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
+        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI1, sai::B>,
+        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI1, sai::A>,
+        sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
+        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
+        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
+        fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
+        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
+        dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
+        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
     ) -> Self {
         let mut tx_config = sai::Config::new();
         tx_config.mode = sai::Mode::Master;
@@ -73,9 +73,16 @@ impl Audio {
         let rx_buffer = RX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
 
         let sai_tx = Sai::new_asynchronous_with_mclk(
-            sub_block_b, sck, sd_b, fs, mclk, dma_b, tx_buffer, tx_config,
+            sub_block_a,
+            sck,
+            sd_a,
+            fs,
+            mclk,
+            dma_a,
+            tx_buffer,
+            tx_config,
         );
-        let sai_rx = Sai::new_synchronous(sub_block_a, sd_a, dma_a, rx_buffer, rx_config);
+        let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, rx_config);
 
         let sai_tx = SAI_TX.init(sai_tx);
         let sai_rx = SAI_RX.init(sai_rx);
@@ -120,8 +127,8 @@ impl Audio {
     pub fn split_sai(
         &mut self,
     ) -> (
-        &'static mut Sai<'static, stm_peripherals::SAI2, u16>,
-        &'static mut Sai<'static, stm_peripherals::SAI2, u16>,
+        &'static mut Sai<'static, stm_peripherals::SAI1, u16>,
+        &'static mut Sai<'static, stm_peripherals::SAI1, u16>,
     ) {
         let tx = self.sai_tx.take().expect("SAI TX already split");
         let rx = self.sai_rx.take().expect("SAI RX already split");
