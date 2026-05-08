@@ -1,11 +1,12 @@
+use common::PlatformMutex;
 use embassy_stm32::{
     i2c::{mode as i2c_mode, I2c},
     mode::{self},
 };
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_sync::mutex::Mutex;
 
 pub type MainBoardI2C = I2c<'static, mode::Async, i2c_mode::Master>;
-pub type MainBoardI2CMutex = Mutex<ThreadModeRawMutex, MainBoardI2C>;
+pub type MainBoardI2cMutex = &'static Mutex<PlatformMutex, MainBoardI2C>;
 
 /// RSSI value in dBm (decibels relative to 1 milliwatt)
 /// Typical range for HF receiver: -120 dBm (weak) to -20 dBm (very strong)

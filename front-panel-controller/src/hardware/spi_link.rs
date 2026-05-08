@@ -1,12 +1,12 @@
+use druzhba_common::spi_protocol::PACKET_SIZE;
 use embassy_stm32::{
     gpio::{Level, Output, Pin, Speed},
-    mode,
-    peripherals::*,
-    spi::{self, CsPin, MisoPin, MosiPin, SckPin, Spi},
-    Peri,
+    interrupt,
+    spi::{self, CsPin, MisoPin, MosiPin, RxDma, SckPin, Spi, TxDma},
+    time::Hertz,
 };
 
-pub type SpiSlaveInstance = Spi<'static, mode::Async, spi::mode::Slave>;
+pub type SpiSlaveInstance = Spi<'static, embassy_stm32::mode::Async, spi::mode::Slave>;
 
 pub struct SpiLink {
     pub spi: SpiSlaveInstance,
@@ -14,24 +14,31 @@ pub struct SpiLink {
 }
 
 impl SpiLink {
-    pub fn new(
-        spi1: Peri<'static, SPI1>,
-        sck: Peri<'static, impl SckPin<SPI1>>,
-        mosi: Peri<'static, impl MosiPin<SPI1>>,
-        miso: Peri<'static, impl MisoPin<SPI1>>,
-        nss: Peri<'static, impl CsPin<SPI1>>,
-        tx_dma: Peri<'static, GPDMA1_CH3>,
-        rx_dma: Peri<'static, GPDMA1_CH4>,
-        link_alert_pin: Peri<'static, impl Pin>,
+    pub fn new<T: spi::Instance, D1: TxDma<T>, D2: RxDma<T>>(
+        spi_peri: embassy_stm32::Peri<'static, T>,
+        sck: embassy_stm32::Peri<'static, impl SckPin<T>>,
+        mosi: embassy_stm32::Peri<'static, impl MosiPin<T>>,
+        miso: embassy_stm32::Peri<'static, impl MisoPin<T>>,
+        nss: embassy_stm32::Peri<'static, impl CsPin<T>>,
+        tx_dma: embassy_stm32::Peri<'static, D1>,
+        rx_dma: embassy_stm32::Peri<'static, D2>,
+        link_alert: Output<'static>,
+        irqs: impl interrupt::typelevel::Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
+            + interrupt::typelevel::Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
+            + 'static,
     ) -> Self {
-        let mut config = spi::Config::default();
-        config.mode = spi::MODE_3;
+        let mut spi_config = spi::Config::default();
+        spi_config.frequency = Hertz(4_000_000);
+        spi_config.mode = spi::MODE_3;
+        spi_config.nss_polarity = spi::SlaveSelectPolarity::ActiveHigh;
+        spi_config.crc_enabled = true;
+        spi_config.crc_polynomial = 0x8005;
+        spi_config.crc_size = 15;
 
-        let spi = Spi::new_slave(spi1, sck, mosi, miso, nss, tx_dma, rx_dma, config);
+        let spi = Spi::new_slave(
+            spi_peri, sck, mosi, miso, nss, tx_dma, rx_dma, irqs, spi_config,
+        );
 
-        Self {
-            spi,
-            link_alert: Output::new(link_alert_pin, Level::Low, Speed::High),
-        }
+        Self { spi, link_alert }
     }
 }

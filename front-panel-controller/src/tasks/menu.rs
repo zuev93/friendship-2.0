@@ -1,9 +1,11 @@
 use core::fmt::Write;
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use heapless::String;
 
 use druzhba_front_panel_controller::state::error_log::ErrorLog;
-use druzhba_front_panel_controller::state::menu::{MenuCommand, MenuItemView, MenuScreen, MenuScreenSignal, MENU_EVENTS};
+use druzhba_front_panel_controller::state::menu::{
+    MenuCommand, MenuItemView, MenuScreen, MenuScreenSignal, MENU_EVENTS,
+};
 
 struct MenuItem {
     label: &'static str,
@@ -20,16 +22,26 @@ static ROOT_ITEMS: &[MenuItem] = &[
     MenuItem {
         label: "Radio Info",
         kind: MenuItemKind::Submenu(&[
-            MenuItem { label: "Frequency", kind: MenuItemKind::Info("") },
-            MenuItem { label: "Mode", kind: MenuItemKind::Info("") },
-            MenuItem { label: "Band", kind: MenuItemKind::Info("") },
+            MenuItem {
+                label: "Frequency",
+                kind: MenuItemKind::Info(""),
+            },
+            MenuItem {
+                label: "Mode",
+                kind: MenuItemKind::Info(""),
+            },
+            MenuItem {
+                label: "Band",
+                kind: MenuItemKind::Info(""),
+            },
         ]),
     },
     MenuItem {
         label: "Hardware",
-        kind: MenuItemKind::Submenu(&[
-            MenuItem { label: "FW Version", kind: MenuItemKind::Info("0.1.0") },
-        ]),
+        kind: MenuItemKind::Submenu(&[MenuItem {
+            label: "FW Version",
+            kind: MenuItemKind::Info("0.1.0"),
+        }]),
     },
     MenuItem {
         label: "Error Log",
@@ -152,8 +164,12 @@ async fn build_error_log_screen(state: &MenuState, error_log: &ErrorLog) -> Menu
     }
 }
 
-pub fn spawn_tasks(spawner: &Spawner, menu_screen_signal: &'static MenuScreenSignal, error_log: &'static ErrorLog) {
-    spawner.must_spawn(menu_task(menu_screen_signal, error_log));
+pub fn spawn_tasks(
+    spawner: SendSpawner,
+    menu_screen_signal: &'static MenuScreenSignal,
+    error_log: &'static ErrorLog,
+) {
+    spawner.spawn(menu_task(menu_screen_signal, error_log).unwrap());
 }
 
 #[embassy_executor::task]

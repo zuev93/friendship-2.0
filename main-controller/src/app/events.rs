@@ -1,4 +1,5 @@
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 
 use crate::consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE};
@@ -12,6 +13,7 @@ use super::types::{
     NrLevel, PaTemperatures, RfGainMode, RfPower, ScanResume, ScanStep, Squelch, SweepRequest,
     TransmitMode, Volume, VoxAntiTrip, VoxDelay, VoxGain, WaterfallLine,
 };
+use crate::app::tasks::arbiters::mode::ModeCommand;
 
 pub static MODE: Watch<ThreadModeRawMutex, Mode, 16> = Watch::new();
 pub static FILTER: Watch<ThreadModeRawMutex, FilterType, 4> = Watch::new();
@@ -97,3 +99,10 @@ pub static CW_SIDETONE_ACTIVE: Watch<ThreadModeRawMutex, bool, 2> = Watch::new()
 pub static CPU_PERCENT: Watch<ThreadModeRawMutex, CpuPercent, 2> = Watch::new();
 pub static RAM_STATS: Watch<ThreadModeRawMutex, RamStats, 2> = Watch::new();
 pub static DISPLAY_FPS: Watch<ThreadModeRawMutex, DisplayFps, 2> = Watch::new();
+
+pub static POWER_READY: Signal<ThreadModeRawMutex, ()> = Signal::new();
+pub static FRONT_PANEL_READY: Signal<ThreadModeRawMutex, ()> = Signal::new();
+pub static MAIN_BOARD_READY: Signal<ThreadModeRawMutex, ()> = Signal::new();
+pub static PERIPHERALS_READY: Signal<ThreadModeRawMutex, ()> = Signal::new();
+
+pub static MODE_CMD: Signal<ThreadModeRawMutex, ModeCommand> = Signal::new();

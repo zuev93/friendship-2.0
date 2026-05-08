@@ -11,7 +11,7 @@ pub fn spawn_tasks(
     wm8940: Wm8940<I2c<'static, mode::Async, i2c::Master>>,
     wm8940_signal: &'static Wm8940Signal,
 ) {
-    spawner.must_spawn(wm8940_task(wm8940, wm8940_signal));
+    spawner.spawn(wm8940_task(wm8940, wm8940_signal).unwrap());
 }
 
 #[embassy_executor::task]

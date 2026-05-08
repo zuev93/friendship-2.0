@@ -1,6 +1,6 @@
 use crate::app::types::{Frequency, Mode, RfGainMode};
 use crate::i2c_map::I2cAddress;
-use crate::peripherals::types::{PeripherialI2c, PeripherialI2cMutex};
+use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::pca9534::{Pin as PcaPin, PCA9534};
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
@@ -207,8 +207,8 @@ impl BpfConfig {
 
 pub struct Bpf {
     config: BpfConfig,
-    tca: TCA9555<PeripherialI2c>,
-    pca: PCA9534<PeripherialI2c>,
+    tca: TCA9555<PeripheralsI2C>,
+    pca: PCA9534<PeripheralsI2C>,
     mode: Mode,
     rf_gain_mode: RfGainMode,
     frequency: Frequency,
@@ -216,7 +216,7 @@ pub struct Bpf {
 
 impl Bpf {
     pub fn new(
-        i2c: PeripherialI2cMutex,
+        i2c: PeripheralsI2cMutex,
         tca_addr: I2cAddress,
         pca_addr: I2cAddress,
     ) -> Self {

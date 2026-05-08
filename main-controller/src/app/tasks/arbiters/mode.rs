@@ -1,13 +1,17 @@
-use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
-use embassy_sync::signal::Signal;
+use druzhba_macros::instrumented;
+use embassy_futures::join::join;
+use embassy_futures::select::{select, Either};
 
-use crate::app::events::MODE;
+use crate::app::events::{
+    FRONT_PANEL_READY, MAIN_BOARD_READY, MODE, MODE_CMD, PERIPHERALS_READY, POWER_READY,
+};
 use crate::app::types::Mode;
 
 pub enum ModeCommand {
     PowerToggle,
+    SetStandBy,
+    SetRx,
     PttFrontPress,
     PttFrontRelease,
     PttRearPress,
@@ -24,12 +28,10 @@ pub enum ModeCommand {
     CwKeyUp,
 }
 
-pub static MODE_CMD: Signal<ThreadModeRawMutex, ModeCommand> = Signal::new();
-
 #[instrumented(TaskId::ModeArbiter)]
 #[embassy_executor::task]
 pub async fn mode_arbiter_task() {
-    let mut mode = Mode::StandBy;
+    let mut mode = Mode::Booting;
     let mut ptt_front = false;
     let mut ptt_rear = false;
     let mut ptt_cat = false;
@@ -38,8 +40,44 @@ pub async fn mode_arbiter_task() {
     let mut vox_active = false;
     let mut cw_key_active = false;
 
+    MODE.sender().send(mode);
+
+    // Barrier 1: Basic system components (Power + UI)
+    join(POWER_READY.wait(), FRONT_PANEL_READY.wait()).await;
+    mode = Mode::StandBy;
+    MODE.sender().send(mode);
+    MODE_CMD.reset();
+
     loop {
-        let cmd = MODE_CMD.wait().await;
+        let cmd = match mode {
+            Mode::StandBy => {
+                let c = MODE_CMD.wait().await;
+                MODE_CMD.reset();
+                match c {
+                    ModeCommand::PowerToggle => c,
+                    _ => continue, // Strictly wait for PowerToggle to leave StandBy
+                }
+            }
+            Mode::WarmUp => {
+                match select(
+                    MODE_CMD.wait(),
+                    join(MAIN_BOARD_READY.wait(), PERIPHERALS_READY.wait()),
+                )
+                .await
+                {
+                    Either::First(c) => {
+                        MODE_CMD.reset();
+                        c
+                    }
+                    Either::Second(_) => ModeCommand::SetRx, // Hardware ready, transition to RX
+                }
+            }
+            _ => {
+                let c = MODE_CMD.wait().await;
+                MODE_CMD.reset();
+                c
+            }
+        };
 
         match cmd {
             ModeCommand::PttFrontPress => ptt_front = true,
@@ -56,15 +94,27 @@ pub async fn mode_arbiter_task() {
             ModeCommand::VoxDeactivate => vox_active = false,
             ModeCommand::CwKeyDown => cw_key_active = true,
             ModeCommand::CwKeyUp => cw_key_active = false,
-            ModeCommand::PowerToggle => {}
+            ModeCommand::PowerToggle | ModeCommand::SetStandBy | ModeCommand::SetRx => {}
         }
 
-        let any_tx = ptt_front || ptt_rear || ptt_cat || ptt_mic
-            || tone_held || vox_active || cw_key_active;
+        let any_tx =
+            ptt_front || ptt_rear || ptt_cat || ptt_mic || tone_held || vox_active || cw_key_active;
 
         let new_mode = match cmd {
             ModeCommand::PowerToggle => {
-                if mode == Mode::StandBy { Mode::WarmUp } else { Mode::StandBy }
+                if mode == Mode::StandBy {
+                    Mode::WarmUp
+                } else {
+                    Mode::StandBy
+                }
+            }
+            ModeCommand::SetStandBy => Mode::StandBy,
+            ModeCommand::SetRx => {
+                if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
+                    Mode::Rx
+                } else {
+                    mode
+                }
             }
             ModeCommand::PttFrontPress
             | ModeCommand::PttRearPress
@@ -73,7 +123,11 @@ pub async fn mode_arbiter_task() {
             | ModeCommand::TonePress
             | ModeCommand::VoxActivate
             | ModeCommand::CwKeyDown => {
-                if mode == Mode::Rx { Mode::Tx } else { continue; }
+                if mode == Mode::Rx {
+                    Mode::Tx
+                } else {
+                    mode
+                }
             }
             ModeCommand::PttFrontRelease
             | ModeCommand::PttRearRelease
@@ -82,10 +136,17 @@ pub async fn mode_arbiter_task() {
             | ModeCommand::ToneRelease
             | ModeCommand::VoxDeactivate
             | ModeCommand::CwKeyUp => {
-                if mode == Mode::Tx && !any_tx { Mode::Rx } else { continue; }
+                if mode == Mode::Tx && !any_tx {
+                    Mode::Rx
+                } else {
+                    mode
+                }
             }
         };
-        mode = new_mode;
-        MODE.sender().send(mode);
+
+        if new_mode != mode {
+            mode = new_mode;
+            MODE.sender().send(mode);
+        }
     }
 }

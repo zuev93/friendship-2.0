@@ -1,6 +1,7 @@
 use embassy_futures::select::{select, select4, Either, Either4};
 use embassy_time::Timer;
 
+use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
         BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, FILTER, FREQUENCY, IF_GAIN_MODE,
@@ -8,13 +9,10 @@ use crate::{
     },
     app::types::{Band, ClarifierMode, IfGainMode, Mode, RfGainMode, TransmitMode},
     front_panel::{
-        events::CURSOR_STATE,
-        tasks::spi_receiver::handle_response_packet,
-        types::ControlBusType,
+        events::CURSOR_STATE, tasks::spi_receiver::handle_response_packet, types::ControlBusType,
     },
     main_board::events::CURRENT_RSSI2,
 };
-use crate::runtime_stats::TaskId;
 use common::protocol_types::RadioStateCommand;
 use druzhba_macros::instrumented;
 

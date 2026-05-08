@@ -17,10 +17,10 @@ embedded-hal-bus = { workspace = true }
 # Utilities
 ufmt = { workspace = true }
 heapless = { workspace = true }
+defmt = { workspace = true}
 
 [target.'cfg(not(target_os = "none"))'.dependencies]
 critical-section = { version = "1", features = ["std"] }
 
 [lints.rust]
 warnings = "deny"
-

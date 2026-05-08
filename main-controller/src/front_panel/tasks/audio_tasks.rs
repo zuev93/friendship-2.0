@@ -21,9 +21,9 @@ static AUDIO_PANEL: StaticCell<Audio> = StaticCell::new();
 pub async fn create_tasks(spawner: Spawner, audio: Audio) {
     let audio_panel = AUDIO_PANEL.init(audio);
     let (sai_tx, sai_rx) = audio_panel.split_sai();
-    spawner.must_spawn(audio_panel_sai_mic_task(sai_rx));
-    spawner.must_spawn(audio_panel_sai_headphones_task(sai_tx));
-    spawner.must_spawn(control_task(audio_panel));
+    spawner.spawn(audio_panel_sai_mic_task(sai_rx).unwrap());
+    spawner.spawn(audio_panel_sai_headphones_task(sai_tx).unwrap());
+    spawner.spawn(control_task(audio_panel).unwrap());
 }
 
 #[embassy_executor::task]

@@ -9,7 +9,7 @@
 use crate::app::cordic_math::{with_cordic, CordicMutex};
 use crate::app::types::{CouplerMetrics, Frequency, Mode};
 use crate::i2c_map::I2cAddress;
-use crate::peripherals::types::{PeripherialI2c, PeripherialI2cMutex};
+use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::ads1015::ADS1015;
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
@@ -118,8 +118,8 @@ impl LpfFilter {
 
 pub struct Lpf {
     config: LpfConfig,
-    gpio: TCA9555<PeripherialI2c>,
-    adc: ADS1015<PeripherialI2c>,
+    gpio: TCA9555<PeripheralsI2C>,
+    adc: ADS1015<PeripheralsI2C>,
     coupler_initialized: bool,
     mode: Mode,
     frequency: Frequency,
@@ -128,7 +128,7 @@ pub struct Lpf {
 
 impl Lpf {
     pub fn new(
-        i2c: PeripherialI2cMutex,
+        i2c: PeripheralsI2cMutex,
         gpio_addr: I2cAddress,
         ads1015_addr: I2cAddress,
         cordic: &'static CordicMutex,

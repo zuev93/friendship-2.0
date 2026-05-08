@@ -6,6 +6,7 @@ pub mod fps_task;
 pub mod headphones_detect;
 pub mod leds;
 pub mod menu;
+pub mod monitor;
 pub mod render_main;
 pub mod render_meter;
 pub mod render_spectrum;

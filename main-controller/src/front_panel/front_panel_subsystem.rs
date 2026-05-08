@@ -1,9 +1,9 @@
 use embassy_executor::Spawner;
 use embassy_stm32::exti::{self, Channel, ExtiInput};
-use embassy_stm32::gpio::{ExtiPin, Pin, Pull};
-use embassy_stm32::interrupt::typelevel::Binding;
+use embassy_stm32::gpio::{ExtiPin, Level, Output, Pin, Pull, Speed};
+use embassy_stm32::interrupt::typelevel::{self, Binding};
 use embassy_stm32::peripherals as stm_peripherals;
-use embassy_stm32::peripherals::CRC as CRC_PERI;
+
 use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin};
 use embassy_stm32::spi::{self, MisoPin, MosiPin, RxDma, SckPin as SpiSckPin, TxDma};
 use embassy_stm32::Peri;
@@ -27,22 +27,23 @@ use crate::front_panel::tasks::{
 pub struct FrontPanelSubsystem {}
 
 impl FrontPanelSubsystem {
-    pub async fn init_subsystem<T: spi::Instance, P: ExtiPin + Pin>(
+    pub async fn init_subsystem<P: ExtiPin + Pin, D1: TxDma<stm_peripherals::SPI1>, D2: RxDma<stm_peripherals::SPI1>>(
         spawner: Spawner,
-        spi_bus: Peri<'static, T>,
-        bus_mosi: Peri<'static, impl MosiPin<T>>,
-        bus_miso: Peri<'static, impl MisoPin<T>>,
-        bus_sck: Peri<'static, impl SpiSckPin<T>>,
-        bus_dma_tx: Peri<'static, impl TxDma<T>>,
-        bus_dma_rx: Peri<'static, impl RxDma<T>>,
+        spi_bus: Peri<'static, stm_peripherals::SPI1>,
+        bus_mosi: Peri<'static, impl MosiPin<stm_peripherals::SPI1>>,
+        bus_miso: Peri<'static, impl MisoPin<stm_peripherals::SPI1>>,
+        bus_sck: Peri<'static, impl SpiSckPin<stm_peripherals::SPI1>>,
+        bus_dma_tx: Peri<'static, D1>,
+        bus_dma_rx: Peri<'static, D2>,
         bus_cs_pin: Peri<'static, impl Pin>,
         alert_pin: Peri<'static, P>,
         alert_channel: Peri<'static, P::ExtiChannel>,
-        alert_irqs: impl Binding<
-            <<P as ExtiPin>::ExtiChannel as Channel>::IRQ,
-            exti::InterruptHandler<<<P as ExtiPin>::ExtiChannel as Channel>::IRQ>,
-        >,
-
+        irqs: impl Binding<
+                <P::ExtiChannel as Channel>::IRQ,
+                exti::InterruptHandler<<P::ExtiChannel as Channel>::IRQ>,
+            > + Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
+            + Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
+            + 'static,
         sai_peri: Peri<'static, stm_peripherals::SAI1>,
         sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
         sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
@@ -51,11 +52,10 @@ impl FrontPanelSubsystem {
         sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
         sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
         sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
-        crc_peripheral: Peri<'static, CRC_PERI>,
     ) {
         static SPI_LINK: StaticCell<Mutex<ThreadModeRawMutex, ControlBus>> = StaticCell::new();
 
-        let control_bus_instance = ControlBus::new(
+        let mut control_bus_instance = ControlBus::new(
             spi_bus,
             bus_mosi,
             bus_miso,
@@ -63,30 +63,29 @@ impl FrontPanelSubsystem {
             bus_dma_tx,
             bus_dma_rx,
             bus_cs_pin,
-            crc_peripheral,
+            irqs,
         );
         let bus = SPI_LINK.init(Mutex::new(control_bus_instance));
 
         let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         let audio = Audio::new(
-            bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b,
-            sai_dma_a,
+            bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b, sai_dma_a,
         );
-        let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Up, alert_irqs);
-        spawner.must_spawn(spi_receiver_task(bus, alert_input));
+        let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Up, irqs);
+        spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
 
-        spawner.must_spawn(mode_led_task(bus));
-        spawner.must_spawn(transmit_led_task(bus));
-        spawner.must_spawn(agc_mode_led_task(bus));
-        spawner.must_spawn(rf_gain_mode_led_task(bus));
-        spawner.must_spawn(rit_mode_led_task(bus));
-        spawner.must_spawn(tone_led_task(bus));
-        spawner.must_spawn(transmit_mode_led_task(bus));
-        spawner.must_spawn(radio_state_task(bus));
-        spawner.must_spawn(waterfall_sender_task(bus));
-        spawner.must_spawn(menu_sender_task(bus));
-        spawner.must_spawn(cursor_task());
-        spawner.must_spawn(crash_info_sender_task(bus));
-        audio_tasks::create_tasks(spawner, audio).await;
+        spawner.spawn(mode_led_task(bus).unwrap());
+        spawner.spawn(transmit_led_task(bus).unwrap());
+        spawner.spawn(agc_mode_led_task(bus).unwrap());
+        spawner.spawn(rf_gain_mode_led_task(bus).unwrap());
+        spawner.spawn(rit_mode_led_task(bus).unwrap());
+        spawner.spawn(tone_led_task(bus).unwrap());
+        spawner.spawn(transmit_mode_led_task(bus).unwrap());
+        spawner.spawn(radio_state_task(bus).unwrap());
+        spawner.spawn(waterfall_sender_task(bus).unwrap());
+        spawner.spawn(menu_sender_task(bus).unwrap());
+        spawner.spawn(cursor_task().unwrap());
+        spawner.spawn(crash_info_sender_task(bus).unwrap());
+        // audio_tasks::create_tasks(spawner, audio).await;
     }
 }

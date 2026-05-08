@@ -2,7 +2,10 @@ use crate::spi_protocol::{PacketSerializable, PacketType, PACKET_SIZE};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Mode {
+    // Initial boot of the device. At this point we enable only essential systems.
+    Booting,
     StandBy,
+    // Boot before getting ready. At this point we enable all perifery.
     WarmUp,
     Rx,
     Tx,
@@ -98,7 +101,7 @@ impl PacketSerializable for ButtonEvent {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncoderDirection {
     Clockwise,
     CounterClockwise,
@@ -249,10 +252,11 @@ impl PacketSerializable for RadioStateCommand {
         payload[3] = v[0];
         payload[4] = v[1];
         payload[5] = match self.mode {
-            Mode::StandBy => 0,
-            Mode::WarmUp => 1,
-            Mode::Rx => 2,
-            Mode::Tx => 3,
+            Mode::Booting => 0,
+            Mode::StandBy => 1,
+            Mode::WarmUp => 2,
+            Mode::Rx => 3,
+            Mode::Tx => 4,
         };
         payload[6] = match self.transmit_mode {
             TransmitMode::Usb => 0,
@@ -300,10 +304,11 @@ impl PacketSerializable for RadioStateCommand {
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
         let mode = match payload[5] {
-            0 => Mode::StandBy,
-            1 => Mode::WarmUp,
-            2 => Mode::Rx,
-            3 => Mode::Tx,
+            0 => Mode::Booting,
+            1 => Mode::StandBy,
+            2 => Mode::WarmUp,
+            3 => Mode::Rx,
+            4 => Mode::Tx,
             _ => return None,
         };
         let transmit_mode = match payload[6] {

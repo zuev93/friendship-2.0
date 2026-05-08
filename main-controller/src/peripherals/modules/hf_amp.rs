@@ -7,7 +7,7 @@ use crate::control_board::events::{
     RAIL_50V_READY,
 };
 use crate::i2c_map::I2cAddress;
-use crate::peripherals::types::{PeripherialI2c, PeripherialI2cMutex};
+use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::ads1015::ADS1015;
 use common::drivers::mcp4725::MCP4725;
 
@@ -56,9 +56,9 @@ impl CalibrationState {
 }
 
 pub struct HfAmp {
-    driver_dac: MCP4725<PeripherialI2c>,
-    final_dac: MCP4725<PeripherialI2c>,
-    adc: ADS1015<PeripherialI2c>,
+    driver_dac: MCP4725<PeripheralsI2C>,
+    final_dac: MCP4725<PeripheralsI2C>,
+    adc: ADS1015<PeripheralsI2C>,
     adc_initialized: bool,
     mode: Mode,
     cal: CalibrationState,
@@ -70,7 +70,7 @@ pub struct HfAmp {
 
 impl HfAmp {
     pub fn new(
-        i2c: PeripherialI2cMutex,
+        i2c: PeripheralsI2cMutex,
         driver_dac_addr: I2cAddress,
         final_dac_addr: I2cAddress,
         adc_addr: I2cAddress,
@@ -104,7 +104,7 @@ impl HfAmp {
                     .map_err(|_| "HfAmp: final DAC power down failed")?;
                 Ok(())
             }
-            Mode::WarmUp | Mode::Rx => {
+            Mode::Booting | Mode::WarmUp | Mode::Rx => {
                 self.driver_dac
                     .set_raw(0)
                     .await
@@ -139,8 +139,14 @@ impl HfAmp {
         PA_CURRENT_REQUEST.sender().send(());
         let total_idq = pa_reading_rcv.changed().await;
         if total_idq < 50 || total_idq > 500 {
-            self.driver_dac.set_raw(0).await.map_err(|_| "HfAmp: DAC zero failed")?;
-            self.final_dac.set_raw(0).await.map_err(|_| "HfAmp: DAC zero failed")?;
+            self.driver_dac
+                .set_raw(0)
+                .await
+                .map_err(|_| "HfAmp: DAC zero failed")?;
+            self.final_dac
+                .set_raw(0)
+                .await
+                .map_err(|_| "HfAmp: DAC zero failed")?;
             self.cal.valid = false;
             return Err("HfAmp: IDQ verification failed");
         }
@@ -159,21 +165,32 @@ impl HfAmp {
     }
 
     async fn calibrate(&mut self) -> Result<(), &'static str> {
-        self.driver_dac.set_raw(0).await.map_err(|_| "HfAmp: driver DAC zero failed")?;
-        self.final_dac.set_raw(0).await.map_err(|_| "HfAmp: final DAC zero failed")?;
+        self.driver_dac
+            .set_raw(0)
+            .await
+            .map_err(|_| "HfAmp: driver DAC zero failed")?;
+        self.final_dac
+            .set_raw(0)
+            .await
+            .map_err(|_| "HfAmp: final DAC zero failed")?;
         Timer::after_millis(10).await;
 
         PA_FAST_MODE.sender().send(true);
         Timer::after_millis(5).await;
 
-        let final_code =
-            self.ramp_calibrate_stage(false, FINAL_TARGET_IDQ_MA, FINAL_TOLERANCE_MA).await?;
+        let final_code = self
+            .ramp_calibrate_stage(false, FINAL_TARGET_IDQ_MA, FINAL_TOLERANCE_MA)
+            .await?;
 
-        self.final_dac.set_raw(0).await.map_err(|_| "HfAmp: final DAC zero failed")?;
+        self.final_dac
+            .set_raw(0)
+            .await
+            .map_err(|_| "HfAmp: final DAC zero failed")?;
         Timer::after_millis(5).await;
 
-        let driver_code =
-            self.ramp_calibrate_stage(true, DRIVER_TARGET_IDQ_MA, DRIVER_TOLERANCE_MA).await?;
+        let driver_code = self
+            .ramp_calibrate_stage(true, DRIVER_TARGET_IDQ_MA, DRIVER_TOLERANCE_MA)
+            .await?;
 
         self.driver_dac
             .set_raw(driver_code)
@@ -214,17 +231,29 @@ impl HfAmp {
             dac_code = dac_code.saturating_add(step);
             if dac_code > 4095 {
                 if is_driver {
-                    self.driver_dac.set_raw(0).await.map_err(|_| "HfAmp: DAC failed")?;
+                    self.driver_dac
+                        .set_raw(0)
+                        .await
+                        .map_err(|_| "HfAmp: DAC failed")?;
                 } else {
-                    self.final_dac.set_raw(0).await.map_err(|_| "HfAmp: DAC failed")?;
+                    self.final_dac
+                        .set_raw(0)
+                        .await
+                        .map_err(|_| "HfAmp: DAC failed")?;
                 }
                 return Err("HfAmp: calibration DAC maxed out");
             }
 
             if is_driver {
-                self.driver_dac.set_raw(dac_code).await.map_err(|_| "HfAmp: DAC failed")?;
+                self.driver_dac
+                    .set_raw(dac_code)
+                    .await
+                    .map_err(|_| "HfAmp: DAC failed")?;
             } else {
-                self.final_dac.set_raw(dac_code).await.map_err(|_| "HfAmp: DAC failed")?;
+                self.final_dac
+                    .set_raw(dac_code)
+                    .await
+                    .map_err(|_| "HfAmp: DAC failed")?;
             }
 
             Timer::after_millis(5).await;
@@ -331,10 +360,7 @@ impl HfAmp {
             }
         }
 
-        Ok(PaTemperatures {
-            driver_c,
-            final_c,
-        })
+        Ok(PaTemperatures { driver_c, final_c })
     }
 
     pub fn is_thermal_emergency(temps: &PaTemperatures) -> bool {

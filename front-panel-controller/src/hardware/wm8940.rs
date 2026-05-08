@@ -1,16 +1,12 @@
 use druzhba_common::drivers::wm8940::Wm8940;
 use embassy_stm32::{
-    bind_interrupts,
     i2c::{self, I2c, Master},
     mode,
     peripherals::*,
     Peri,
 };
 
-bind_interrupts!(pub struct Irqs {
-    I2C1_EV => i2c::EventInterruptHandler<I2C1>;
-    I2C1_ER => i2c::ErrorInterruptHandler<I2C1>;
-});
+use crate::hardware::Irqs;
 
 pub fn new_wm8940(
     i2c1: Peri<'static, I2C1>,
@@ -23,15 +19,7 @@ pub fn new_wm8940(
     i2c_config.sda_pullup = true;
     i2c_config.scl_pullup = true;
 
-    let i2c = I2c::new(
-        i2c1,
-        scl,
-        sda,
-        Irqs,
-        i2c_tx_dma,
-        i2c_rx_dma,
-        i2c_config,
-    );
+    let i2c = I2c::new(i2c1, scl, sda, i2c_tx_dma, i2c_rx_dma, Irqs, i2c_config);
 
     Wm8940::new(i2c)
 }

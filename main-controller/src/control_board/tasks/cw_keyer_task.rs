@@ -4,9 +4,9 @@ use embassy_time::Timer;
 use crate::app::cw_keyer::CwKeyer;
 use crate::app::events::{
     CW_BREAK_IN_DELAY, CW_KEY_MODE, CW_PADDLE_SWAP, CW_SIDETONE_ACTIVE, CW_WEIGHT, CW_WPM,
-    TRANSMIT_MODE,
+    MODE_CMD, TRANSMIT_MODE,
 };
-use crate::app::tasks::arbiters::mode::{ModeCommand, MODE_CMD};
+use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::types::TransmitMode;
 use crate::control_board::modules::cw_paddle::CwPaddle;
 use crate::runtime_stats::TaskId;
@@ -52,7 +52,7 @@ impl PaddleDebounce {
 }
 
 pub fn create_task(spawner: Spawner, paddle: CwPaddle) {
-    spawner.must_spawn(cw_keyer_task(paddle));
+    spawner.spawn(cw_keyer_task(paddle).unwrap());
 }
 
 #[instrumented(TaskId::CwKeyer)]

@@ -55,9 +55,9 @@ impl Rotation {
     fn offsets(self) -> (u16, u16) {
         match self {
             Rotation::Portrait0 => (52, 40),
-            Rotation::Landscape90 => (40, 53),
+            Rotation::Landscape90 => (40, 52),
             Rotation::Portrait180 => (53, 40),
-            Rotation::Landscape270 => (40, 52),
+            Rotation::Landscape270 => (40, 53),
         }
     }
 

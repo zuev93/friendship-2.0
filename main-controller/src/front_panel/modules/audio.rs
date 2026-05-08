@@ -72,25 +72,27 @@ impl Audio {
         let tx_buffer = TX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
         let rx_buffer = RX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
 
-        let sai_tx = Sai::new_asynchronous_with_mclk(
-            sub_block_a,
-            sck,
-            sd_a,
-            fs,
-            mclk,
-            dma_a,
-            tx_buffer,
-            tx_config,
-        );
-        let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, rx_config);
+        // let sai_tx = Sai::new_asynchronous_with_mclk(
+        //     sub_block_a,
+        //     sck,
+        //     sd_a,
+        //     fs,
+        //     mclk,
+        //     dma_a,
+        //     tx_buffer,
+        //     tx_config,
+        // );
+        // let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, rx_config);
 
-        let sai_tx = SAI_TX.init(sai_tx);
-        let sai_rx = SAI_RX.init(sai_rx);
+        // let sai_tx = SAI_TX.init(sai_tx);
+        // let sai_rx = SAI_RX.init(sai_rx);
 
         Self {
             control_bus,
-            sai_tx: Some(sai_tx),
-            sai_rx: Some(sai_rx),
+            // sai_tx: Some(sai_tx),
+            // sai_rx: Some(sai_rx),
+            sai_rx: None,
+            sai_tx: None,
             volume_percent: 0,
             mic_gain_percent: 0,
         }
@@ -118,10 +120,10 @@ impl Audio {
     }
 
     pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        match mode {
-            Mode::WarmUp => self.init(),
-            Mode::Rx | Mode::Tx | Mode::StandBy => Ok(()),
+        if mode == Mode::WarmUp {
+            return self.init();
         }
+        Ok(())
     }
 
     pub fn split_sai(

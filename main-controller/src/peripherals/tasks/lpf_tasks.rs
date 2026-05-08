@@ -18,8 +18,8 @@ pub fn create_tasks(spawner: Spawner, lpf: Lpf) {
     static LPF: StaticCell<Mutex<ThreadModeRawMutex, Lpf>> = StaticCell::new();
     let mutex = LPF.init(Mutex::new(lpf));
 
-    spawner.must_spawn(lpf_control_task(mutex));
-    spawner.must_spawn(lpf_data_task(mutex));
+    spawner.spawn(lpf_control_task(mutex).unwrap());
+    spawner.spawn(lpf_data_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::LpfControl)]

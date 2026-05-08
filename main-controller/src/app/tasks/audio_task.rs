@@ -1,5 +1,5 @@
-use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
+use druzhba_macros::instrumented;
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, select4, select5, Either, Either4, Either5};
 use embassy_stm32::peripherals::FMAC;
@@ -15,19 +15,19 @@ use crate::{
             ANF_ENABLED, AUDIO_AGC_MODE, AUDIO_BUFFER_HEADPHONES, AUDIO_BUFFER_SPEAKERS,
             AUDIO_BUFFER_TX, CLARIFIER_MODE, CLARIFIER_VALUE, COMPRESSION, COMPRESSION_METER,
             CW_PEAK_ENABLED, CW_PEAK_WIDTH, CW_PITCH, CW_SIDETONE_ACTIVE, DSP_BW,
-            DSP_FILTER_ENABLED, DSP_PBT, NB_ENABLED, NB_LEVEL, NR_ENABLED, NR_LEVEL,
+            DSP_FILTER_ENABLED, DSP_PBT, MODE_CMD, NB_ENABLED, NB_LEVEL, NR_ENABLED, NR_LEVEL,
             RX_EQ_ENABLED, RX_EQ_HIGH, RX_EQ_LOW, RX_EQ_MID, SQUELCH, SWEEP_DATA, TRANSMIT_MODE,
-            TX_EQ_ENABLED, TX_EQ_HIGH, TX_EQ_LOW, TX_EQ_MID, USB_AUDIO_TX, VOLUME,
-            VOX_ANTI_TRIP, VOX_DELAY, VOX_ENABLED, VOX_GAIN, WATERFALL_LINE, WATERFALL_SPAN,
+            TX_EQ_ENABLED, TX_EQ_HIGH, TX_EQ_LOW, TX_EQ_MID, USB_AUDIO_TX, VOLUME, VOX_ANTI_TRIP,
+            VOX_DELAY, VOX_ENABLED, VOX_GAIN, WATERFALL_LINE, WATERFALL_SPAN,
         },
         tasks::arbiters::{
-            mode::{ModeCommand, MODE_CMD},
+            mode::ModeCommand,
             scan::{ScanCommand, SCAN_CMD},
         },
         tone_generator::ToneGenerator,
         types::{ClarifierMode, TransmitMode, WaterfallLine, WATERFALL_BINS},
     },
-    consts::ADC_BUFFER_SIZE,
+    consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE, DSP_SAMPLE_RATE},
     dsp::{types::FftResult, DspPipeline},
     front_panel::events::{AUDIO_MIC_BUFFER, HEADPHONES_CONNECTED},
     main_board::events::{AUDIO_RX_BUFFER, CURRENT_RSSI2},
@@ -46,12 +46,12 @@ pub fn spawn_tasks(
     static DSP: StaticCell<Mutex<ThreadModeRawMutex, DspPipeline>> = StaticCell::new();
     let dsp = DSP.init(Mutex::new(DspPipeline::new(cordic, fmac_peri)));
 
-    spawner.must_spawn(audio_task(mixer, dsp, tone_generator, cordic));
-    spawner.must_spawn(controls_task(mixer));
-    spawner.must_spawn(dsp_controls_task(mixer));
-    spawner.must_spawn(dsp_pipeline_controls_task(dsp));
-    spawner.must_spawn(dsp_extra_controls_task(dsp));
-    spawner.must_spawn(vox_controls_task(mixer));
+    spawner.spawn(audio_task(mixer, dsp, tone_generator, cordic).unwrap());
+    spawner.spawn(controls_task(mixer).unwrap());
+    spawner.spawn(dsp_controls_task(mixer).unwrap());
+    spawner.spawn(dsp_pipeline_controls_task(dsp).unwrap());
+    spawner.spawn(dsp_extra_controls_task(dsp).unwrap());
+    spawner.spawn(vox_controls_task(mixer).unwrap());
 }
 
 const DEFAULT_SPAN_HZ: u32 = 100_000;
@@ -68,13 +68,30 @@ async fn audio_task(
     let mut rx_rcv = AUDIO_RX_BUFFER.receiver().unwrap();
     let mut mic_rcv = AUDIO_MIC_BUFFER.receiver().unwrap();
     let mut usb_tx_rcv = USB_AUDIO_TX.receiver().unwrap();
-    let mut sweep_rcv = SWEEP_DATA.anon_receiver();
-    let mut span_rcv = WATERFALL_SPAN.anon_receiver();
+    let mut sweep_rcv = SWEEP_DATA.receiver().unwrap();
+    let mut span_rcv = WATERFALL_SPAN.receiver().unwrap();
     let mut sweep_cache = [0i8; WATERFALL_BINS];
     let mut current_span = DEFAULT_SPAN_HZ;
+    let mut last_tick = embassy_time::Instant::now();
+    let tick_interval =
+        embassy_time::Duration::from_hz(DSP_SAMPLE_RATE as u64 / AUDIO_BUFFER_SIZE as u64);
+
     loop {
-        let adc_rx = rx_rcv.changed().await;
-        let mic = mic_rcv.changed().await;
+        let adc_rx = match embassy_time::with_timeout(tick_interval, rx_rcv.changed()).await {
+            Ok(b) => {
+                last_tick = embassy_time::Instant::now();
+                b
+            }
+            Err(_) => {
+                last_tick += tick_interval;
+                embassy_time::Timer::at(last_tick).await;
+                [0u32; ADC_BUFFER_SIZE]
+            }
+        };
+        let mic = match mic_rcv.try_changed() {
+            Some(b) => b,
+            None => [0u16; AUDIO_BUFFER_SIZE],
+        };
         let generator = tone_generator.lock().await.next_buffer();
 
         if let Some(span) = span_rcv.try_changed() {

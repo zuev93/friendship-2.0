@@ -8,4 +8,6 @@ target = "thumbv8m.main-none-eabihf"
 runner = "probe-rs run --chip STM32H563VITx"
 rustflags = [
   "-C", "link-arg=-Tlink.x",
+  "-C", "link-arg=-Tdefmt.x",
+  "-C", "link-arg=--defsym=_stack_size=0x20000",
 ]

@@ -18,8 +18,7 @@ const PA_MAX_CURRENT_MA: u32 = 5000;
 const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
 
 pub struct PowerControl {
-    pin_50v_enabled: Output<'static>,
-    pin_50v_mode: Output<'static>,
+    pin_pa_enabled: Output<'static>,
     pin_3v3_enabled: Output<'static>,
     ina_vbus: Ina228<ControlBoardI2C>,
     ina_pa: Ina228<ControlBoardI2C>,
@@ -29,8 +28,7 @@ pub struct PowerControl {
 
 impl PowerControl {
     pub fn new(
-        pin_50v_enabled: Peri<'static, impl Pin>,
-        pin_50v_mode: Peri<'static, impl Pin>,
+        pin_pa_enabled: Peri<'static, impl Pin>,
         pin_3v3_enabled: Peri<'static, impl Pin>,
         i2c: ControlBoardI2cMutex,
         ina228_vbus_addr: I2cAddress,
@@ -38,13 +36,22 @@ impl PowerControl {
         ina228_3v3_addr: I2cAddress,
     ) -> Self {
         Self {
-            pin_50v_enabled: Output::new(pin_50v_enabled, Level::Low, Speed::Medium),
-            pin_50v_mode: Output::new(pin_50v_mode, Level::Low, Speed::Medium),
+            pin_pa_enabled: Output::new(pin_pa_enabled, Level::Low, Speed::Medium),
             pin_3v3_enabled: Output::new(pin_3v3_enabled, Level::Low, Speed::Medium),
-            mode: Mode::StandBy,
-            ina_vbus: Ina228::new(ina228_vbus_addr.into(), SHUNT_MOHM, VBUS_MAX_CURRENT_MA, i2c),
+            mode: Mode::Booting,
+            ina_vbus: Ina228::new(
+                ina228_vbus_addr.into(),
+                SHUNT_MOHM,
+                VBUS_MAX_CURRENT_MA,
+                i2c,
+            ),
             ina_pa: Ina228::new(ina228_pa_addr.into(), SHUNT_MOHM, PA_MAX_CURRENT_MA, i2c),
-            ina_3v3: Ina228::new(ina228_3v3_addr.into(), SHUNT_MOHM, RAIL_3V3_MAX_CURRENT_MA, i2c),
+            ina_3v3: Ina228::new(
+                ina228_3v3_addr.into(),
+                SHUNT_MOHM,
+                RAIL_3V3_MAX_CURRENT_MA,
+                i2c,
+            ),
         }
     }
 
@@ -52,35 +59,30 @@ impl PowerControl {
         let prev = self.mode;
         self.mode = mode;
 
-        if mode == Mode::WarmUp {
-            self.init().await?;
-        }
-
         match mode {
+            Mode::Booting => {
+                self.init().await?;
+            }
             Mode::StandBy => {
-                self.pin_50v_mode.set_low();
-                self.pin_50v_enabled.set_low();
+                self.pin_pa_enabled.set_low();
                 self.pin_3v3_enabled.set_low();
                 RAIL_50V_READY.sender().send(false);
             }
             Mode::WarmUp => {
-                self.pin_50v_mode.set_low();
-                self.pin_50v_enabled.set_low();
+                self.pin_pa_enabled.set_low();
                 self.pin_3v3_enabled.set_high();
                 RAIL_50V_READY.sender().send(false);
             }
             Mode::Rx => {
                 if prev == Mode::Tx {
-                    self.pin_50v_mode.set_low();
+                    self.pin_pa_enabled.set_low();
                     RAIL_50V_READY.sender().send(false);
                 }
-                self.pin_50v_enabled.set_high();
                 self.pin_3v3_enabled.set_high();
             }
             Mode::Tx => {
-                self.pin_50v_enabled.set_high();
+                self.pin_pa_enabled.set_high();
                 self.pin_3v3_enabled.set_high();
-                self.pin_50v_mode.set_high();
                 Timer::after_millis(50).await;
                 RAIL_50V_READY.sender().send(true);
             }
@@ -120,7 +122,7 @@ impl PowerControl {
             return Some(EmergencyReason::VbusOvercurrent);
         }
 
-        if self.mode != Mode::Tx && telemetry.pa_current_ma > 500 {
+        if self.mode != Mode::Tx && telemetry.pa_power_mw > 500 {
             return Some(EmergencyReason::PaOvercurrent);
         }
 
@@ -128,15 +130,27 @@ impl PowerControl {
     }
 
     pub fn emergency_shutdown(&mut self) {
-        self.pin_50v_mode.set_low();
-        self.pin_50v_enabled.set_low();
+        self.pin_3v3_enabled.set_low();
+        self.pin_pa_enabled.set_low();
         self.mode = Mode::StandBy;
     }
 
     pub async fn read_power_telemetry(&mut self) -> Result<PowerTelemetry, &'static str> {
-        let vbus = self.ina_vbus.read_all().await.map_err(|_| "INA228 VBUS read failed")?;
-        let pa = self.ina_pa.read_all().await.map_err(|_| "INA228 PA read failed")?;
-        let rail = self.ina_3v3.read_all().await.map_err(|_| "INA228 3V3 read failed")?;
+        let vbus = self
+            .ina_vbus
+            .read_all()
+            .await
+            .map_err(|_| "INA228 VBUS read failed")?;
+        let pa = self
+            .ina_pa
+            .read_all()
+            .await
+            .map_err(|_| "INA228 PA read failed")?;
+        let rail = self
+            .ina_3v3
+            .read_all()
+            .await
+            .map_err(|_| "INA228 3V3 read failed")?;
 
         Ok(PowerTelemetry {
             vbus_voltage_mv: vbus.bus_voltage_mv,
@@ -152,9 +166,21 @@ impl PowerControl {
     }
 
     pub async fn init(&mut self) -> Result<(), &'static str> {
-        self.ina_vbus.init().await.map_err(|_| "INA228 VBUS init failed")?;
-        self.ina_pa.init().await.map_err(|_| "INA228 PA init failed")?;
-        self.ina_3v3.init().await.map_err(|_| "INA228 3V3 init failed")?;
+        self.ina_vbus
+            .init()
+            .await
+            .map_err(|_| "INA228 VBUS init failed")?;
+
+        self.ina_pa
+            .init()
+            .await
+            .map_err(|_| "INA228 PA init failed")?;
+
+        self.ina_3v3
+            .init()
+            .await
+            .map_err(|_| "INA228 3V3 init failed")?;
+
         Ok(())
     }
 }

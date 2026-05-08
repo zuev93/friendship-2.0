@@ -1,7 +1,7 @@
 use crate::app::types::Mode;
 use crate::consts::ADC_BUFFER_SIZE;
 use crate::i2c_map::I2cAddress;
-use crate::main_board::types::{MainBoardI2C, MainBoardI2CMutex};
+use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
 use common::drivers::cs4272::Cs4272;
 use common::drivers::pca9534::{Pin, PCA9534};
 
@@ -11,30 +11,30 @@ use embassy_stm32::Peri;
 use static_cell::StaticCell;
 
 static TX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
-static RX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
+// static RX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
 static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
-static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
+// static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
 
 pub struct AudioPanel {
     audio_codec: Cs4272<MainBoardI2C>,
     io: PCA9534<MainBoardI2C>,
-    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
+    _sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
     sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
 }
 
 impl AudioPanel {
     pub fn new(
-        i2c: &'static MainBoardI2CMutex,
+        i2c: MainBoardI2cMutex,
         cs4272_addr: I2cAddress,
         pca9534_addr: I2cAddress,
-        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
+        _sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
         sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI2, sai::B>,
         sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
-        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
+        _sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
         sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
         fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
         mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
-        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
+        _dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
         dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) -> Self {
         let cs4272 = Cs4272::new(cs4272_addr.into(), i2c);
@@ -59,45 +59,47 @@ impl AudioPanel {
         tx_config.output_drive = sai::OutputDrive::Immediately;
         tx_config.fifo_threshold = sai::FifoThreshold::ThreeQuarters;
 
-        let mut rx_config = sai::Config::new();
-        rx_config.tx_rx = TxRx::Receiver;
-        rx_config.data_size = sai::DataSize::Data24;
-        rx_config.stereo_mono = sai::StereoMono::Stereo;
-        rx_config.frame_sync_offset = sai::FrameSyncOffset::BeforeFirstBit;
-        rx_config.frame_sync_polarity = sai::FrameSyncPolarity::ActiveLow;
-        rx_config.frame_sync_active_level_length = sai::word::U7(32);
-        rx_config.frame_sync_definition = sai::FrameSyncDefinition::ChannelIdentification;
-        rx_config.frame_length = 64;
-        rx_config.slot_size = sai::SlotSize::Channel32;
-        rx_config.slot_count = sai::word::U4(2);
-        rx_config.slot_enable = 0b11;
-        rx_config.bit_order = sai::BitOrder::MsbFirst;
-        rx_config.clock_strobe = sai::ClockStrobe::Falling;
-        rx_config.fifo_threshold = sai::FifoThreshold::ThreeQuarters;
+        // let mut rx_config = sai::Config::new();
+        // rx_config.tx_rx = TxRx::Receiver;
+        // rx_config.data_size = sai::DataSize::Data24;
+        // rx_config.stereo_mono = sai::StereoMono::Stereo;
+        // rx_config.frame_sync_offset = sai::FrameSyncOffset::BeforeFirstBit;
+        // rx_config.frame_sync_polarity = sai::FrameSyncPolarity::ActiveLow;
+        // rx_config.frame_sync_active_level_length = sai::word::U7(32);
+        // rx_config.frame_sync_definition = sai::FrameSyncDefinition::ChannelIdentification;
+        // rx_config.frame_length = 64;
+        // rx_config.slot_size = sai::SlotSize::Channel32;
+        // rx_config.slot_count = sai::word::U4(2);
+        // rx_config.slot_enable = 0b11;
+        // rx_config.bit_order = sai::BitOrder::MsbFirst;
+        // rx_config.clock_strobe = sai::ClockStrobe::Falling;
+        // rx_config.fifo_threshold = sai::FifoThreshold::ThreeQuarters;
 
         let tx_buffer = TX_BUFFER.init([0u32; ADC_BUFFER_SIZE]);
-        let rx_buffer = RX_BUFFER.init([0u32; ADC_BUFFER_SIZE]);
+        // let rx_buffer = RX_BUFFER.init([0u32; ADC_BUFFER_SIZE]);
 
-        let sai_tx = Sai::new_asynchronous_with_mclk(
-            sub_block_b,
-            sck,
-            sd_b,
-            fs,
-            mclk,
-            dma_b,
-            tx_buffer,
-            tx_config,
-        );
-        let sai_rx = Sai::new_synchronous(sub_block_a, sd_a, dma_a, rx_buffer, rx_config);
+        // let sai_tx = Sai::new_asynchronous_with_mclk(
+        //     sub_block_b,
+        //     sck,
+        //     sd_b,
+        //     fs,
+        //     mclk,
+        //     dma_b,
+        //     tx_buffer,
+        //     tx_config,
+        // );
+        // let sai_rx = Sai::new_synchronous(sub_block_a, sd_a, dma_a, rx_buffer, rx_config);
 
-        let sai_tx = SAI_TX.init(sai_tx);
-        let sai_rx = SAI_RX.init(sai_rx);
+        // let sai_tx = SAI_TX.init(sai_tx);
+        // let sai_rx = SAI_RX.init(sai_rx);
 
         Self {
             audio_codec: cs4272,
             io: pca9534,
-            sai_tx: Some(sai_tx),
-            sai_rx: Some(sai_rx),
+            // _sai_tx: Some(sai_tx),
+            _sai_tx: None,
+            sai_rx: None,
+            // sai_rx: Some(sai_rx),
         }
     }
 
@@ -112,20 +114,20 @@ impl AudioPanel {
                 self.init().await?;
                 self.set_hpf(false).await
             }
-            Mode::StandBy => self.set_mute(true).await,
+            Mode::Booting | Mode::StandBy => self.set_mute(true).await,
         }
     }
 
-    pub fn split_sai(
-        &mut self,
-    ) -> (
-        &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
-        &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
-    ) {
-        let tx = self.sai_tx.take().expect("SAI TX already split");
-        let rx = self.sai_rx.take().expect("SAI RX already split");
-        (tx, rx)
-    }
+    // pub fn split_sai(
+    //     &mut self,
+    // ) -> (
+    //     &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
+    //     &'static mut Sai<'static, stm_peripherals::SAI2, u32>,
+    // ) {
+    //     let tx = self.sai_tx.take().expect("SAI TX already split");
+    //     let rx = self.sai_rx.take().expect("SAI RX already split");
+    //     (tx, rx)
+    // }
 
     pub async fn init(&mut self) -> Result<(), &'static str> {
         self.io

@@ -14,8 +14,8 @@ use heapless::String;
 
 use crate::state::input::{IfGainMode, Mode, RadioState, RfGainMode, TransmitMode};
 use crate::ui::{
-    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, RED,
-    WHITE, YELLOW,
+    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, RED, WHITE,
+    YELLOW,
 };
 
 const DBM_MIN: i8 = -120;
@@ -162,9 +162,10 @@ fn draw_status_bar(
 
     let (mode_label, mode_color) = match state.mode {
         Mode::StandBy => ("STBY", GRAY),
-        Mode::WarmUp => ("WARM", ORANGE),
         Mode::Rx => ("RX", BRIGHT_GREEN),
         Mode::Tx => ("TX", RED),
+        Mode::Booting => ("BOOT", CYAN),
+        Mode::WarmUp => ("WARM", YELLOW),
     };
     let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
     let mode_x = 240 - (mode_label.len() as i32) * 6 - 2;

@@ -43,10 +43,10 @@ impl Fan {
         let percent = self.compute_duty(worst);
 
         if percent == 0 {
-            if self.running {
-                self.pwm.channel(Channel::Ch1).disable();
-                self.running = false;
-            }
+            let mut ch = self.pwm.channel(Channel::Ch1);
+            ch.set_duty_cycle_percent(0);
+            ch.disable();
+            self.running = false;
         } else {
             let mut ch = self.pwm.channel(Channel::Ch1);
             ch.set_duty_cycle_percent(percent);

@@ -1,6 +1,6 @@
-use embassy_executor::Spawner;
-use embassy_futures::select::{select, Either};
 use druzhba_common::PlatformMutex;
+use embassy_executor::SendSpawner;
+use embassy_futures::select::{select, Either};
 use embassy_sync::mutex::Mutex;
 
 use crate::hardware::Displays;
@@ -10,20 +10,23 @@ use druzhba_front_panel_controller::state::menu::MenuScreenSignal;
 use druzhba_front_panel_controller::ui;
 
 pub fn spawn_tasks(
-    spawner: &Spawner,
+    spawner: SendSpawner,
     displays: &'static Mutex<PlatformMutex, Displays>,
     radio_state_signal: &'static RadioStateSignal,
     menu_screen_signal: &'static MenuScreenSignal,
     error_log: &'static ErrorLog,
     display_index: usize,
 ) {
-    spawner.must_spawn(render_main_task(
-        displays,
-        radio_state_signal,
-        menu_screen_signal,
-        error_log,
-        display_index,
-    ));
+    spawner.spawn(
+        render_main_task(
+            displays,
+            radio_state_signal,
+            menu_screen_signal,
+            error_log,
+            display_index,
+        )
+        .unwrap(),
+    );
 }
 
 #[embassy_executor::task]
@@ -50,8 +53,8 @@ async fn render_main_task(
                 ui::main_screen::render(&mut display.fb, &state, error_count);
                 let front = display.fb.swap();
                 if display.driver.draw(front).await.is_ok() {
-            display.count_frame();
-        }
+                    display.count_frame();
+                }
             }
             Either::Second(menu) => {
                 menu_active = menu.active;
@@ -67,8 +70,8 @@ async fn render_main_task(
                 }
                 let front = display.fb.swap();
                 if display.driver.draw(front).await.is_ok() {
-            display.count_frame();
-        }
+                    display.count_frame();
+                }
             }
         }
     }

@@ -8,68 +8,133 @@ mod wm8940;
 
 pub use button::*;
 pub use display::*;
+pub use embassy_stm32::pac;
 pub use encoder::*;
 pub use led::*;
 pub use spi_link::*;
 
 use druzhba_common::drivers::wm8940::Wm8940;
 use druzhba_common::PlatformMutex;
+use embassy_executor::{InterruptExecutor, SendSpawner};
 use embassy_stm32::{
-    bind_interrupts,
+    bind_interrupts, dma,
     exti::{self, ExtiInput},
-    gpio::{Input, Pull},
+    gpio::{Input, Level, Output, Pin, Pin as GpioPin, Pull, Speed},
     i2c::{self, I2c},
-    interrupt::typelevel as irqs,
-    mode,
-    peripherals::CRC as CRC_PERI,
+    interrupt::{self, typelevel as irqs, InterruptExt, Priority},
+    mode::{self, Async},
+    peripherals::{self as stm_peripherals, CRC as CRC_PERI, PA6, PB5},
     timer::qei::Qei,
     Config, Peri,
 };
 use embassy_sync::mutex::Mutex;
 
-bind_interrupts!(struct ExtiIrqs {
-    EXTI0 => exti::InterruptHandler<irqs::EXTI0>;
-    EXTI1 => exti::InterruptHandler<irqs::EXTI1>;
-    EXTI2 => exti::InterruptHandler<irqs::EXTI2>;
-    EXTI3 => exti::InterruptHandler<irqs::EXTI3>;
-    EXTI4 => exti::InterruptHandler<irqs::EXTI4>;
-    EXTI5 => exti::InterruptHandler<irqs::EXTI5>;
-    EXTI6 => exti::InterruptHandler<irqs::EXTI6>;
-    EXTI7 => exti::InterruptHandler<irqs::EXTI7>;
-    EXTI8 => exti::InterruptHandler<irqs::EXTI8>;
-    EXTI9 => exti::InterruptHandler<irqs::EXTI9>;
-    EXTI10 => exti::InterruptHandler<irqs::EXTI10>;
-    EXTI11 => exti::InterruptHandler<irqs::EXTI11>;
-    EXTI12 => exti::InterruptHandler<irqs::EXTI12>;
-    EXTI14 => exti::InterruptHandler<irqs::EXTI14>;
-    EXTI15 => exti::InterruptHandler<irqs::EXTI15>;
+use embassy_stm32::rcc::{
+    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
+    Sysclk, VoltageScale,
+};
+use embassy_stm32::time::Hertz;
+use embassy_time::Timer;
+
+bind_interrupts!(pub struct Irqs {
+   EXTI0 => exti::InterruptHandler<irqs::EXTI0>;
+   EXTI1 => exti::InterruptHandler<irqs::EXTI1>;
+   EXTI2 => exti::InterruptHandler<irqs::EXTI2>;
+   EXTI3 => exti::InterruptHandler<irqs::EXTI3>;
+   EXTI4 => exti::InterruptHandler<irqs::EXTI4>;
+   EXTI5 => exti::InterruptHandler<irqs::EXTI5>;
+   EXTI6 => exti::InterruptHandler<irqs::EXTI6>;
+   EXTI7 => exti::InterruptHandler<irqs::EXTI7>;
+   EXTI8 => exti::InterruptHandler<irqs::EXTI8>;
+   EXTI9 => exti::InterruptHandler<irqs::EXTI9>;
+   EXTI10 => exti::InterruptHandler<irqs::EXTI10>;
+   EXTI11 => exti::InterruptHandler<irqs::EXTI11>;
+   EXTI12 => exti::InterruptHandler<irqs::EXTI12>;
+   EXTI14 => exti::InterruptHandler<irqs::EXTI14>;
+   EXTI15 => exti::InterruptHandler<irqs::EXTI15>;
+   I2C1_EV => i2c::EventInterruptHandler<stm_peripherals::I2C1>;
+   I2C1_ER => i2c::ErrorInterruptHandler<stm_peripherals::I2C1>;
+    GPDMA1_CHANNEL0 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH0>;
+    GPDMA1_CHANNEL1 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH1>;
+    GPDMA1_CHANNEL2 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH2>;
+    GPDMA1_CHANNEL3 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH3>;
+    GPDMA1_CHANNEL4 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH4>;
 });
+
+use core::sync::atomic::{AtomicU32, Ordering};
+static EXECUTOR_HIGH: InterruptExecutor = InterruptExecutor::new();
+pub static HIGH_LOAD_CYCLES: AtomicU32 = AtomicU32::new(0);
+
+#[cortex_m_rt::interrupt]
+unsafe fn EXTI13() {
+    let start = cortex_m::peripheral::DWT::cycle_count();
+    EXECUTOR_HIGH.on_interrupt();
+    let end = cortex_m::peripheral::DWT::cycle_count();
+
+    let diff = end.wrapping_sub(start);
+    HIGH_LOAD_CYCLES.fetch_add(diff, Ordering::Relaxed);
+}
 
 pub struct Hardware {
     pub qei_encoders: QeiEncoders,
-    pub exti_encoders: ExtiEncoders,
+    pub software_encoders: SoftwareEncoders,
     pub buttons: Buttons,
     pub leds: Leds,
-    pub headphones_detect: ExtiInput<'static>,
-    pub wm8940: Wm8940<I2c<'static, mode::Async, i2c::Master>>,
     pub spi_link: SpiLink,
+    pub headphones_detect: ExtiInput<'static, Async>,
     pub displays: &'static Mutex<PlatformMutex, Displays>,
-    pub crc_peripheral: Peri<'static, CRC_PERI>,
+    pub spawner_high: SendSpawner,
 }
 
 pub fn init() -> Hardware {
-    let config = Config::default();
+    let mut config = Config::default();
+    config.rcc.hse = Some(Hse {
+        freq: Hertz(16_000_000),
+        mode: HseMode::Oscillator,
+    });
+    config.rcc.pll1 = Some(Pll {
+        source: PllSource::Hse,
+        prediv: PllPreDiv::Div4,
+        mul: PllMul::Mul125,
+        divp: Some(PllDiv::Div2), // 250MHz
+        divq: None,
+        divr: None,
+    });
+    config.rcc.pll2 = Some(Pll {
+        source: PllSource::Hse,
+        prediv: PllPreDiv::Div4,
+        mul: PllMul::Mul128,
+        divp: Some(PllDiv::Div8),
+        divq: None,
+        divr: None,
+    });
+    config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
+    config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
+    config.rcc.sys = Sysclk::Pll1P;
+    config.rcc.voltage_scale = VoltageScale::Scale0;
+    config.rcc.ahb_pre = AHBPrescaler::Div1;
+    config.rcc.apb1_pre = APBPrescaler::Div1;
+    config.rcc.apb2_pre = APBPrescaler::Div1;
+    config.rcc.apb3_pre = APBPrescaler::Div1;
+
     let p = embassy_stm32::init(config);
+
+    // Enable DWT Cycle Counter
+    unsafe {
+        let mut cp = cortex_m::Peripherals::steal();
+        cp.DCB.enable_trace();
+        cp.DWT.enable_cycle_counter();
+    }
+
+    let irq = interrupt::EXTI13;
+    irq.set_priority(Priority::P3);
+    let spawner_high = EXECUTOR_HIGH.start(irq);
+
+    let irqs = Irqs;
 
     Hardware {
         qei_encoders: QeiEncoders {
             encoders: [
-                Some(QeiEncoder::Tim15(Qei::new(
-                    p.TIM15,
-                    p.PE5,
-                    p.PE6,
-                    qei_config(),
-                ))), // 3.1
                 Some(QeiEncoder::Tim1(Qei::new(
                     p.TIM1,
                     p.PA8,
@@ -90,28 +155,32 @@ pub fn init() -> Hardware {
                 ))), // 5.2
             ],
         },
-        exti_encoders: ExtiEncoders {
+        software_encoders: SoftwareEncoders {
             encoders: [
-                Some(ExtiEncoder {
-                    channel_a: ExtiInput::new(p.PA15, p.EXTI15, Pull::Up, ExtiIrqs),
-                    channel_b: ExtiInput::new(p.PC10, p.EXTI10, Pull::Up, ExtiIrqs),
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PA15, Pull::None),
+                    channel_b: Input::new(p.PC10, Pull::None),
                 }), // 1.1
-                Some(ExtiEncoder {
-                    channel_a: ExtiInput::new(p.PD6, p.EXTI6, Pull::Up, ExtiIrqs),
-                    channel_b: ExtiInput::new(p.PD7, p.EXTI7, Pull::Up, ExtiIrqs),
-                }), // 1.2
-                Some(ExtiEncoder {
-                    channel_a: ExtiInput::new(p.PD3, p.EXTI3, Pull::Up, ExtiIrqs),
-                    channel_b: ExtiInput::new(p.PD4, p.EXTI4, Pull::Up, ExtiIrqs),
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PD3, Pull::None),
+                    channel_b: Input::new(p.PD4, Pull::None),
                 }), // 3.2
-                Some(ExtiEncoder {
-                    channel_a: ExtiInput::new(p.PD1, p.EXTI1, Pull::Up, ExtiIrqs),
-                    channel_b: ExtiInput::new(p.PD2, p.EXTI2, Pull::Up, ExtiIrqs),
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PD1, Pull::None),
+                    channel_b: Input::new(p.PD2, Pull::None),
                 }), // 4.1
-                Some(ExtiEncoder {
-                    channel_a: ExtiInput::new(p.PC11, p.EXTI11, Pull::Up, ExtiIrqs),
-                    channel_b: ExtiInput::new(p.PC12, p.EXTI12, Pull::Up, ExtiIrqs),
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PC11, Pull::Up),
+                    channel_b: Input::new(p.PC12, Pull::Up),
                 }), // 4.2
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PA11, Pull::None),
+                    channel_b: Input::new(p.PA10, Pull::None),
+                }), // 1.2
+                Some(SoftwareEncoder {
+                    channel_a: Input::new(p.PE5, Pull::None),
+                    channel_b: Input::new(p.PE6, Pull::None),
+                }), // 3.1
             ],
         },
         buttons: Buttons {
@@ -119,15 +188,15 @@ pub fn init() -> Hardware {
                 Button::new(Input::new(p.PE4, Pull::Up)),  //1
                 Button::new(Input::new(p.PE3, Pull::Up)),  //2
                 Button::new(Input::new(p.PE2, Pull::Up)),  //3
-                Button::new(Input::new(p.PE9, Pull::Up)),  //4
-                Button::new(Input::new(p.PA10, Pull::Up)), //5
+                Button::new(Input::new(p.PE9, Pull::Up)),  //4я
+                Button::new(Input::new(p.PB14, Pull::Up)), //5
                 Button::new(Input::new(p.PD14, Pull::Up)), //6
                 Button::new(Input::new(p.PD9, Pull::Up)),  // 7
-                Button::new(Input::new(p.PA12, Pull::Up)), // encoder 1
-                Button::new(Input::new(p.PC9, Pull::Up)),  // encoder 2
-                Button::new(Input::new(p.PD5, Pull::Up)),  // encoder 3
-                Button::new(Input::new(p.PD0, Pull::Up)),  // encoder 4
-                Button::new(Input::new(p.PC8, Pull::Up)),  // encoder 5
+                Button::new(Input::new(p.PD5, Pull::Up)),  // encoder 1
+                Button::new(Input::new(p.PD0, Pull::Up)),  // encoder 2
+                Button::new(Input::new(p.PA12, Pull::Up)), // encoder 3
+                Button::new(Input::new(p.PC8, Pull::Up)),  // encoder 4
+                Button::new(Input::new(p.PC9, Pull::Up)),  // encoder 5
                 Button::new(Input::new(p.PB4, Pull::Up)),  // ptt
                 Button::new(Input::new(p.PB8, Pull::Up)),  // sql
                 Button::new(Input::new(p.PB9, Pull::Up)),  // up/down
@@ -139,13 +208,13 @@ pub fn init() -> Hardware {
                 Led::new(p.PC2, p.PC3),   // 2
                 Led::new(p.PC13, p.PC0),  // 3
                 Led::new(p.PB12, p.PE10), // 4
-                Led::new(p.PA11, p.PB13), // 5
+                Led::new(p.PB15, p.PB13), // 5
                 Led::new(p.PD15, p.PD11), // 6
                 Led::new(p.PD10, p.PD8),  // 7
             ],
         },
-        headphones_detect: ExtiInput::new(p.PE0, p.EXTI0, Pull::Up, ExtiIrqs),
-        wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
+        headphones_detect: ExtiInput::new(p.PE0, p.EXTI0, Pull::Up, Irqs),
+        // wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
         spi_link: SpiLink::new(
             p.SPI1,
             p.PA5,
@@ -154,7 +223,8 @@ pub fn init() -> Hardware {
             p.PA4,
             p.GPDMA1_CH3,
             p.GPDMA1_CH4,
-            p.PB1,
+            Output::new(p.PB1, Level::Low, Speed::High),
+            irqs,
         ),
         displays: Displays::new(
             p.SPI2,
@@ -162,14 +232,15 @@ pub fn init() -> Hardware {
             p.PC1,
             p.GPDMA1_CH2,
             p.PE8,
-            p.PE15,
-            p.PE14,
             p.PE13,
+            p.PE14,
+            p.PE15,
             p.PE12,
             p.TIM2,
             p.PA0,
+            irqs,
         )
         .as_mutex(),
-        crc_peripheral: p.CRC,
+        spawner_high,
     }
 }

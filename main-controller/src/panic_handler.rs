@@ -13,3 +13,8 @@ fn panic(info: &PanicInfo) -> ! {
 
     cortex_m::peripheral::SCB::sys_reset();
 }
+
+#[export_name = "_defmt_panic"]
+fn defmt_panic() -> ! {
+    panic!("defmt panic")
+}

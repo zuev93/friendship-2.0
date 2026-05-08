@@ -1,5 +1,5 @@
 use embassy_stm32::i2s::{ClockPolarity, Config, Format, Mode as I2sMode, Standard, I2S};
-use embassy_stm32::spi::{self, CkPin, MckPin, MosiPin, TxDma, WsPin};
+use embassy_stm32::spi::{self, CkPin, I2sSdPin, MckPin, TxDma, WsPin};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::Peri;
 use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
@@ -17,13 +17,17 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn new<T: spi::Instance>(
+    pub fn new<T: spi::Instance, D1: TxDma<T>>(
         spi_peri: Peri<'static, T>,
-        txsd: Peri<'static, impl MosiPin<T>>,
+        txsd: Peri<'static, impl I2sSdPin<T>>,
         ws: Peri<'static, impl WsPin<T>>,
         ck: Peri<'static, impl CkPin<T>>,
         mck: Peri<'static, impl MckPin<T>>,
-        txdma: Peri<'static, impl TxDma<T>>,
+        txdma: Peri<'static, D1>,
+        txdma_irq: impl embassy_stm32::interrupt::typelevel::Binding<
+            D1::Interrupt,
+            embassy_stm32::dma::InterruptHandler<D1>,
+        > + 'static,
     ) -> Self {
         let mut config = Config::default();
         config.frequency = Hertz(48_000);
@@ -36,7 +40,7 @@ impl Audio {
         let tx_buffer = TX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
 
         let i2s = I2S::new_txonly(
-            spi_peri, txsd, ws, ck, mck, txdma, tx_buffer, config,
+            spi_peri, txsd, ws, ck, mck, txdma, tx_buffer, txdma_irq, config,
         );
         let i2s = AUDIO_I2S.init(Mutex::new(i2s));
 
@@ -46,7 +50,7 @@ impl Audio {
     pub async fn set_mode(&self, mode: Mode) -> Result<(), &'static str> {
         match mode {
             Mode::WarmUp => self.init().await,
-            Mode::Rx | Mode::Tx | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::Rx | Mode::Tx | Mode::StandBy => Ok(()),
         }
     }
 

@@ -11,7 +11,7 @@ use common::protocol_types::Mode;
 use druzhba_macros::instrumented;
 
 const SLOW_BLINK: Duration = Duration::from_millis(500);
-const FAST_BLINK: Duration = Duration::from_millis(100);
+const FAST_BLINK: Duration = Duration::from_millis(50);
 
 enum LedState {
     Booting,
@@ -22,7 +22,7 @@ enum LedState {
 
 pub fn create_task(spawner: Spawner, pin: Peri<'static, impl Pin>) {
     let led = Output::new(pin, Level::High, Speed::Low);
-    spawner.must_spawn(status_led_task(led));
+    spawner.spawn(status_led_task(led).unwrap());
 }
 
 #[instrumented(TaskId::StatusLed)]
@@ -58,12 +58,12 @@ async fn status_led_task(mut led: Output<'static>) {
                         state = LedState::ErrorBurst(6);
                     }
                     Either4::Fourth(mode) => match mode {
-                        Mode::Rx | Mode::Tx => {
+                        Mode::Rx | Mode::Tx | Mode::StandBy | Mode::WarmUp => {
                             led.set_low();
                             led_on = false;
                             state = LedState::Normal;
                         }
-                        Mode::StandBy | Mode::WarmUp => {}
+                        Mode::Booting => {}
                     },
                 }
             }
@@ -82,12 +82,12 @@ async fn status_led_task(mut led: Output<'static>) {
                         state = LedState::ErrorBurst(6);
                     }
                     embassy_futures::select::Either3::Third(mode) => match mode {
-                        Mode::StandBy | Mode::WarmUp => {
+                        Mode::Booting | Mode::WarmUp => {
                             led.set_high();
                             led_on = true;
                             state = LedState::Booting;
                         }
-                        Mode::Rx | Mode::Tx => {}
+                        Mode::StandBy | Mode::Rx | Mode::Tx => {}
                     },
                 }
             }
@@ -106,12 +106,7 @@ async fn status_led_task(mut led: Output<'static>) {
                 } else {
                     led.set_low();
                 }
-                match embassy_futures::select::select(
-                    Timer::after(FAST_BLINK),
-                    BSOD.wait(),
-                )
-                .await
-                {
+                match embassy_futures::select::select(Timer::after(FAST_BLINK), BSOD.wait()).await {
                     embassy_futures::select::Either::First(_) => {
                         state = LedState::ErrorBurst(remaining - 1);
                     }

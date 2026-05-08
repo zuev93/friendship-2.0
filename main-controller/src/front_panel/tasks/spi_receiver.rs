@@ -1,4 +1,4 @@
-use embassy_stm32::exti::ExtiInput;
+use embassy_stm32::{exti::ExtiInput, mode::Async};
 
 use crate::front_panel::{
     config::{default_button_mapping, default_encoder_mapping},
@@ -17,7 +17,7 @@ use common::protocol_types::{
     ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
     EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,
 };
-use common::spi_protocol::{PacketSerializable, PacketType};
+use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 
 pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
     match packet.packet_type() {
@@ -47,20 +47,27 @@ pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
 
 #[instrumented(TaskId::SpiReceiver)]
 #[embassy_executor::task]
-pub async fn spi_receiver_task(control_bus: ControlBusType, mut alert_pin: ExtiInput<'static>) {
+pub async fn spi_receiver_task(
+    control_bus: ControlBusType,
+    mut alert_pin: ExtiInput<'static, Async>,
+) {
     loop {
-        alert_pin.wait_for_low().await;
+        alert_pin.wait_for_high().await;
 
         let mut spi = control_bus.lock().await;
 
-        if !alert_pin.is_low() {
-            continue;
-        }
-        let packet = spi.receive_packet().await;
+        while alert_pin.is_high() {
+            defmt::debug!("Alert triggered, Wait for spi package");
+            let packet = spi.receive_packet().await;
 
-        if let Ok(packet) = packet {
-            if packet.packet_type() != Some(PacketType::Idle) {
+            if let Ok(packet) = packet {
+                if packet.packet_type() == Some(PacketType::Idle) {
+                    break;
+                }
+                defmt::debug!("Packet of {}", packet.data[0]);
                 handle_response_packet(&packet).await;
+            } else {
+                break;
             }
         }
     }
@@ -100,12 +107,7 @@ async fn handle_encoder_event(event: ProtocolEncoderEvent) {
             MENU_ENCODER_EVENTS.send(delta).await;
         }
         _ => {
-            ENCODER_EVENTS
-                .send(EncoderEvent {
-                    function,
-                    delta,
-                })
-                .await;
+            ENCODER_EVENTS.send(EncoderEvent { function, delta }).await;
         }
     }
 }

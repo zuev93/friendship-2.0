@@ -74,9 +74,9 @@ pub struct ControlBoardI2cMap {
 impl ControlBoardI2cMap {
     pub const fn new() -> Self {
         Self {
-            ina228_vbus: I2cAddress::new(0x41),
-            ina228_pa: I2cAddress::new(0x40),
-            ina228_3v3: I2cAddress::new(0x44),
+            ina228_vbus: I2cAddress::new(0x40),
+            ina228_pa: I2cAddress::new(0x44),
+            ina228_3v3: I2cAddress::new(0x45),
         }
     }
 }

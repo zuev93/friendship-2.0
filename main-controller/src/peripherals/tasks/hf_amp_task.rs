@@ -6,9 +6,7 @@ use static_cell::StaticCell;
 
 use crate::{
     app::events::{MODE, PA_TEMPERATURES, TX_THERMAL_CONSTRAINT},
-    control_board::events::{
-        EmergencyReason, EMERGENCY_SHUTDOWN, PD_CONTRACT, POWER_TELEMETRY,
-    },
+    control_board::events::{EmergencyReason, EMERGENCY_SHUTDOWN, PD_CONTRACT, POWER_TELEMETRY},
     peripherals::modules::hf_amp::HfAmp,
     runtime_stats::TaskId,
 };
@@ -21,8 +19,8 @@ pub fn create_tasks(spawner: Spawner, hf_amp: HfAmp) {
     static HF_AMP: StaticCell<Mutex<ThreadModeRawMutex, HfAmp>> = StaticCell::new();
     let mutex = HF_AMP.init(Mutex::new(hf_amp));
 
-    spawner.must_spawn(hf_amp_control_task(mutex));
-    spawner.must_spawn(hf_amp_thermal_task(mutex));
+    spawner.spawn(hf_amp_control_task(mutex).unwrap());
+    spawner.spawn(hf_amp_thermal_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::HfAmpControl)]
@@ -92,7 +90,9 @@ async fn hf_amp_thermal_task(mutex: &'static Mutex<ThreadModeRawMutex, HfAmp>) {
                 if HfAmp::is_thermal_emergency(&temps) {
                     EMERGENCY_SHUTDOWN.sender().send(EmergencyReason::Thermal);
                 }
-                TX_THERMAL_CONSTRAINT.sender().send(HfAmp::compute_thermal_constraint(&temps));
+                TX_THERMAL_CONSTRAINT
+                    .sender()
+                    .send(HfAmp::compute_thermal_constraint(&temps));
                 PA_TEMPERATURES.sender().send(temps);
             }
             Err(e) => error(e).await,

@@ -30,6 +30,7 @@ pub fn render_fatal(target: &mut impl DrawTarget<Color = Rgb565>, error: &FatalE
                 BsodError::FrontPanelInitFailed => "Front panel init failed",
                 BsodError::DisplayInitFailed => "Display init failed",
                 BsodError::MainBoardInitFailed => "Main board init failed",
+                BsodError::PowerInitFailed => "Power init failed",
                 BsodError::Crash => "Main board crashed",
             };
 

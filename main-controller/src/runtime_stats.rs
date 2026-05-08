@@ -2,7 +2,7 @@ use core::cell::RefCell;
 use core::sync::atomic::{AtomicU32, Ordering};
 use cortex_m::interrupt::Mutex as CsMutex;
 
-const CPU_MHZ: u32 = 250;
+pub const CPU_MHZ: u32 = 250;
 
 #[repr(usize)]
 #[derive(Clone, Copy)]

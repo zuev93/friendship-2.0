@@ -2,7 +2,7 @@ use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::watch::Watch;
 
 const CRASH_MAGIC: u32 = 0xDEAD_BEEF;
-const BKPSRAM_BASE: usize = 0x40036400;
+const BKPSRAM_BASE: usize = 0x40036000;
 
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -90,6 +90,10 @@ pub fn check_and_take() -> Option<CrashInfoSnapshot> {
 pub fn write_fault(pc: u32, lr: u32, cfsr: u32, hfsr: u32, mmfar: u32, bfar: u32, uptime: u32) {
     unsafe {
         let info = crash_info_ptr();
+
+        // Try to write crash info to BKPSRAM. If backup domain is not enabled,
+        // this will fault, so we use a simple approach: write magic last.
+        // If any write faults, the handler will reset without saving info.
         core::ptr::write_volatile(&raw mut (*info).reset_reason, ResetReason::HardFault as u8);
         core::ptr::write_volatile(&raw mut (*info).pc, pc);
         core::ptr::write_volatile(&raw mut (*info).lr, lr);

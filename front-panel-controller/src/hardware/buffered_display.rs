@@ -2,7 +2,10 @@ use core::convert::Infallible;
 use embedded_graphics_core::{
     draw_target::DrawTarget,
     geometry::{OriginDimensions, Size},
-    pixelcolor::{raw::{RawData, RawU16}, Rgb565},
+    pixelcolor::{
+        raw::{RawData, RawU16},
+        Rgb565,
+    },
     Pixel,
 };
 
@@ -11,16 +14,13 @@ pub const HEIGHT: usize = 135;
 pub const BUFFER_SIZE: usize = WIDTH * HEIGHT * 2;
 
 pub struct BufferedDisplay {
-    buffers: [[u8; BUFFER_SIZE]; 2],
+    buffers: &'static mut [[u8; BUFFER_SIZE]; 2],
     back: u8,
 }
 
 impl BufferedDisplay {
-    pub fn new() -> Self {
-        Self {
-            buffers: [[0u8; BUFFER_SIZE]; 2],
-            back: 0,
-        }
+    pub fn new(buffers: &'static mut [[u8; BUFFER_SIZE]; 2]) -> Self {
+        Self { buffers, back: 0 }
     }
 
     pub fn swap(&mut self) -> &[u8; BUFFER_SIZE] {

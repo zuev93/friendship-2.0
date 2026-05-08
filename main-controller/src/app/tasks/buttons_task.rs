@@ -1,17 +1,18 @@
 use druzhba_macros::instrumented;
 
 use crate::app::{
-    events::BUTTON_BEEP,
+    events::{BUTTON_BEEP, MODE_CMD},
     tasks::arbiters::{
         anf::{AnfCommand, ANF_CMD},
         audio_agc::{AudioAgcCommand, AUDIO_AGC_CMD},
         clarifier_mode::{ClarifierModeCommand, CLARIFIER_MODE_CMD},
+        cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
         cw_peak::{CwPeakCommand, CW_PEAK_CMD},
         dsp_filter::{DspFilterCommand, DSP_FILTER_CMD},
         filter::{FilterCommand, FILTER_CMD},
         frequency::{BandCommand, BAND_CMD},
         if_gain_mode::{IfGainModeCommand, IF_GAIN_MODE_CMD},
-        mode::{ModeCommand, MODE_CMD},
+        mode::ModeCommand,
         nb::{NbCommand, NB_CMD},
         nr::{NrCommand, NR_CMD},
         rf_gain_mode::{RfGainModeCommand, RF_GAIN_MODE_CMD},
@@ -22,36 +23,35 @@ use crate::app::{
         transmit_mode::{TransmitModeCommand, TRANSMIT_MODE_CMD},
         tx_eq::{TxEqCommand, TX_EQ_CMD},
         vox::{VoxCommand, VOX_CMD},
-        cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
     },
 };
 use crate::front_panel::{
-    events::{ButtonEvent, BUTTON_EVENTS, CursorCommand, CURSOR_CMD},
+    events::{ButtonEvent, CursorCommand, BUTTON_EVENTS, CURSOR_CMD},
     types::ButtonFunction,
 };
 use crate::runtime_stats::TaskId;
 use embassy_time::{Duration, Instant};
 use heapless::index_map::FnvIndexMap;
 
-const DEBOUNCE_MS: u64 = 50;
+// const DEBOUNCE_MS: u64 = 50;
 
-fn debounce(
-    last_event_time: &mut FnvIndexMap<(ButtonFunction, bool), Instant, 16>,
-    function: ButtonFunction,
-    is_press: bool,
-) -> bool {
-    let now = Instant::now();
-    let key = (function, is_press);
+// fn debounce(
+//     last_event_time: &mut FnvIndexMap<(ButtonFunction, bool), Instant, 16>,
+//     function: ButtonFunction,
+//     is_press: bool,
+// ) -> bool {
+//     let now = Instant::now();
+//     let key = (function, is_press);
 
-    if let Some(&last_time) = last_event_time.get(&key) {
-        if now.duration_since(last_time) < Duration::from_millis(DEBOUNCE_MS) {
-            return false;
-        }
-    }
+//     if let Some(&last_time) = last_event_time.get(&key) {
+//         if now.duration_since(last_time) < Duration::from_millis(DEBOUNCE_MS) {
+//             return false;
+//         }
+//     }
 
-    last_event_time.insert(key, now).ok();
-    true
-}
+//     last_event_time.insert(key, now).ok();
+//     true
+// }
 
 #[instrumented(TaskId::Buttons)]
 #[embassy_executor::task]
@@ -65,9 +65,9 @@ pub async fn buttons_task() {
             ButtonEvent::Press(f) => (*f, true),
             ButtonEvent::Release(f) => (*f, false),
         };
-        if !debounce(&mut last_event_time, function, is_press) {
-            continue;
-        }
+        // if !debounce(&mut last_event_time, function, is_press) {
+        //     continue;
+        // }
         if is_press {
             BUTTON_BEEP.sender().send(());
         }

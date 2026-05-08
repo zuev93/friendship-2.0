@@ -1,5 +1,5 @@
-use embassy_executor::Spawner;
 use druzhba_common::PlatformMutex;
+use embassy_executor::SendSpawner;
 use embassy_sync::mutex::Mutex;
 
 use crate::hardware::Displays;
@@ -7,12 +7,12 @@ use druzhba_front_panel_controller::state::input::RadioStateSignal;
 use druzhba_front_panel_controller::ui;
 
 pub fn spawn_tasks(
-    spawner: &Spawner,
+    spawner: SendSpawner,
     displays: &'static Mutex<PlatformMutex, Displays>,
     radio_state_signal: &'static RadioStateSignal,
     display_index: usize,
 ) {
-    spawner.must_spawn(render_meter_task(displays, radio_state_signal, display_index));
+    spawner.spawn(render_meter_task(displays, radio_state_signal, display_index).unwrap());
 }
 
 #[embassy_executor::task]

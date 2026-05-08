@@ -1,14 +1,16 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
 use crate::constants::BUTTON_POLL_INTERVAL;
 use crate::hardware::Buttons;
-use druzhba_front_panel_controller::state::output::{ButtonEvent, ButtonState, OutputEvent, OUTPUT_EVENTS};
+use druzhba_front_panel_controller::state::output::{
+    ButtonEvent, ButtonState, OutputEvent, OUTPUT_EVENTS,
+};
 
 const DEBOUNCE_COUNT: u8 = 4;
 
-pub fn spawn_tasks(spawner: &Spawner, buttons: Buttons) {
-    spawner.must_spawn(button_poll_task(buttons));
+pub fn spawn_tasks(spawner: SendSpawner, buttons: Buttons) {
+    spawner.spawn(button_poll_task(buttons).unwrap());
 }
 
 #[embassy_executor::task]
@@ -46,10 +48,7 @@ async fn button_poll_task(buttons: Buttons) {
                     };
 
                     OUTPUT_EVENTS
-                        .send(OutputEvent::Button(ButtonEvent {
-                            id: i as u8,
-                            state,
-                        }))
+                        .send(OutputEvent::Button(ButtonEvent { id: i as u8, state }))
                         .await;
                 }
             } else {

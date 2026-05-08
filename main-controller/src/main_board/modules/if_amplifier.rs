@@ -4,7 +4,7 @@ use embassy_time::Instant;
 use crate::app::types::{IfGain, IfGainMode, Mode, RfPowerPercent};
 use crate::control_board::events::{PdContract, PowerTelemetry};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::types::{MainBoardI2C, MainBoardI2CMutex, RssiDbm};
+use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use common::drivers::mcp4728::{Channel, MCP4728};
 
 const DAC_MAX: u16 = 4095;
@@ -48,7 +48,7 @@ pub struct IfAmplifier {
 
 impl IfAmplifier {
     pub fn new(
-        i2c: &'static MainBoardI2CMutex,
+        i2c: MainBoardI2cMutex,
         dac_addr: I2cAddress,
         adc_addr: I2cAddress,
     ) -> Self {
@@ -139,7 +139,7 @@ impl IfAmplifier {
 
     async fn update_outputs(&mut self) -> Result<(), &'static str> {
         match self.mode {
-            Mode::StandBy | Mode::WarmUp => Ok(()),
+            Mode::Booting | Mode::StandBy | Mode::WarmUp => Ok(()),
             Mode::Rx => self.update_rx().await,
             Mode::Tx => self.update_tx().await,
         }

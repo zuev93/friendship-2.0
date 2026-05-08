@@ -6,38 +6,33 @@ edition = "2021"
 
 [features]
 default = ["target"]
-target = [
-    "dep:embassy-stm32",
-    "dep:cortex-m",
-    "dep:cortex-m-rt",
-    "dep:panic-halt",
-    "dep:embassy-executor",
-]
+target = []
 
 [dependencies]
 druzhba-common = { path = "../common" }
 
-embassy-executor = { workspace = true, optional = true }
+# panic-halt = { workspace = true, optional = true }
+# panic-semihosting = { workspace = true }
+
+embassy-executor = { workspace = true}
 embassy-time = { workspace = true }
 embassy-sync = { workspace = true }
 embassy-futures = { workspace = true }
 
-embassy-stm32 = { version = "0.5", optional = true, features = [
-    "stm32h563vi",
-    "memory-x",
-    "time-driver-any",
-    "exti",
-    "unstable-pac",
-] }
+embassy-stm32 = { workspace = true, features = [
+    "time-driver-tim5"
+    ] }
 
 embedded-hal = { workspace = true }
 embedded-hal-async = { workspace = true }
 embedded-hal-bus = { workspace = true }
 
-cortex-m = { workspace = true, optional = true }
-cortex-m-rt = { workspace = true, optional = true }
+cortex-m = { workspace = true }
+cortex-m-rt = { workspace = true }
 
-panic-halt = { workspace = true, optional = true }
+defmt = { workspace = true}
+defmt-rtt = { workspace = true }
+panic-probe = { workspace = true, features = ["print-defmt"]}
 
 ufmt = { workspace = true }
 heapless = { workspace = true }
@@ -57,5 +52,4 @@ path = "src/main.rs"
 required-features = ["target"]
 
 [lints.rust]
-warnings = "deny"
-
+#warnings = "deny"

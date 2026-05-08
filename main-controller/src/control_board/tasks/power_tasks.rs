@@ -5,7 +5,8 @@ use embassy_time::{Duration, Ticker};
 use static_cell::StaticCell;
 
 use crate::{
-    app::events::MODE,
+    app::events::{MODE, POWER_READY},
+    app::types::Mode,
     control_board::events::{
         EmergencyReason, PdContract, EMERGENCY_SHUTDOWN, PA_CURRENT_READING, PA_CURRENT_REQUEST,
         PA_FAST_MODE, PD_CONTRACT, POWER_TELEMETRY,
@@ -13,7 +14,7 @@ use crate::{
     control_board::modules::power_control::PowerControl,
     runtime_stats::TaskId,
 };
-use common::error::error;
+use common::error::{error, BsodError, BSOD};
 use druzhba_macros::instrumented;
 
 const TELEMETRY_PERIOD: Duration = Duration::from_millis(10);
@@ -22,8 +23,8 @@ pub fn create_tasks(spawner: Spawner, power_control: PowerControl) {
     static POWER_CONTROL: StaticCell<Mutex<ThreadModeRawMutex, PowerControl>> = StaticCell::new();
     let mutex = POWER_CONTROL.init(Mutex::new(power_control));
 
-    spawner.must_spawn(power_control_task(mutex));
-    spawner.must_spawn(power_monitor_task(mutex));
+    spawner.spawn(power_control_task(mutex).unwrap());
+    spawner.spawn(power_monitor_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::PowerControl)]
@@ -34,6 +35,11 @@ async fn power_control_task(mutex: &'static Mutex<ThreadModeRawMutex, PowerContr
         let mode = mode_rcv.changed().await;
         if let Err(e) = mutex.lock().await.set_mode(mode).await {
             error(e).await;
+            if mode == Mode::Booting {
+                BSOD.signal(BsodError::PowerInitFailed);
+            }
+        } else if mode == Mode::Booting {
+            POWER_READY.signal(());
         }
     }
 }

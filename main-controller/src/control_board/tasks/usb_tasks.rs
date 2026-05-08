@@ -7,8 +7,8 @@ use crate::control_board::usb::tasks::{
 };
 
 pub fn create_tasks(spawner: Spawner, usb: Usb) {
-    spawner.must_spawn(usb_device_task(usb.device));
-    spawner.must_spawn(cat_task(usb.cat_cdc));
-    spawner.must_spawn(cli_task(usb.cli_cdc));
-    spawner.must_spawn(speaker_task(usb.stream, usb.feedback, usb.control_monitor));
+    spawner.spawn(usb_device_task(usb.device).unwrap());
+    spawner.spawn(cat_task(usb.cat_cdc).unwrap());
+    spawner.spawn(cli_task(usb.cli_cdc).unwrap());
+    spawner.spawn(speaker_task(usb.stream, usb.feedback, usb.control_monitor).unwrap());
 }

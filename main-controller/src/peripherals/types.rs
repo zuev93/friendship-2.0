@@ -4,7 +4,6 @@ use embassy_stm32::{
     i2c::{mode as i2c_mode, I2c},
     mode,
 };
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
 
 /// LPF (Low Pass Filter) cutoff frequencies
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,5 +32,8 @@ impl LpfCutoff {
     }
 }
 
-pub type PeripherialI2c = I2c<'static, mode::Async, i2c_mode::Master>;
-pub type PeripherialI2cMutex = &'static Mutex<ThreadModeRawMutex, PeripherialI2c>;
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
+
+pub type PeripheralsI2C = I2c<'static, mode::Async, i2c_mode::Master>;
+pub type PeripheralsI2cMutex = &'static Mutex<PlatformMutex, PeripheralsI2C>;

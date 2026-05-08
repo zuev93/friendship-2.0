@@ -7,7 +7,7 @@ use crate::control_board::modules::watchdog::Watchdog;
 use crate::runtime_stats::{HEARTBEATS, MONITORED_TASKS, UPTIME_SECS};
 
 pub fn create_task(spawner: Spawner, watchdog: Watchdog) {
-    spawner.must_spawn(watchdog_task(watchdog));
+    spawner.spawn(watchdog_task(watchdog).unwrap());
 }
 
 #[embassy_executor::task]

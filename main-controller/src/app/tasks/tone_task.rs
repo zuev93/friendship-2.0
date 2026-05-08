@@ -9,7 +9,7 @@ use crate::app::types::Mode;
 use crate::runtime_stats::TaskId;
 
 pub fn spawn(spawner: Spawner, tone_generator: &'static Mutex<ThreadModeRawMutex, ToneGenerator>) {
-    spawner.must_spawn(tone_control_task(tone_generator));
+    spawner.spawn(tone_control_task(tone_generator).unwrap());
 }
 
 #[instrumented(TaskId::ToneControl)]

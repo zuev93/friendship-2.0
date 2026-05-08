@@ -9,10 +9,7 @@ pub struct Led {
 }
 
 impl Led {
-    pub fn new(
-        pin_x: Peri<'static, impl Pin>,
-        pin_y: Peri<'static, impl Pin>,
-    ) -> Self {
+    pub fn new(pin_x: Peri<'static, impl Pin>, pin_y: Peri<'static, impl Pin>) -> Self {
         Self {
             pin_x: Output::new(pin_x, Level::Low, Speed::Medium),
             pin_y: Output::new(pin_y, Level::Low, Speed::Medium),

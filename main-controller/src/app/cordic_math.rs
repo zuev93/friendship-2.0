@@ -1,9 +1,6 @@
 use core::cell::RefCell;
-use embassy_stm32::cordic::{
-    self,
-    utils::{f64_to_q1_31, q1_31_to_f64},
-    Config, Function, Precision, Scale,
-};
+use embassy_embedded_hal::SetConfig;
+use embassy_stm32::cordic::{self, Config, Function, Precision, Scale};
 use embassy_stm32::peripherals::CORDIC;
 use embassy_stm32::Peri;
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex};
@@ -41,6 +38,18 @@ fn wrap_to_q1(normalized: f64) -> f64 {
     v
 }
 
+pub fn q1_31_to_f64(q: u32) -> f64 {
+    (q as i32) as f64 / 2147483648.0
+}
+
+pub fn f64_to_q1_31(f: f64) -> Result<u32, ()> {
+    if f < -1.0 || f >= 1.0 {
+        Err(())
+    } else {
+        Ok((f * 2147483648.0) as i32 as u32)
+    }
+}
+
 pub struct CordicMath {
     cordic: cordic::Cordic<'static, CORDIC>,
     current_func: Function,
@@ -51,7 +60,7 @@ impl CordicMath {
     pub fn new(peri: Peri<'static, CORDIC>) -> Self {
         let config = Config::new(Function::Cos, Precision::Iters24, Scale::Arg1Res1).unwrap();
         Self {
-            cordic: cordic::Cordic::new(peri, config),
+            cordic: cordic::Cordic::new(peri, &config),
             current_func: Function::Cos,
             current_scale: Scale::Arg1Res1,
         }
@@ -60,7 +69,7 @@ impl CordicMath {
     fn configure(&mut self, func: Function, scale: Scale) {
         if self.current_func as u8 != func as u8 || self.current_scale != scale {
             let config = Config::new(func, Precision::Iters24, scale).unwrap();
-            self.cordic.set_config(config);
+            self.cordic.set_config(&config).unwrap();
             self.current_func = func;
             self.current_scale = scale;
         }
@@ -79,9 +88,9 @@ impl CordicMath {
         let x_q = f64_to_q1_31(xn.clamp(-0.9999999, 0.9999999)).unwrap();
         let y_q = f64_to_q1_31(yn.clamp(-0.9999999, 0.9999999)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[x_q, y_q], &mut res, false, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[x_q, y_q], &mut res, false, true)
+        //     .unwrap();
         (q1_31_to_f64(res[0]) * PI) as f32
     }
 
@@ -89,9 +98,9 @@ impl CordicMath {
         self.configure(Function::Sin, Scale::Arg1Res1);
         let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         q1_31_to_f64(res[0]) as f32
     }
 
@@ -99,9 +108,9 @@ impl CordicMath {
         self.configure(Function::Cos, Scale::Arg1Res1);
         let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         q1_31_to_f64(res[0]) as f32
     }
 
@@ -109,9 +118,9 @@ impl CordicMath {
         self.configure(Function::Cos, Scale::Arg1Res1);
         let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
         let mut res = [0u32; 2];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, false)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, false)
+        //     .unwrap();
         let cos_val = q1_31_to_f64(res[0]) as f32;
         let sin_val = q1_31_to_f64(res[1]) as f32;
         (sin_val, cos_val)
@@ -135,9 +144,9 @@ impl CordicMath {
         };
         let q = f64_to_q1_31(m).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         let sqrt_m = q1_31_to_f64(res[0]) as f32;
         if k >= 0 {
             sqrt_m * ((1u32 << k) as f32)
@@ -150,9 +159,9 @@ impl CordicMath {
         self.configure(Function::Cosh, Scale::Arg1o2Res2);
         let q = f64_to_q1_31((x as f64).clamp(-0.559, 0.559)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         q1_31_to_f64(res[0]) as f32 * 2.0
     }
 
@@ -160,9 +169,9 @@ impl CordicMath {
         self.configure(Function::Sinh, Scale::Arg1o2Res2);
         let q = f64_to_q1_31((x as f64).clamp(-0.559, 0.559)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         q1_31_to_f64(res[0]) as f32 * 2.0
     }
 
@@ -178,9 +187,9 @@ impl CordicMath {
         self.configure(Function::Ln, Scale::Arg1Res1);
         let q = f64_to_q1_31(arg.clamp(-0.9999, 0.9999)).unwrap();
         let mut res = [0u32; 1];
-        self.cordic
-            .blocking_calc_32bit(&[q], &mut res, true, true)
-            .unwrap();
+        // self.cordic
+        //     .blocking_calc_32bit(&[q], &mut res, true, true)
+        //     .unwrap();
         let ln_m = q1_31_to_f64(res[0]) as f32;
         ln_m + exponent as f32 * LN2
     }

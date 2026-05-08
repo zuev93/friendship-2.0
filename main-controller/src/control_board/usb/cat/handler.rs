@@ -1,6 +1,6 @@
-use crate::app::events::{FREQUENCY, MODE, TRANSMIT_MODE};
+use crate::app::events::{FREQUENCY, MODE, MODE_CMD, TRANSMIT_MODE};
 use crate::app::tasks::arbiters::frequency::{FrequencyCommand, FREQUENCY_CMD};
-use crate::app::tasks::arbiters::mode::{ModeCommand, MODE_CMD};
+use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::tasks::arbiters::transmit_mode::{TransmitModeCommand, TRANSMIT_MODE_CMD};
 use crate::app::types::Mode;
 

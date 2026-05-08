@@ -1,14 +1,15 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_stm32::exti::ExtiInput;
+use embassy_stm32::mode::Async;
 
 use druzhba_front_panel_controller::state::output::{HeadphonesEvent, OutputEvent, OUTPUT_EVENTS};
 
-pub fn spawn_tasks(spawner: &Spawner, headphones_detect: ExtiInput<'static>) {
-    spawner.must_spawn(headphones_detect_task(headphones_detect));
+pub fn spawn_tasks(spawner: SendSpawner, headphones_detect: ExtiInput<'static, Async>) {
+    spawner.spawn(headphones_detect_task(headphones_detect).unwrap());
 }
 
 #[embassy_executor::task]
-async fn headphones_detect_task(mut headphones_detect: ExtiInput<'static>) {
+async fn headphones_detect_task(mut headphones_detect: ExtiInput<'static, Async>) {
     let mut prev_state = headphones_detect.is_low();
 
     OUTPUT_EVENTS

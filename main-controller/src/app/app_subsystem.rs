@@ -26,8 +26,8 @@ use super::tasks::{
     },
     buttons_task::buttons_task,
     encoder_task::encoder_task,
-    idle_counter_task::idle_counter_task,
     scan_task::scan_task,
+    scheduler_monitor_task,
     stats_task::stats_task,
     sweep_scheduler::sweep_scheduler_task,
     tone_task,
@@ -45,49 +45,49 @@ impl AppSubsystem {
             StaticCell::new();
         let mutex = TONE_GENERATOR.init(Mutex::new(ToneGenerator::new(cordic)));
 
-        spawner.must_spawn(idle_counter_task());
-        spawner.must_spawn(stats_task());
-        spawner.must_spawn(alc_task());
-        spawner.must_spawn(buttons_task());
-        spawner.must_spawn(encoder_task());
-        spawner.must_spawn(sweep_scheduler_task());
+        // scheduler_monitor_task::spawn_tasks(spawner);
+        spawner.spawn(stats_task().unwrap());
+        spawner.spawn(alc_task().unwrap());
+        spawner.spawn(buttons_task().unwrap());
+        spawner.spawn(encoder_task().unwrap());
+        spawner.spawn(sweep_scheduler_task().unwrap());
 
-        spawner.must_spawn(mode_arbiter_task());
-        spawner.must_spawn(tone_arbiter_task());
-        spawner.must_spawn(transmit_mode_arbiter_task());
-        spawner.must_spawn(filter_arbiter_task());
-        spawner.must_spawn(frequency_arbiter_task());
-        spawner.must_spawn(if_gain_mode_arbiter_task());
-        spawner.must_spawn(rf_gain_mode_arbiter_task());
-        spawner.must_spawn(clarifier_mode_arbiter_task());
-        spawner.must_spawn(nb_arbiter_task());
-        spawner.must_spawn(nr_arbiter_task());
-        spawner.must_spawn(anf_arbiter_task());
-        spawner.must_spawn(dsp_filter_arbiter_task());
-        spawner.must_spawn(cw_peak_arbiter_task());
-        spawner.must_spawn(audio_agc_arbiter_task());
-        spawner.must_spawn(dsp_bandwidth_arbiter_task());
-        spawner.must_spawn(dsp_shift_arbiter_task());
-        spawner.must_spawn(cw_peak_width_arbiter_task());
-        spawner.must_spawn(cw_pitch_arbiter_task());
-        spawner.must_spawn(tx_eq_arbiter_task());
-        spawner.must_spawn(rx_eq_arbiter_task());
-        spawner.must_spawn(compression_arbiter_task());
-        spawner.must_spawn(vox_arbiter_task());
-        spawner.must_spawn(scan_arbiter_task());
-        spawner.must_spawn(cw_keyer_arbiter_task());
+        spawner.spawn(mode_arbiter_task().unwrap());
+        spawner.spawn(tone_arbiter_task().unwrap());
+        spawner.spawn(transmit_mode_arbiter_task().unwrap());
+        spawner.spawn(filter_arbiter_task().unwrap());
+        spawner.spawn(frequency_arbiter_task().unwrap());
+        spawner.spawn(if_gain_mode_arbiter_task().unwrap());
+        spawner.spawn(rf_gain_mode_arbiter_task().unwrap());
+        spawner.spawn(clarifier_mode_arbiter_task().unwrap());
+        spawner.spawn(nb_arbiter_task().unwrap());
+        spawner.spawn(nr_arbiter_task().unwrap());
+        spawner.spawn(anf_arbiter_task().unwrap());
+        spawner.spawn(dsp_filter_arbiter_task().unwrap());
+        spawner.spawn(cw_peak_arbiter_task().unwrap());
+        spawner.spawn(audio_agc_arbiter_task().unwrap());
+        spawner.spawn(dsp_bandwidth_arbiter_task().unwrap());
+        spawner.spawn(dsp_shift_arbiter_task().unwrap());
+        spawner.spawn(cw_peak_width_arbiter_task().unwrap());
+        spawner.spawn(cw_pitch_arbiter_task().unwrap());
+        spawner.spawn(tx_eq_arbiter_task().unwrap());
+        spawner.spawn(rx_eq_arbiter_task().unwrap());
+        spawner.spawn(compression_arbiter_task().unwrap());
+        spawner.spawn(vox_arbiter_task().unwrap());
+        spawner.spawn(scan_arbiter_task().unwrap());
+        spawner.spawn(cw_keyer_arbiter_task().unwrap());
 
-        spawner.must_spawn(scan_task());
-        spawner.must_spawn(volume_arbiter_task());
-        spawner.must_spawn(microphone_arbiter_task());
-        spawner.must_spawn(rf_power_arbiter_task());
-        spawner.must_spawn(if_gain_arbiter_task());
-        spawner.must_spawn(clarifier_value_arbiter_task());
-        spawner.must_spawn(squelch_arbiter_task());
-        spawner.must_spawn(nb_level_arbiter_task());
-        spawner.must_spawn(nr_level_arbiter_task());
+        spawner.spawn(scan_task().unwrap());
+        spawner.spawn(volume_arbiter_task().unwrap());
+        spawner.spawn(microphone_arbiter_task().unwrap());
+        spawner.spawn(rf_power_arbiter_task().unwrap());
+        spawner.spawn(if_gain_arbiter_task().unwrap());
+        spawner.spawn(clarifier_value_arbiter_task().unwrap());
+        spawner.spawn(squelch_arbiter_task().unwrap());
+        spawner.spawn(nb_level_arbiter_task().unwrap());
+        spawner.spawn(nr_level_arbiter_task().unwrap());
 
         tone_task::spawn(spawner, mutex);
-        audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
+        // audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
     }
 }

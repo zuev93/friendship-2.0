@@ -1,3 +1,4 @@
+use common::PlatformMutex;
 use embassy_executor::Spawner;
 use embassy_stm32::{
     i2c::{
@@ -10,7 +11,7 @@ use embassy_stm32::{
     sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin},
     Peri,
 };
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::i2c_map::MainI2cMap;
@@ -48,53 +49,53 @@ impl MainBoardSubsystem {
         sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
         sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) {
-        let mut i2c_config = i2c::Config::default();
-        i2c_config.sda_pullup = true;
-        i2c_config.scl_pullup = true;
+        // let mut i2c_config = i2c::Config::default();
+        // i2c_config.sda_pullup = true;
+        // i2c_config.scl_pullup = true;
 
-        let i2c1 = I2c::new(i2c_periph, scl, sda, irqs, i2c_txdma, i2c_rxdma, i2c_config);
-        static I2C1_BUS: StaticCell<
-            Mutex<ThreadModeRawMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
-        > = StaticCell::new();
-        let i2c_mutex = I2C1_BUS.init(Mutex::new(i2c1));
+        // // let i2c1 = I2c::new(i2c_periph, scl, sda, irqs, i2c_txdma, i2c_rxdma, i2c_config);
+        // static I2C1_BUS: StaticCell<
+        //     Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
+        // > = StaticCell::new();
+        // // let i2c_mutex = I2C1_BUS.init(Mutex::new(i2c1));
 
-        let si5351 = Si5351::new(main_i2c_map.si5351.into(), i2c_mutex);
+        // let si5351 = Si5351::new(main_i2c_map.si5351.into(), i2c_mutex);
 
-        spawner.must_spawn(mixer_tasks(Mixer::new(si5351)));
-        if_amplifier_tasks::spawn_tasks(
-            spawner,
-            IfAmplifier::new(
-                i2c_mutex,
-                main_i2c_map.if_amp_mcp4728,
-                main_i2c_map.if_amp_ads1015_rssi,
-            ),
-        );
-        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
-        audio_panel_task::create_tasks(
-            spawner,
-            AudioPanel::new(
-                i2c_mutex,
-                main_i2c_map.audio_cs4272,
-                main_i2c_map.audio_panel_pca9534,
-                sai_a,
-                sai_b,
-                sai_sck,
-                sai_sd_a,
-                sai_sd_b,
-                sai_fs,
-                sai_mclk,
-                sai_dma_a,
-                sai_dma_b,
-            ),
-        )
-        .await;
-        crystal_filter::spawn_tasks(
-            spawner,
-            CrystalFilter::new(
-                i2c_mutex,
-                main_i2c_map.filter_pca9536,
-                main_i2c_map.filter_nb_mcp4725,
-            ),
-        );
+        // spawner.must_spawn(mixer_tasks(Mixer::new(si5351)));
+        // if_amplifier_tasks::spawn_tasks(
+        //     spawner,
+        //     IfAmplifier::new(
+        //         i2c_mutex,
+        //         main_i2c_map.if_amp_mcp4728,
+        //         main_i2c_map.if_amp_ads1015_rssi,
+        //     ),
+        // );
+        // let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
+        // audio_panel_task::create_tasks(
+        //     spawner,
+        //     AudioPanel::new(
+        //         i2c_mutex,
+        //         main_i2c_map.audio_cs4272,
+        //         main_i2c_map.audio_panel_pca9534,
+        //         sai_a,
+        //         sai_b,
+        //         sai_sck,
+        //         sai_sd_a,
+        //         sai_sd_b,
+        //         sai_fs,
+        //         sai_mclk,
+        //         sai_dma_a,
+        //         sai_dma_b,
+        //     ),
+        // )
+        // .await;
+        // crystal_filter::spawn_tasks(
+        //     spawner,
+        //     CrystalFilter::new(
+        //         i2c_mutex,
+        //         main_i2c_map.filter_pca9536,
+        //         main_i2c_map.filter_nb_mcp4725,
+        //     ),
+        // );
     }
 }

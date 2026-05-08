@@ -18,8 +18,8 @@ use druzhba_macros::instrumented;
 pub fn spawn_tasks(spawner: Spawner, if_amplifier: IfAmplifier) {
     static IF_AMPLIFIER: StaticCell<Mutex<ThreadModeRawMutex, IfAmplifier>> = StaticCell::new();
     let mutex = IF_AMPLIFIER.init(Mutex::new(if_amplifier));
-    spawner.must_spawn(if_amplifier_task(mutex));
-    spawner.must_spawn(rssi_task_read(mutex));
+    spawner.spawn(if_amplifier_task(mutex).unwrap());
+    spawner.spawn(rssi_task_read(mutex).unwrap());
 }
 
 #[instrumented(TaskId::IfGainControl)]

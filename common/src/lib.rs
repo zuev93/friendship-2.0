@@ -1,7 +1,7 @@
 #![no_std]
 
 #[cfg(target_os = "none")]
-pub type PlatformMutex = embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 
 #[cfg(not(target_os = "none"))]
 pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;

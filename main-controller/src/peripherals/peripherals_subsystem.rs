@@ -1,3 +1,4 @@
+use common::PlatformMutex;
 use embassy_executor::Spawner;
 use embassy_stm32::i2c::{ErrorInterruptHandler, EventInterruptHandler, RxDma, TxDma};
 use embassy_stm32::{
@@ -5,7 +6,6 @@ use embassy_stm32::{
     mode::{self},
 };
 use embassy_stm32::{interrupt, Peri};
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
@@ -33,34 +33,34 @@ impl PeripheralsSubsystem {
         cordic: &'static CordicMutex,
     ) {
         static I2C3_BUS: StaticCell<
-            Mutex<ThreadModeRawMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
+            Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
         > = StaticCell::new();
 
         let mut i2c_config = i2c::Config::default();
         i2c_config.sda_pullup = true;
         i2c_config.scl_pullup = true;
 
-        let i2c3 = I2c::new(i2c_periph, scl, sda, irqs, dma_tx, dma_rx, i2c_config);
-        let i2c_mutex = I2C3_BUS.init(Mutex::new(i2c3));
+        // let i2c3 = I2c::new(i2c_periph, scl, sda, irqs, dma_tx, dma_rx, i2c_config);
+        // let i2c_mutex = I2C3_BUS.init(Mutex::new(i2c3));
 
-        lpf_tasks::create_tasks(
-            spawner,
-            Lpf::new(i2c_mutex, i2c_map.lpf_gpio, i2c_map.lpf_ads1015, cordic),
-        );
-        spawner.must_spawn(bpf_task(Bpf::new(
-            i2c_mutex,
-            i2c_map.bpf_tca_gpio,
-            i2c_map.bpf_pca_gpio,
-        )));
-        hf_amp_task::create_tasks(
-            spawner,
-            HfAmp::new(
-                i2c_mutex,
-                i2c_map.hf_amp_driver_dac,
-                i2c_map.hf_amp_final_dac,
-                i2c_map.hf_amp_adc,
-                cordic,
-            ),
-        );
+        // lpf_tasks::create_tasks(
+        //     spawner,
+        //     Lpf::new(i2c_mutex, i2c_map.lpf_gpio, i2c_map.lpf_ads1015, cordic),
+        // );
+        // spawner.must_spawn(bpf_task(Bpf::new(
+        //     i2c_mutex,
+        //     i2c_map.bpf_tca_gpio,
+        //     i2c_map.bpf_pca_gpio,
+        // )));
+        // hf_amp_task::create_tasks(
+        //     spawner,
+        //     HfAmp::new(
+        //         i2c_mutex,
+        //         i2c_map.hf_amp_driver_dac,
+        //         i2c_map.hf_amp_final_dac,
+        //         i2c_map.hf_amp_adc,
+        //         cordic,
+        //     ),
+        // );
     }
 }

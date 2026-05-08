@@ -1,6 +1,6 @@
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::types::{MainBoardI2C, MainBoardI2CMutex, RssiDbm};
+use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use common::drivers::mcp4725::MCP4725;
 use common::drivers::pca9536::{Pin, PCA9536};
 
@@ -29,7 +29,7 @@ pub struct CrystalFilter {
 
 impl CrystalFilter {
     pub fn new(
-        i2c: &'static MainBoardI2CMutex,
+        i2c: MainBoardI2cMutex,
         pca9536_addr: I2cAddress,
         nb_mcp4725_addr: I2cAddress,
     ) -> Self {

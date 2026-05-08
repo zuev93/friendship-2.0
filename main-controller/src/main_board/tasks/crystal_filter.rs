@@ -15,8 +15,8 @@ pub fn spawn_tasks(spawner: Spawner, crystal_filter: CrystalFilter) {
     static CRYSTAL_FILTER: StaticCell<Mutex<ThreadModeRawMutex, CrystalFilter>> =
         StaticCell::new();
     let mutex = CRYSTAL_FILTER.init(Mutex::new(crystal_filter));
-    spawner.must_spawn(crystal_filter_task(mutex));
-    spawner.must_spawn(nb_activity_task(mutex));
+    spawner.spawn(crystal_filter_task(mutex).unwrap());
+    spawner.spawn(nb_activity_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::CrystalFilter)]

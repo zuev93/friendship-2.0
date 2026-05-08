@@ -4,6 +4,7 @@ use static_cell::StaticCell;
 
 use crate::{
     app::events::{AUDIO_BUFFER_SPEAKERS, MODE},
+    consts::AUDIO_BUFFER_SIZE,
     control_board::modules::audio::Audio,
     runtime_stats::TaskId,
 };
@@ -13,8 +14,8 @@ static AUDIO_PANEL: StaticCell<Audio> = StaticCell::new();
 
 pub async fn create_tasks(spawner: Spawner, audio: Audio) {
     let audio_panel = AUDIO_PANEL.init(audio);
-    spawner.must_spawn(audio_panel_i2s_speakers_task(audio_panel));
-    spawner.must_spawn(control_task(audio_panel));
+    spawner.spawn(audio_panel_i2s_speakers_task(audio_panel).unwrap());
+    spawner.spawn(control_task(audio_panel).unwrap());
 }
 
 #[instrumented(TaskId::AudioI2sSpeakers)]
@@ -22,7 +23,15 @@ pub async fn create_tasks(spawner: Spawner, audio: Audio) {
 async fn audio_panel_i2s_speakers_task(audio: &'static Audio) {
     let mut spk_rcv = AUDIO_BUFFER_SPEAKERS.receiver().unwrap();
     loop {
-        let buffer = spk_rcv.changed().await;
+        let buffer = match embassy_time::with_timeout(
+            embassy_time::Duration::from_millis(15),
+            spk_rcv.changed(),
+        )
+        .await
+        {
+            Ok(_) => spk_rcv.get().await,
+            Err(_) => [0u16; AUDIO_BUFFER_SIZE],
+        };
         if let Err(e) = audio.write(&buffer).await {
             error(e).await;
         }

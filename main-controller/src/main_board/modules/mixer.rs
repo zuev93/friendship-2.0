@@ -75,7 +75,7 @@ impl Mixer {
                 self.update_vfo().await?;
                 self.update_bfo().await
             }
-            Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::StandBy => Ok(()),
         }
     }
 
@@ -88,7 +88,7 @@ impl Mixer {
                     .await
                     .map_err(|_| "Failed to set VFO frequency")
             }
-            Mode::WarmUp | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy => Ok(()),
         }
     }
 
@@ -101,7 +101,7 @@ impl Mixer {
                     .await
                     .map_err(|_| "Failed to set BFO I/Q frequency")
             }
-            Mode::WarmUp | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy => Ok(()),
         }
     }
 
@@ -112,7 +112,7 @@ impl Mixer {
             self.vfo_frequency + self.filter.center_frequency_hz()
         };
         match self.mode {
-            Mode::StandBy | Mode::WarmUp => 0,
+            Mode::Booting | Mode::StandBy | Mode::WarmUp => 0,
             Mode::Rx => {
                 if self.clarifier_mode == ClarifierMode::Rit {
                     base_freq.saturating_add_signed(self.clarifier_value.raw() as i32)

@@ -35,10 +35,6 @@ impl PacketType {
     }
 }
 
-pub trait Crc16 {
-    fn calculate(&self, data: &[u8]) -> u16;
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct Packet {
     pub data: [u8; PACKET_SIZE],
@@ -60,24 +56,11 @@ impl Packet {
     }
 
     pub fn payload(&self) -> &[u8] {
-        &self.data[1..PACKET_SIZE - 2]
+        &self.data[1..]
     }
 
     pub fn payload_mut(&mut self) -> &mut [u8] {
-        &mut self.data[1..PACKET_SIZE - 2]
-    }
-
-    pub fn set_crc(&mut self, crc: &impl Crc16) {
-        let checksum = crc.calculate(&self.data[..PACKET_SIZE - 2]);
-        let bytes = checksum.to_be_bytes();
-        self.data[PACKET_SIZE - 2] = bytes[0];
-        self.data[PACKET_SIZE - 1] = bytes[1];
-    }
-
-    pub fn verify_crc(&self, crc: &impl Crc16) -> bool {
-        let calculated = crc.calculate(&self.data[..PACKET_SIZE - 2]);
-        let stored = u16::from_be_bytes([self.data[PACKET_SIZE - 2], self.data[PACKET_SIZE - 1]]);
-        calculated == stored
+        &mut self.data[1..]
     }
 }
 
@@ -93,10 +76,9 @@ pub trait PacketSerializable: Sized {
     fn write_payload(&self, payload: &mut [u8]);
     fn read_payload(payload: &[u8]) -> Option<Self>;
 
-    fn serialize(&self, packet: &mut Packet, crc: &impl Crc16) {
+    fn serialize(&self, packet: &mut Packet) {
         packet.set_type(Self::PACKET_TYPE);
         self.write_payload(packet.payload_mut());
-        packet.set_crc(crc);
     }
 
     fn deserialize(packet: &Packet) -> Option<Self> {
