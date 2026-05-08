@@ -36,7 +36,7 @@ impl ControlBus {
             spi_bus, bus_sck, bus_mosi, bus_miso, bus_dma_tx, bus_dma_rx, _irqs, spi_config,
         );
 
-        let cs = Output::new(bus_cs_pin, Level::High, Speed::VeryHigh);
+        let cs = Output::new(bus_cs_pin, Level::Low, Speed::VeryHigh);
 
         let mut idle_packet = Packet::new();
         idle_packet.set_type(PacketType::Idle);
@@ -52,8 +52,7 @@ impl ControlBus {
         let mut packet = Packet::new();
         msg.serialize(&mut packet);
         defmt::debug!("Send request");
-        // self.exchange(&packet).await
-        return Ok(self.idle_packet);
+        self.exchange(&packet).await
     }
 
     pub async fn receive_packet(&mut self) -> Result<Packet, ()> {
@@ -70,13 +69,18 @@ impl ControlBus {
             .spi
             .transfer::<u8>(&mut rx_packet.data, &tx_packet.data)
             .await;
+
+        defmt::debug!(
+            "EXCHANGE: result={:?}, tx[0]={}, rx[0]={}",
+            result,
+            tx_packet.data[0],
+            rx_packet.data[0]
+        );
+
         self.cs.set_low();
 
         match result {
-            Ok(()) => {
-                defmt::debug!("Received {} type, {}", rx_packet.data[0], rx_packet.data);
-                Ok(rx_packet)
-            }
+            Ok(()) => Ok(rx_packet),
             Err(e) => {
                 defmt::error!("SPI error: {:?}", e);
                 Err(())

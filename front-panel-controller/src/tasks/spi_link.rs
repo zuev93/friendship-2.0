@@ -74,7 +74,8 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
             }
             continue;
         }
-        defmt::debug!("type is {}", rx_packet.data[0]);
+
+        defmt::debug!("Received {} ", rx_packet.data[0]);
 
         handle_rx_packet(&rx_packet, input_state).await;
     }

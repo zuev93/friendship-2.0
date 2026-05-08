@@ -25,6 +25,7 @@ embassy-stm32 = { git = "https://github.com/embassy-rs/embassy", branch="main", 
     "defmt",
     "exti",
     "unstable-pac",
+    "memory-x",
 ] }
 embassy-embedded-hal = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt"] }
 
