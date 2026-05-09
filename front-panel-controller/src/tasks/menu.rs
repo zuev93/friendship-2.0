@@ -242,7 +242,7 @@ async fn menu_task(menu_screen_signal: &'static MenuScreenSignal, error_log: &'s
         };
 
         if changed {
-            menu_screen_signal.signal(build_screen(&state, error_log).await);
+            menu_screen_signal.sender().send(build_screen(&state, error_log).await);
         }
     }
 }

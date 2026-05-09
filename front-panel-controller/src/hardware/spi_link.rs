@@ -1,6 +1,5 @@
-use druzhba_common::spi_protocol::PACKET_SIZE;
 use embassy_stm32::{
-    gpio::{Level, Output, Pin, Speed},
+    gpio::Output,
     interrupt,
     spi::{self, CsPin, MisoPin, MosiPin, RxDma, SckPin, Spi, TxDma},
     time::Hertz,

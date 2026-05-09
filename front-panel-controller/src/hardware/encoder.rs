@@ -1,6 +1,4 @@
-use embassy_stm32::exti::ExtiInput;
 use embassy_stm32::gpio::Input;
-use embassy_stm32::mode::Async;
 use embassy_stm32::timer::qei::{Config as QeiConfig, Qei, QeiMode};
 
 pub enum QeiEncoder {

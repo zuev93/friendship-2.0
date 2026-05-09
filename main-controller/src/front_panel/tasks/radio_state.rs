@@ -1,4 +1,6 @@
-use embassy_futures::select::{select, select4, Either, Either4};
+use embassy_futures::select::{
+    select, select3, select4, select6, Either, Either3, Either4, Either6,
+};
 use embassy_time::Timer;
 
 use crate::runtime_stats::TaskId;
@@ -56,96 +58,97 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut cursor_state_rcv = CURSOR_STATE.receiver().unwrap();
 
     loop {
-        match select(
-            select4(
+        match select3(
+            select6(
                 rssi_rcv.changed(),
                 coupler_rcv.changed(),
                 mode_rcv.changed(),
                 transmit_mode_rcv.changed(),
+                if_gain_mode_rcv.changed(),
+                rf_gain_mode_rcv.changed(),
             ),
-            select(
-                select4(
-                    if_gain_mode_rcv.changed(),
-                    rf_gain_mode_rcv.changed(),
-                    filter_rcv.changed(),
-                    frequency_rcv.changed(),
-                ),
-                select(
-                    select4(
-                        band_rcv.changed(),
-                        nb_enabled_rcv.changed(),
-                        clarifier_mode_rcv.changed(),
-                        clarifier_value_rcv.changed(),
-                    ),
-                    select4(
-                        rf_power_rcv.changed(),
-                        volume_rcv.changed(),
-                        squelch_rcv.changed(),
-                        Timer::after_millis(16),
-                    ),
-                ),
+            select6(
+                filter_rcv.changed(),
+                frequency_rcv.changed(),
+                band_rcv.changed(),
+                nb_enabled_rcv.changed(),
+                clarifier_mode_rcv.changed(),
+                clarifier_value_rcv.changed(),
+            ),
+            select3(
+                rf_power_rcv.changed(),
+                volume_rcv.changed(),
+                squelch_rcv.changed(),
             ),
         )
         .await
         {
-            Either::First(first) => match first {
-                Either4::First(rssi) => {
+            Either3::First(first) => match first {
+                Either6::First(rssi) => {
+                    defmt::debug!("rssi_dbm");
                     rssi_dbm = rssi.dbm;
                 }
-                Either4::Second(metrics) => {
+                Either6::Second(metrics) => {
+                    defmt::debug!("metrics");
                     forward_power_mw = (metrics.forward_w * 1000.0) as u16;
                     vswr_x100 = (metrics.vswr * 100.0) as u16;
                 }
-                Either4::Third(m) => {
+                Either6::Third(m) => {
+                    defmt::debug!("mode");
                     mode = m;
                 }
-                Either4::Fourth(tm) => {
+                Either6::Fourth(tm) => {
+                    defmt::debug!("transmit_mode");
                     transmit_mode = tm;
                 }
+                Either6::Fifth(agc) => {
+                    defmt::debug!("agc_mode");
+                    agc_mode = agc;
+                }
+                Either6::Sixth(rf) => {
+                    defmt::debug!("rf_gain_mode");
+                    rf_gain_mode = rf;
+                }
             },
-            Either::Second(second) => match second {
-                Either::First(inner) => match inner {
-                    Either4::First(agc) => {
-                        agc_mode = agc;
-                    }
-                    Either4::Second(rf) => {
-                        rf_gain_mode = rf;
-                    }
-                    Either4::Third(f) => {
-                        filter_bw_hz = f.bandwidth_hz() as u16;
-                    }
-                    Either4::Fourth(f) => {
-                        frequency = f;
-                    }
-                },
-                Either::Second(inner2) => match inner2 {
-                    Either::First(inner3) => match inner3 {
-                        Either4::First(b) => {
-                            band = b;
-                        }
-                        Either4::Second(nb) => {
-                            nb_enabled = nb;
-                        }
-                        Either4::Third(cm) => {
-                            clarifier_mode = cm;
-                        }
-                        Either4::Fourth(cv) => {
-                            clarifier_raw = cv.raw();
-                        }
-                    },
-                    Either::Second(inner4) => match inner4 {
-                        Either4::First(rp) => {
-                            rf_power_centipercent = rp.centipercent;
-                        }
-                        Either4::Second(vol) => {
-                            volume_raw = vol.raw();
-                        }
-                        Either4::Third(sql) => {
-                            squelch_raw = sql.raw();
-                        }
-                        Either4::Fourth(_) => {}
-                    },
-                },
+            Either3::Second(second) => match second {
+                Either6::First(f) => {
+                    defmt::debug!("filter_bw_hz");
+                    filter_bw_hz = f.bandwidth_hz() as u16;
+                }
+                Either6::Second(f) => {
+                    defmt::debug!("frequency");
+                    frequency = f;
+                }
+                Either6::Third(b) => {
+                    defmt::debug!("band");
+                    band = b;
+                }
+                Either6::Fourth(nb) => {
+                    defmt::debug!("nb_enabled");
+                    nb_enabled = nb;
+                }
+                Either6::Fifth(cm) => {
+                    defmt::debug!("clarifier_mode");
+                    clarifier_mode = cm;
+                }
+                Either6::Sixth(cv) => {
+                    defmt::debug!("clarifier_raw");
+                    clarifier_raw = cv.raw();
+                }
+            },
+            Either3::Third(third) => match third {
+                Either3::First(rp) => {
+                    defmt::debug!("rf_power_centipercent");
+                    rf_power_centipercent = rp.centipercent;
+                }
+                Either3::Second(vol) => {
+                    defmt::debug!("volume_raw");
+                    volume_raw = vol.raw();
+                }
+                Either3::Third(sql) => {
+                    defmt::debug!("squelch_raw");
+                    squelch_raw = sql.raw();
+                }
             },
         }
 

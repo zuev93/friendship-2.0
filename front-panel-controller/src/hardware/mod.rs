@@ -8,7 +8,6 @@ mod wm8940;
 
 pub use button::*;
 pub use display::*;
-pub use embassy_stm32::pac;
 pub use encoder::*;
 pub use led::*;
 pub use spi_link::*;
@@ -19,13 +18,13 @@ use embassy_executor::{InterruptExecutor, SendSpawner};
 use embassy_stm32::{
     bind_interrupts, dma,
     exti::{self, ExtiInput},
-    gpio::{Input, Level, Output, Pin, Pin as GpioPin, Pull, Speed},
+    gpio::{Input, Level, Output, Pull, Speed},
     i2c::{self, I2c},
     interrupt::{self, typelevel as irqs, InterruptExt, Priority},
-    mode::{self, Async},
-    peripherals::{self as stm_peripherals, CRC as CRC_PERI, PA6, PB5},
+    mode::{ Async},
+    peripherals::{self as stm_peripherals},
     timer::qei::Qei,
-    Config, Peri,
+    Config,
 };
 use embassy_sync::mutex::Mutex;
 
@@ -34,7 +33,6 @@ use embassy_stm32::rcc::{
     Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
-use embassy_time::Timer;
 
 bind_interrupts!(pub struct Irqs {
    EXTI0 => exti::InterruptHandler<irqs::EXTI0>;
@@ -49,7 +47,6 @@ bind_interrupts!(pub struct Irqs {
    EXTI9 => exti::InterruptHandler<irqs::EXTI9>;
    EXTI10 => exti::InterruptHandler<irqs::EXTI10>;
    EXTI11 => exti::InterruptHandler<irqs::EXTI11>;
-   EXTI12 => exti::InterruptHandler<irqs::EXTI12>;
    EXTI14 => exti::InterruptHandler<irqs::EXTI14>;
    EXTI15 => exti::InterruptHandler<irqs::EXTI15>;
    I2C1_EV => i2c::EventInterruptHandler<stm_peripherals::I2C1>;
@@ -63,16 +60,40 @@ bind_interrupts!(pub struct Irqs {
 
 use core::sync::atomic::{AtomicU32, Ordering};
 static EXECUTOR_HIGH: InterruptExecutor = InterruptExecutor::new();
-pub static HIGH_LOAD_CYCLES: AtomicU32 = AtomicU32::new(0);
+static EXECUTOR_UI: InterruptExecutor = InterruptExecutor::new();
+
+static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
+pub static BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
+static TOTAL_START: AtomicU32 = AtomicU32::new(0);
+
+pub const CPU_MHZ: u32 = 250;
 
 #[cortex_m_rt::interrupt]
 unsafe fn EXTI13() {
     let start = cortex_m::peripheral::DWT::cycle_count();
+    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
+        TOTAL_START.store(start, Ordering::Relaxed);
+    }
     EXECUTOR_HIGH.on_interrupt();
-    let end = cortex_m::peripheral::DWT::cycle_count();
+    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        let end = cortex_m::peripheral::DWT::cycle_count();
+        let total_start = TOTAL_START.load(Ordering::Relaxed);
+        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
+    }
+}
 
-    let diff = end.wrapping_sub(start);
-    HIGH_LOAD_CYCLES.fetch_add(diff, Ordering::Relaxed);
+#[cortex_m_rt::interrupt]
+unsafe fn EXTI12() {
+    let start = cortex_m::peripheral::DWT::cycle_count();
+    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
+        TOTAL_START.store(start, Ordering::Relaxed);
+    }
+    EXECUTOR_UI.on_interrupt();
+    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        let end = cortex_m::peripheral::DWT::cycle_count();
+        let total_start = TOTAL_START.load(Ordering::Relaxed);
+        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
+    }
 }
 
 pub struct Hardware {
@@ -84,6 +105,8 @@ pub struct Hardware {
     pub headphones_detect: ExtiInput<'static, Async>,
     pub displays: &'static Mutex<PlatformMutex, Displays>,
     pub spawner_high: SendSpawner,
+    pub spawner_ui: SendSpawner,
+    pub wm8940: Wm8940<I2c<'static, Async, i2c::Master>>,
 }
 
 pub fn init() -> Hardware {
@@ -119,7 +142,6 @@ pub fn init() -> Hardware {
 
     let p = embassy_stm32::init(config);
 
-    // Enable DWT Cycle Counter
     unsafe {
         let mut cp = cortex_m::Peripherals::steal();
         cp.DCB.enable_trace();
@@ -129,6 +151,10 @@ pub fn init() -> Hardware {
     let irq = interrupt::EXTI13;
     irq.set_priority(Priority::P3);
     let spawner_high = EXECUTOR_HIGH.start(irq);
+
+    let irq_ui = interrupt::EXTI12;
+    irq_ui.set_priority(Priority::P4);
+    let spawner_ui = EXECUTOR_UI.start(irq_ui);
 
     let irqs = Irqs;
 
@@ -214,7 +240,7 @@ pub fn init() -> Hardware {
             ],
         },
         headphones_detect: ExtiInput::new(p.PE0, p.EXTI0, Pull::Up, Irqs),
-        // wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
+        wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
         spi_link: SpiLink::new(
             p.SPI1,
             p.PA5,
@@ -242,5 +268,6 @@ pub fn init() -> Hardware {
         )
         .as_mutex(),
         spawner_high,
+        spawner_ui,
     }
 }

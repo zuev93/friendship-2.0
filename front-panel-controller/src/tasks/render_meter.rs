@@ -22,8 +22,10 @@ async fn render_meter_task(
     display_index: usize,
 ) {
     let mut peak_dbm: i8 = -120;
+    let mut rx = radio_state_signal.receiver().unwrap();
+    
     loop {
-        let state = radio_state_signal.wait().await;
+        let state = rx.changed().await;
 
         if state.rssi_dbm > peak_dbm {
             peak_dbm = state.rssi_dbm;

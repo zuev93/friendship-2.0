@@ -1,31 +1,41 @@
-use crate::hardware::HIGH_LOAD_CYCLES;
+use crate::hardware::{BUSY_CYCLES, CPU_MHZ};
 use core::sync::atomic::Ordering;
-use embassy_executor::Spawner;
+use druzhba_common::error::error;
+use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
 #[embassy_executor::task]
 pub async fn monitor_task() {
     let mut last_time = embassy_time::Instant::now();
     loop {
-        Timer::after_secs(1).await;
+        Timer::after_secs(5).await;
         let now = embassy_time::Instant::now();
         let elapsed_us = now.duration_since(last_time).as_micros();
         last_time = now;
 
-        let cycles = HIGH_LOAD_CYCLES.swap(0, Ordering::Relaxed) as u64;
-        // Load = (cycles * 100 * 1_000_000) / (250_000_000 * elapsed_us)
-        // Load = (cycles * 40) / elapsed_us (simplified for 250MHz)
-        let load_x100 = (cycles * 40) / elapsed_us;
+        let busy_cycles = BUSY_CYCLES.swap(0, Ordering::Relaxed) as u64;
+        let total_cycles = (elapsed_us as u64) * CPU_MHZ as u64;
+        let load_pct = if total_cycles > 0 {
+            (busy_cycles * 10000) / total_cycles
+        } else {
+            0
+        };
+
+        if load_pct / 100 > 90 {
+            error("CPU load is more than 90%").await;
+        }
 
         defmt::info!(
-            "High Spawner Load: {}.{:02}% (period {}ms)",
-            load_x100 / 100,
-            load_x100 % 100,
-            elapsed_us / 1000
+            "CPU: {}.{:02}% (period {}ms, busy={}, total={})",
+            load_pct / 100,
+            load_pct % 100,
+            elapsed_us / 1000,
+            busy_cycles,
+            total_cycles
         );
     }
 }
 
-pub fn spawn_tasks(spawner: Spawner) {
+pub fn spawn_tasks(spawner: SendSpawner) {
     spawner.spawn(monitor_task().unwrap());
 }

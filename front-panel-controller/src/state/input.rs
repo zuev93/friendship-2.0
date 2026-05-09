@@ -1,5 +1,5 @@
 use druzhba_common::PlatformMutex;
-use embassy_sync::signal::Signal;
+use embassy_sync::{signal::Signal, watch::Watch};
 
 use super::error_log::ErrorLog;
 use super::menu::MenuScreenSignal;
@@ -49,7 +49,7 @@ pub type LedSignal = Signal<PlatformMutex, LedUpdate>;
 
 pub type Wm8940Signal = Signal<PlatformMutex, Wm8940Config>;
 
-pub type RadioStateSignal = Signal<PlatformMutex, RadioState>;
+pub type RadioStateSignal = Watch<PlatformMutex, RadioState, 4>;
 
 #[derive(Clone, Copy)]
 pub struct WaterfallLineData {
@@ -80,9 +80,9 @@ impl InputState {
         Self {
             leds: Signal::new(),
             wm8940: Signal::new(),
-            radio_state: Signal::new(),
+            radio_state: Watch::new(),
             waterfall_line: Signal::new(),
-            menu_screen: Signal::new(),
+            menu_screen: Watch::new(),
             fatal: Signal::new(),
             error_log: ErrorLog::new(),
         }

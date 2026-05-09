@@ -1,3 +1,4 @@
+use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
 
 const WM8940_I2C_ADDR: u8 = 0x1A;
@@ -50,6 +51,7 @@ where
     }
 
     pub async fn init(&mut self) -> Result<(), I2C::Error> {
+        Timer::after_millis(20).await;
         self.reset().await?;
         self.write_register(Register::Power1, POWER1_VMID_VREF_BIAS)
             .await?;

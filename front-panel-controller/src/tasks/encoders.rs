@@ -1,7 +1,7 @@
 use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
-use crate::constants::QEI_POLL_INTERVAL;
+use crate::constants::{QEI_POLL_INTERVAL, SOFT_ENCODER_POLL_INTERVAL};
 use crate::hardware::{QeiEncoder, QeiEncoders, SoftwareEncoder, SoftwareEncoders};
 use druzhba_front_panel_controller::state::output::{
     EncoderDirection, EncoderEvent, OutputEvent, OUTPUT_EVENTS,
@@ -9,92 +9,95 @@ use druzhba_front_panel_controller::state::output::{
 
 pub fn spawn_tasks(
     spawner: SendSpawner,
-    mut qei_encoders: QeiEncoders,
-    mut software_encoders: SoftwareEncoders,
+    qei_encoders: QeiEncoders,
+    software_encoders: SoftwareEncoders,
 ) {
-    for i in 0..qei_encoders.encoders.len() {
-        if let Some(encoder) = qei_encoders.encoders[i].take() {
-            spawner.spawn(qei_encoder_task(i as u8, encoder).unwrap());
-        }
+    let encoders: heapless::Vec<QeiEncoder, 3> =
+        qei_encoders.encoders.into_iter().flatten().collect();
+    if !encoders.is_empty() {
+        spawner.spawn(qei_encoders_task(encoders).unwrap());
     }
 
-    for i in 0..software_encoders.encoders.len() {
-        if let Some(encoder) = software_encoders.encoders[i].take() {
-            spawner.spawn(
-                software_encoder_task((i + qei_encoders.encoders.len()) as u8, encoder).unwrap(),
-            );
-        }
+    let soft_encoders: heapless::Vec<SoftwareEncoder, 6> =
+        software_encoders.encoders.into_iter().flatten().collect();
+    if !soft_encoders.is_empty() {
+        spawner.spawn(software_encoders_task(soft_encoders).unwrap());
     }
 }
 
-#[embassy_executor::task(pool_size = 4)]
-async fn qei_encoder_task(encoder_id: u8, encoder: QeiEncoder) {
-    let mut last_count: u16 = encoder.count();
-    let mut accumulator: i16 = 0;
+#[embassy_executor::task]
+async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
+    let mut last_counts = [0u16; 3];
+    let mut accumulators = [0i16; 3];
 
     loop {
         Timer::after(QEI_POLL_INTERVAL).await;
 
-        let current = encoder.count();
-        let delta = current.wrapping_sub(last_count) as i16;
+        for (i, encoder) in encoders.iter_mut().enumerate() {
+            let current = encoder.count();
+            let delta = current.wrapping_sub(last_counts[i]) as i16;
+            last_counts[i] = current;
 
-        if delta == 0 {
-            continue;
+            if delta == 0 {
+                continue;
+            }
+
+            accumulators[i] += delta;
+            let steps = -(accumulators[i] / 2) as i8;
+            if steps == 0 {
+                continue;
+            }
+
+            OUTPUT_EVENTS
+                .send(OutputEvent::Encoder(EncoderEvent {
+                    id: i as u8,
+                    direction: if steps > 0 {
+                        EncoderDirection::Clockwise
+                    } else {
+                        EncoderDirection::CounterClockwise
+                    },
+                    steps: steps.abs(),
+                }))
+                .await;
+
+            accumulators[i] %= 2;
         }
-
-        last_count = current;
-        accumulator += delta;
-
-        let steps = -(accumulator / 2) as i8;
-        if steps == 0 {
-            continue;
-        }
-        OUTPUT_EVENTS
-            .send(OutputEvent::Encoder(EncoderEvent {
-                id: encoder_id,
-                direction: if steps > 0 {
-                    EncoderDirection::Clockwise
-                } else {
-                    EncoderDirection::CounterClockwise
-                },
-                steps: steps.abs(),
-            }))
-            .await;
-
-        accumulator %= 2;
     }
 }
 
-#[embassy_executor::task(pool_size = 6)]
-async fn software_encoder_task(encoder_id: u8, encoder: SoftwareEncoder) {
-    let mut last_stable = encoder.channel_a.is_high();
-    let mut direction: EncoderDirection = EncoderDirection::Clockwise;
-    let mut middle_passed = false;
+#[embassy_executor::task]
+async fn software_encoders_task(mut encoders: heapless::Vec<SoftwareEncoder, 6>) {
+    let qei_count = 3;
+    let mut last_stable = [false; 6];
+    let mut directions = [EncoderDirection::Clockwise; 6];
+    let mut middle_passed = [false; 6];
 
     loop {
-        Timer::after_micros(2000).await;
+        Timer::after(SOFT_ENCODER_POLL_INTERVAL).await;
 
-        let clk = encoder.channel_a.is_high();
-        let dt = encoder.channel_b.is_high();
+        for (i, encoder) in encoders.iter_mut().enumerate() {
+            let clk = encoder.channel_a.is_high();
+            let dt = encoder.channel_b.is_high();
 
-        if clk == dt {
-            if middle_passed {
-                OUTPUT_EVENTS
-                    .send(OutputEvent::Encoder(EncoderEvent {
-                        id: encoder_id,
-                        direction,
-                        steps: 1,
-                    }))
-                    .await;
-                last_stable = clk;
-                middle_passed = false;
-            }
-        } else {
-            middle_passed = true;
-            if clk != last_stable {
-                direction = EncoderDirection::Clockwise;
+            if clk == dt {
+                if middle_passed[i] {
+                    OUTPUT_EVENTS
+                        .send(OutputEvent::Encoder(EncoderEvent {
+                            id: (qei_count + i) as u8,
+                            direction: directions[i],
+                            steps: 1,
+                        }))
+                        .await;
+                    last_stable[i] = clk;
+                    middle_passed[i] = false;
+                }
             } else {
-                direction = EncoderDirection::CounterClockwise;
+                middle_passed[i] = true;
+                if clk != last_stable[i] {
+                    directions[i] = EncoderDirection::Clockwise;
+                } else {
+                    directions[i] = EncoderDirection::CounterClockwise;
+                }
             }
         }
     }

@@ -52,4 +52,4 @@ path = "src/main.rs"
 required-features = ["target"]
 
 [lints.rust]
-#warnings = "deny"
+warnings = "deny"

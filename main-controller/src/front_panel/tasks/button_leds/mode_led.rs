@@ -25,13 +25,13 @@ pub async fn mode_led_task(control_bus: ControlBusType) {
             state,
         };
 
-        // let response = {
-        //     let mut spi = control_bus.lock().await;
-        //     spi.send(&led_cmd).await
-        // };
+        let response = {
+            let mut spi = control_bus.lock().await;
+            spi.send(&led_cmd).await
+        };
 
-        // if let Ok(response_packet) = response {
-        //     handle_response_packet(&response_packet).await;
-        // }
+        if let Ok(response_packet) = response {
+            handle_response_packet(&response_packet).await;
+        }
     }
 }

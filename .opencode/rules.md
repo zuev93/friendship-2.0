@@ -39,3 +39,19 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 8. Report problems immediately, don't work around them.
 9. Write clean, working code following instructions exactly.
 10. **NEVER modify pin assignments without asking the user first**.
+11. Never use `let _` on `Result` - this silently ignores errors. Always handle `Result` explicitly via `match`, `if let Err(...)`, or `unwrap` with meaningful context.
+
+## Build Commands (CRITICAL)
+**User uses `cargo run -p druzhba-front-panel-controller` from workspace root for flashing and debugging.**
+
+- From workspace root: `cargo run -p druzhba-front-panel-controller`
+- NOT `cd front-panel-controller && cargo run` (produces different binary)
+
+**Reason:** Using `-p` flag from workspace root produces the correct binary for flashing/debugging. Running from package subdirectory may produce different compilation results.
+
+## Code Access Rules
+**ALWAYS read code yourself. NEVER ask user to show you what you can read.**
+
+- If you need to understand code structure — read the files directly
+- If you need to find something — grep/read yourself
+- Only ask user to show something if it's impossible to access (e.g., runtime output, hardware state)

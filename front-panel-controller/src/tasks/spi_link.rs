@@ -1,9 +1,8 @@
 use druzhba_common::error;
 use druzhba_common::protocol_types::{
-    CrashInfoCommand, LedCommand, MenuCommand, RadioStateCommand, WaterfallLineCommand,
-    Wm8940Command,
+    LedCommand, MenuCommand, RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
-use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType, PACKET_SIZE};
+use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use druzhba_common::PlatformMutex;
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, Either};
@@ -12,7 +11,6 @@ use embassy_sync::signal::Signal;
 
 use crate::constants::TX_QUEUE_SIZE;
 
-use crate::hardware::pac;
 use crate::hardware::SpiLink;
 use crate::hardware::SpiSlaveInstance;
 use druzhba_front_panel_controller::state::input::InputState;
@@ -36,11 +34,9 @@ async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
                 let mut packet = Packet::new();
                 serialize_event(&event, &mut packet);
                 TX_QUEUE.send(packet).await;
-                defmt::debug!("Set alert high for {}", packet.data[0]);
                 alert.set_high();
             }
             Either::Second(_) => {
-                defmt::debug!("Set alert low");
                 alert.set_low();
             }
         }
@@ -56,10 +52,7 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
 
     loop {
         let tx_data = match TX_QUEUE.try_receive() {
-            Ok(packet) => {
-                defmt::debug!("payload {}", packet.data);
-                packet.data
-            }
+            Ok(packet) => packet.data,
             Err(_) => {
                 QUEUE_EMPTY.signal(());
                 idle_packet.data
@@ -94,9 +87,8 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
     } else if let Some(wm8940_cmd) = Wm8940Command::deserialize(packet) {
         input_state.wm8940.signal(wm8940_cmd);
     } else if let Some(cmd) = RadioStateCommand::deserialize(packet) {
-        input_state
-            .radio_state
-            .signal(druzhba_front_panel_controller::state::input::RadioState {
+        input_state.radio_state.sender().send(
+            druzhba_front_panel_controller::state::input::RadioState {
                 rssi_dbm: cmd.rssi_dbm,
                 forward_power_mw: cmd.forward_power_mw,
                 vswr_x100: cmd.vswr_x100,
@@ -115,7 +107,8 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
                 squelch_raw: cmd.squelch_raw,
                 cursor_index: cmd.cursor_index,
                 cursor_editing: cmd.cursor_editing,
-            });
+            },
+        );
     } else if let Some(cmd) = WaterfallLineCommand::deserialize(packet) {
         input_state.waterfall_line.signal(
             druzhba_front_panel_controller::state::input::WaterfallLineData {

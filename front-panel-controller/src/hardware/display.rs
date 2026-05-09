@@ -7,7 +7,7 @@ use embassy_stm32::{
     interrupt::typelevel::Binding,
     mode,
     peripherals::*,
-    spi::{self, MosiPin, RxDma, SckPin, Spi, TxDma},
+    spi::{self, MosiPin, SckPin, Spi, TxDma},
     time::Hertz,
     timer::{
         low_level::CountingMode,
@@ -21,7 +21,6 @@ use embassy_time::Timer;
 use static_cell::StaticCell;
 
 use super::buffered_display::{BufferedDisplay, BUFFER_SIZE};
-use crate::hardware::Irqs;
 
 #[link_section = ".display1"]
 static mut FB1: [[u8; BUFFER_SIZE]; 2] = [[0u8; BUFFER_SIZE]; 2];

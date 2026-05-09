@@ -40,8 +40,10 @@ async fn render_main_task(
     let mut menu_active = false;
     let mut last_radio_state = None;
 
+    let mut radio_rx = radio_state_signal.receiver().unwrap();
+    let mut menu_rx = menu_screen_signal.receiver().unwrap();
     loop {
-        match select(radio_state_signal.wait(), menu_screen_signal.wait()).await {
+        match select(radio_rx.changed(), menu_rx.changed()).await {
             Either::First(state) => {
                 last_radio_state = Some(state);
                 if menu_active {

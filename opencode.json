@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "google/gemini-3-flash-preview",
+  "model": "minimax-m2.7",
   "instructions": [
     ".opencode/rules.md",
     "soul.md"

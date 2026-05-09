@@ -27,7 +27,7 @@ async fn render_spectrum_task(
     let mut buf = WaterfallDisplayBuffer::new();
 
     loop {
-        let stale = match select(waterfall_signal.wait(), Timer::after_millis(500)).await {
+        let stale = match select(waterfall_signal.wait(), Timer::after_millis(5000)).await {
             Either::First(data) => {
                 buf.push(&data);
                 false
