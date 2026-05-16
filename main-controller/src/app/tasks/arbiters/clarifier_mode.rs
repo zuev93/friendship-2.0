@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::CLARIFIER_MODE;
@@ -10,7 +10,7 @@ pub enum ClarifierModeCommand {
     Toggle,
 }
 
-pub static CLARIFIER_MODE_CMD: Signal<ThreadModeRawMutex, ClarifierModeCommand> = Signal::new();
+pub static CLARIFIER_MODE_CMD: Signal<PlatformMutex, ClarifierModeCommand> = Signal::new();
 
 #[instrumented(TaskId::ClarifierModeArbiter)]
 #[embassy_executor::task]

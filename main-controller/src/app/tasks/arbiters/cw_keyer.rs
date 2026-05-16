@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{CW_BREAK_IN_DELAY, CW_KEY_MODE, CW_PADDLE_SWAP, CW_WEIGHT, CW_WPM};
@@ -14,7 +14,7 @@ pub enum CwKeyerCommand {
     BreakInDelayDelta(i16),
 }
 
-pub static CW_KEYER_CMD: Signal<ThreadModeRawMutex, CwKeyerCommand> = Signal::new();
+pub static CW_KEYER_CMD: Signal<PlatformMutex, CwKeyerCommand> = Signal::new();
 
 #[instrumented(TaskId::CwKeyerArbiter)]
 #[embassy_executor::task]

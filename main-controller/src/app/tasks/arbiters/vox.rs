@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{VOX_ANTI_TRIP, VOX_DELAY, VOX_ENABLED, VOX_GAIN};
@@ -13,7 +13,7 @@ pub enum VoxCommand {
     AntiTripDelta(i16),
 }
 
-pub static VOX_CMD: Signal<ThreadModeRawMutex, VoxCommand> = Signal::new();
+pub static VOX_CMD: Signal<PlatformMutex, VoxCommand> = Signal::new();
 
 #[instrumented(TaskId::VoxArbiter)]
 #[embassy_executor::task]

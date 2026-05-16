@@ -1,7 +1,7 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
 use embassy_futures::select::{select, Either};
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{IF_GAIN_MODE, SWEEP_ACTIVE};
@@ -12,7 +12,7 @@ pub enum IfGainModeCommand {
     Set(IfGainMode),
 }
 
-pub static IF_GAIN_MODE_CMD: Signal<ThreadModeRawMutex, IfGainModeCommand> = Signal::new();
+pub static IF_GAIN_MODE_CMD: Signal<PlatformMutex, IfGainModeCommand> = Signal::new();
 
 #[instrumented(TaskId::IfGainModeArbiter)]
 #[embassy_executor::task]

@@ -1,5 +1,5 @@
 use common::error::error;
-use embassy_executor::Spawner;
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_futures::select::{select3, Either3};
 use embassy_stm32::peripherals as stm_peripherals;
 use embassy_stm32::sai::Sai;
@@ -18,7 +18,7 @@ type SaiRx = Sai<'static, stm_peripherals::SAI1, u16>;
 
 static AUDIO_PANEL: StaticCell<Audio> = StaticCell::new();
 
-pub async fn create_tasks(spawner: Spawner, audio: Audio) {
+pub async fn create_tasks(spawner: SendSpawner, audio: Audio) {
     let audio_panel = AUDIO_PANEL.init(audio);
     let (sai_tx, sai_rx) = audio_panel.split_sai();
     spawner.spawn(audio_panel_sai_mic_task(sai_rx).unwrap());

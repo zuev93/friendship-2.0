@@ -1,6 +1,7 @@
-use embassy_executor::Spawner;
+use common::PlatformMutex;
+use embassy_executor::SendSpawner;
 use embassy_futures::select::{select4, Either4};
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_sync::mutex::Mutex;
 use embassy_time::{Duration, Ticker};
 use static_cell::StaticCell;
 
@@ -17,19 +18,20 @@ use crate::{
 use common::error::{error, BsodError, BSOD};
 use druzhba_macros::instrumented;
 
-const TELEMETRY_PERIOD: Duration = Duration::from_millis(10);
+const TELEMETRY_PERIOD: Duration = Duration::from_millis(50);
 
-pub fn create_tasks(spawner: Spawner, power_control: PowerControl) {
-    static POWER_CONTROL: StaticCell<Mutex<ThreadModeRawMutex, PowerControl>> = StaticCell::new();
+pub fn create_tasks(spawner: SendSpawner, power_control: PowerControl) {
+    static POWER_CONTROL: StaticCell<Mutex<PlatformMutex, PowerControl>> = StaticCell::new();
     let mutex = POWER_CONTROL.init(Mutex::new(power_control));
 
     spawner.spawn(power_control_task(mutex).unwrap());
+    // Heavy task (7%)
     spawner.spawn(power_monitor_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::PowerControl)]
 #[embassy_executor::task]
-async fn power_control_task(mutex: &'static Mutex<ThreadModeRawMutex, PowerControl>) {
+async fn power_control_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) {
     let mut mode_rcv = MODE.receiver().unwrap();
     loop {
         let mode = mode_rcv.changed().await;
@@ -46,7 +48,7 @@ async fn power_control_task(mutex: &'static Mutex<ThreadModeRawMutex, PowerContr
 
 #[instrumented(TaskId::PowerMonitor)]
 #[embassy_executor::task]
-async fn power_monitor_task(mutex: &'static Mutex<ThreadModeRawMutex, PowerControl>) {
+async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) {
     let mut ticker = Ticker::every(TELEMETRY_PERIOD);
     let mut last_contract = PdContract::default();
     let mut pa_current_req_rcv = PA_CURRENT_REQUEST.receiver().unwrap();

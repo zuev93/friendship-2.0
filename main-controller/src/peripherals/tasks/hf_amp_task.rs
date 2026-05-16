@@ -1,6 +1,7 @@
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, select4, Either, Either4};
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;
 
@@ -16,7 +17,7 @@ use druzhba_macros::instrumented;
 const THERMAL_SAMPLE_PERIOD: Duration = Duration::from_millis(500);
 
 pub fn create_tasks(spawner: Spawner, hf_amp: HfAmp) {
-    static HF_AMP: StaticCell<Mutex<ThreadModeRawMutex, HfAmp>> = StaticCell::new();
+    static HF_AMP: StaticCell<Mutex<PlatformMutex, HfAmp>> = StaticCell::new();
     let mutex = HF_AMP.init(Mutex::new(hf_amp));
 
     spawner.spawn(hf_amp_control_task(mutex).unwrap());
@@ -25,7 +26,7 @@ pub fn create_tasks(spawner: Spawner, hf_amp: HfAmp) {
 
 #[instrumented(TaskId::HfAmpControl)]
 #[embassy_executor::task]
-async fn hf_amp_control_task(mutex: &'static Mutex<ThreadModeRawMutex, HfAmp>) {
+async fn hf_amp_control_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
     let mut mode_rcv = MODE.receiver().unwrap();
     let mut power_telemetry_rcv = POWER_TELEMETRY.receiver().unwrap();
     let mut pd_contract_rcv = PD_CONTRACT.receiver().unwrap();
@@ -82,7 +83,7 @@ async fn hf_amp_control_task(mutex: &'static Mutex<ThreadModeRawMutex, HfAmp>) {
 
 #[instrumented(TaskId::HfAmpThermal)]
 #[embassy_executor::task]
-async fn hf_amp_thermal_task(mutex: &'static Mutex<ThreadModeRawMutex, HfAmp>) {
+async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
     loop {
         Timer::after(THERMAL_SAMPLE_PERIOD).await;
         match mutex.lock().await.read_temperatures().await {

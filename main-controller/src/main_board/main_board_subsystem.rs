@@ -1,11 +1,12 @@
 use common::PlatformMutex;
-use embassy_executor::Spawner;
+use embassy_executor::{Spawner, SendSpawner};
 use embassy_stm32::{
+    dma::InterruptHandler,
     i2c::{
-        self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c,
-        RxDma as I2cRxDma, SclPin, SdaPin, TxDma as I2cTxDma,
+        self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma, SclPin,
+        SdaPin, TxDma,
     },
-    interrupt,
+    interrupt::{self, typelevel::Binding},
     mode::{self},
     peripherals as stm_peripherals,
     sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin},
@@ -29,17 +30,19 @@ use common::drivers::si5351::Si5351;
 pub struct MainBoardSubsystem {}
 
 impl MainBoardSubsystem {
-    pub async fn init_subsystem<T1: i2c::Instance>(
-        spawner: Spawner,
+    pub async fn init_subsystem<T1: i2c::Instance, D1: TxDma<T1>, D2: RxDma<T1>>(
+        spawner: SendSpawner,
         main_i2c_map: MainI2cMap,
         irqs: impl interrupt::typelevel::Binding<T1::EventInterrupt, EventInterruptHandler<T1>>
             + interrupt::typelevel::Binding<T1::ErrorInterrupt, ErrorInterruptHandler<T1>>
+            + Binding<D1::Interrupt, InterruptHandler<D1>>
+            + Binding<D2::Interrupt, InterruptHandler<D2>>
             + 'static,
         i2c_periph: Peri<'static, T1>,
         sda: Peri<'static, impl SdaPin<T1>>,
         scl: Peri<'static, impl SclPin<T1>>,
-        i2c_txdma: Peri<'static, impl I2cTxDma<T1>>,
-        i2c_rxdma: Peri<'static, impl I2cRxDma<T1>>,
+        i2c_txdma: Peri<'static, D1>,
+        i2c_rxdma: Peri<'static, D2>,
         sai_peri: Peri<'static, stm_peripherals::SAI2>,
         sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
         sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
@@ -49,15 +52,15 @@ impl MainBoardSubsystem {
         sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
         sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) {
-        // let mut i2c_config = i2c::Config::default();
-        // i2c_config.sda_pullup = true;
-        // i2c_config.scl_pullup = true;
+        let mut i2c_config = i2c::Config::default();
+        i2c_config.sda_pullup = true;
+        i2c_config.scl_pullup = true;
 
-        // // let i2c1 = I2c::new(i2c_periph, scl, sda, irqs, i2c_txdma, i2c_rxdma, i2c_config);
-        // static I2C1_BUS: StaticCell<
-        //     Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
-        // > = StaticCell::new();
-        // // let i2c_mutex = I2C1_BUS.init(Mutex::new(i2c1));
+        let i2c1 = I2c::new(i2c_periph, scl, sda, i2c_txdma, i2c_rxdma, irqs, i2c_config);
+        static I2C1_BUS: StaticCell<
+            Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
+        > = StaticCell::new();
+        let i2c_mutex = I2C1_BUS.init(Mutex::new(i2c1));
 
         // let si5351 = Si5351::new(main_i2c_map.si5351.into(), i2c_mutex);
 

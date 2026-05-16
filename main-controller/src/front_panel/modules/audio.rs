@@ -1,6 +1,7 @@
 use common::protocol_types::Wm8940Command;
+use embassy_stm32::interrupt::typelevel::Binding;
 use embassy_stm32::peripherals as stm_peripherals;
-use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, Sai, SckPin, SdPin, TxRx};
+use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, Sai, SckPin, SdPin, SubBlockInstance, TxRx};
 use embassy_stm32::Peri;
 use static_cell::StaticCell;
 
@@ -22,22 +23,31 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn new(
+    pub fn new<
+        S1: SubBlockInstance,
+        S2: SubBlockInstance,
+        D1: Dma<stm_peripherals::SAI1, S1>,
+        D2: Dma<stm_peripherals::SAI1, S2>,
+    >(
         control_bus: ControlBusType,
-        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI1, sai::B>,
-        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI1, sai::A>,
-        sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
-        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
-        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
-        fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
-        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
-        dma_b: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::B>>,
-        dma_a: Peri<'static, impl Dma<stm_peripherals::SAI1, sai::A>>,
+        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI1, S2>,
+        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI1, S1>,
+        sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, S1>>,
+        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, S2>>,
+        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, S1>>,
+        fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, S1>>,
+        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, S1>>,
+        dma_b: Peri<'static, D2>,
+        dma_a: Peri<'static, D1>,
+        irqs: impl Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
+            + Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
+            + 'static,
     ) -> Self {
         let mut tx_config = sai::Config::new();
         tx_config.mode = sai::Mode::Master;
         tx_config.tx_rx = TxRx::Transmitter;
         tx_config.sync_output = true;
+        tx_config.sync_input = sai::SyncInput::Internal;
         tx_config.data_size = sai::DataSize::Data16;
         tx_config.stereo_mono = sai::StereoMono::Stereo;
         tx_config.frame_sync_offset = sai::FrameSyncOffset::BeforeFirstBit;
@@ -62,6 +72,7 @@ impl Audio {
         rx_config.frame_sync_active_level_length = sai::word::U7(16);
         rx_config.frame_sync_definition = sai::FrameSyncDefinition::ChannelIdentification;
         rx_config.frame_length = 32;
+        rx_config.sync_input = sai::SyncInput::Internal;
         rx_config.slot_size = sai::SlotSize::DataSize;
         rx_config.slot_count = sai::word::U4(2);
         rx_config.slot_enable = 0b11;
@@ -72,27 +83,26 @@ impl Audio {
         let tx_buffer = TX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
         let rx_buffer = RX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
 
-        // let sai_tx = Sai::new_asynchronous_with_mclk(
-        //     sub_block_a,
-        //     sck,
-        //     sd_a,
-        //     fs,
-        //     mclk,
-        //     dma_a,
-        //     tx_buffer,
-        //     tx_config,
-        // );
-        // let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, rx_config);
+        let sai_tx = Sai::new_asynchronous_with_mclk(
+            sub_block_a,
+            sck,
+            sd_a,
+            fs,
+            mclk,
+            dma_a,
+            tx_buffer,
+            irqs,
+            tx_config,
+        );
+        let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, irqs, rx_config);
 
-        // let sai_tx = SAI_TX.init(sai_tx);
-        // let sai_rx = SAI_RX.init(sai_rx);
+        let sai_tx = SAI_TX.init(sai_tx);
+        let sai_rx = SAI_RX.init(sai_rx);
 
         Self {
             control_bus,
-            // sai_tx: Some(sai_tx),
-            // sai_rx: Some(sai_rx),
-            sai_rx: None,
-            sai_tx: None,
+            sai_tx: Some(sai_tx),
+            sai_rx: Some(sai_rx),
             volume_percent: 0,
             mic_gain_percent: 0,
         }

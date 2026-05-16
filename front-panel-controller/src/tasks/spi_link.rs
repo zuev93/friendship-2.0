@@ -1,6 +1,6 @@
 use druzhba_common::error;
 use druzhba_common::protocol_types::{
-    LedCommand, MenuCommand, RadioStateCommand, WaterfallLineCommand, Wm8940Command,
+    LedCommand, MenuCommand, PowerMenuData, RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use druzhba_common::PlatformMutex;
@@ -122,6 +122,8 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
         );
     } else if let Some(cmd) = MenuCommand::deserialize(packet) {
         let _ = MENU_EVENTS.try_send(cmd);
+    } else if let Some(data) = PowerMenuData::deserialize(packet) {
+        input_state.power_menu_data.sender().send(data);
     }
 }
 

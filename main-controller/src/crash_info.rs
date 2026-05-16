@@ -1,4 +1,4 @@
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::watch::Watch;
 
 const CRASH_MAGIC: u32 = 0xDEAD_BEEF;
@@ -54,7 +54,7 @@ pub struct CrashInfoSnapshot {
     pub uptime_secs: u32,
 }
 
-pub static LAST_CRASH: Watch<ThreadModeRawMutex, CrashInfoSnapshot, 2> = Watch::new();
+pub static LAST_CRASH: Watch<PlatformMutex, CrashInfoSnapshot, 2> = Watch::new();
 
 fn crash_info_ptr() -> *mut CrashInfo {
     BKPSRAM_BASE as *mut CrashInfo

@@ -1,12 +1,12 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::CW_PITCH;
 use crate::app::types::CwPitch;
 
-pub static CW_PITCH_CMD: Signal<ThreadModeRawMutex, i16> = Signal::new();
+pub static CW_PITCH_CMD: Signal<PlatformMutex, i16> = Signal::new();
 
 #[instrumented(TaskId::CwPitchArbiter)]
 #[embassy_executor::task]

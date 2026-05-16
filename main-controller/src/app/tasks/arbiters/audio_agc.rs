@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::AUDIO_AGC_MODE;
@@ -10,7 +10,7 @@ pub enum AudioAgcCommand {
     Cycle,
 }
 
-pub static AUDIO_AGC_CMD: Signal<ThreadModeRawMutex, AudioAgcCommand> = Signal::new();
+pub static AUDIO_AGC_CMD: Signal<PlatformMutex, AudioAgcCommand> = Signal::new();
 
 #[instrumented(TaskId::AudioAgcArbiter)]
 #[embassy_executor::task]

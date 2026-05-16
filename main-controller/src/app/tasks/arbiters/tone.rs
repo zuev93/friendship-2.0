@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::TONE;
@@ -10,7 +10,7 @@ pub enum ToneCommand {
     Release,
 }
 
-pub static TONE_CMD: Signal<ThreadModeRawMutex, ToneCommand> = Signal::new();
+pub static TONE_CMD: Signal<PlatformMutex, ToneCommand> = Signal::new();
 
 #[instrumented(TaskId::ToneArbiter)]
 #[embassy_executor::task]

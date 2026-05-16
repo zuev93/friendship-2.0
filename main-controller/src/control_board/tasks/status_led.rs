@@ -1,4 +1,4 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_futures::select::{select4, Either4};
 use embassy_stm32::gpio::{Level, Output, Pin, Speed};
 use embassy_stm32::Peri;
@@ -20,7 +20,7 @@ enum LedState {
     Fatal,
 }
 
-pub fn create_task(spawner: Spawner, pin: Peri<'static, impl Pin>) {
+pub fn create_task(spawner: SendSpawner, pin: Peri<'static, impl Pin>) {
     let led = Output::new(pin, Level::High, Speed::Low);
     spawner.spawn(status_led_task(led).unwrap());
 }

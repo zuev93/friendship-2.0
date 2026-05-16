@@ -25,9 +25,10 @@ use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
 
 const ITEM_COUNT: u8 = 9;
-const LONG_PRESS_MS: u64 = 500;
+const LONG_PRESS_MS: u64 = 1000;
 const STEP_SIZE: i16 = 4;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum CursorMode {
     Browsing,
     Editing,
@@ -55,12 +56,14 @@ pub async fn cursor_task() {
     let mut accumulated_delta: i16 = 0;
     let mut menu_depth: u8 = 0;
 
+    let mut menu_encoder_rcv = MENU_ENCODER_EVENTS.receiver().unwrap();
+
     publish_cursor(cursor_index, false);
 
     loop {
         match mode {
             CursorMode::Browsing => {
-                match select(CURSOR_CMD.receive(), MENU_ENCODER_EVENTS.receive()).await {
+                match select(CURSOR_CMD.receive(), menu_encoder_rcv.changed()).await {
                     Either::First(cmd) => match cmd {
                         CursorCommand::OkPress => {
                             press_time = Instant::now();
@@ -82,19 +85,15 @@ pub async fn cursor_task() {
                         CursorCommand::Cancel => {}
                     },
                     Either::Second(delta) => {
-                        if delta > 0 {
-                            if cursor_index < ITEM_COUNT - 1 {
-                                cursor_index += 1;
-                            }
-                        } else if cursor_index > 0 {
-                            cursor_index -= 1;
-                        }
+                        cursor_index = ((cursor_index + ITEM_COUNT) as i8 + delta)
+                            .rem_euclid(ITEM_COUNT as i8)
+                            as u8;
                         publish_cursor(cursor_index, false);
                     }
                 }
             }
             CursorMode::Editing => {
-                match select(CURSOR_CMD.receive(), MENU_ENCODER_EVENTS.receive()).await {
+                match select(CURSOR_CMD.receive(), menu_encoder_rcv.changed()).await {
                     Either::First(cmd) => match cmd {
                         CursorCommand::OkPress | CursorCommand::OkRelease => {
                             mode = CursorMode::Browsing;
@@ -115,7 +114,7 @@ pub async fn cursor_task() {
                 }
             }
             CursorMode::Menu => {
-                match select(CURSOR_CMD.receive(), MENU_ENCODER_EVENTS.receive()).await {
+                match select(CURSOR_CMD.receive(), menu_encoder_rcv.changed()).await {
                     Either::First(cmd) => match cmd {
                         CursorCommand::OkPress => {
                             menu_depth += 1;
@@ -143,15 +142,15 @@ pub async fn cursor_task() {
 }
 
 fn publish_cursor(index: u8, editing: bool) {
-    CURSOR_STATE.sender().send(CursorState {
-        index,
-        editing,
-    });
+    CURSOR_STATE.sender().send(CursorState { index, editing });
 }
 
 fn snapshot_value(index: u8) -> SavedValue {
     match index {
-        0 => BAND.try_get().map(SavedValue::Band).unwrap_or(SavedValue::None),
+        0 => BAND
+            .try_get()
+            .map(SavedValue::Band)
+            .unwrap_or(SavedValue::None),
         1 => TRANSMIT_MODE
             .try_get()
             .map(SavedValue::TransmitMode)

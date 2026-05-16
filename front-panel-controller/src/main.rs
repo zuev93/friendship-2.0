@@ -46,16 +46,16 @@ async fn main(_spawner: Spawner) {
     tasks::spi_link::spawn_tasks(spawner_high, hw.spi_link, input_state);
     tasks::displays::spawn_tasks(spawner_high, hw.displays, &input_state.radio_state);
 
+    tasks::menu::spawn_tasks(spawner_ui, &input_state.menu_screen, &input_state.error_log, &input_state.power_menu_data);
     tasks::render_meter::spawn_tasks(spawner_ui, hw.displays, &input_state.radio_state, 0);
-    tasks::render_spectrum::spawn_tasks(spawner_ui, hw.displays, &input_state.waterfall_line, 1);
-    tasks::menu::spawn_tasks(spawner_ui, &input_state.menu_screen, &input_state.error_log);
+    tasks::render_spectrum::spawn_tasks(spawner_ui, hw.displays, &input_state.waterfall_line, 2);
     tasks::render_main::spawn_tasks(
         spawner_ui,
         hw.displays,
         &input_state.radio_state,
         &input_state.menu_screen,
         &input_state.error_log,
-        2,
+        1,
     );
     tasks::error_display::spawn_tasks(
         spawner_ui,

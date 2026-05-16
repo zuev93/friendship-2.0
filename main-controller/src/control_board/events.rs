@@ -1,4 +1,5 @@
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, watch::Watch};
+use common::PlatformMutex;
+use embassy_sync::watch::Watch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmergencyReason {
@@ -49,10 +50,10 @@ impl Default for PdContract {
     }
 }
 
-pub static POWER_TELEMETRY: Watch<ThreadModeRawMutex, PowerTelemetry, 2> = Watch::new();
-pub static PD_CONTRACT: Watch<ThreadModeRawMutex, PdContract, 2> = Watch::new();
-pub static PA_CURRENT_REQUEST: Watch<ThreadModeRawMutex, (), 2> = Watch::new();
-pub static PA_CURRENT_READING: Watch<ThreadModeRawMutex, i32, 2> = Watch::new();
-pub static PA_FAST_MODE: Watch<ThreadModeRawMutex, bool, 2> = Watch::new();
-pub static RAIL_50V_READY: Watch<ThreadModeRawMutex, bool, 2> = Watch::new();
-pub static EMERGENCY_SHUTDOWN: Watch<ThreadModeRawMutex, EmergencyReason, 2> = Watch::new();
+pub static POWER_TELEMETRY: Watch<PlatformMutex, PowerTelemetry, 2> = Watch::new();
+pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 2> = Watch::new();
+pub static PA_CURRENT_REQUEST: Watch<PlatformMutex, (), 2> = Watch::new();
+pub static PA_CURRENT_READING: Watch<PlatformMutex, i32, 2> = Watch::new();
+pub static PA_FAST_MODE: Watch<PlatformMutex, bool, 2> = Watch::new();
+pub static RAIL_50V_READY: Watch<PlatformMutex, bool, 2> = Watch::new();
+pub static EMERGENCY_SHUTDOWN: Watch<PlatformMutex, EmergencyReason, 2> = Watch::new();

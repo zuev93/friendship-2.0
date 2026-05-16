@@ -22,17 +22,17 @@ impl ButtonMapping {
         map.insert(6, ButtonFunction::Agc).ok();
 
         // ICOM interface buttons (7-9)
-        map.insert(7, ButtonFunction::IcomPtt).ok();
-        map.insert(8, ButtonFunction::IcomSql).ok();
-        map.insert(9, ButtonFunction::IcomUpDown).ok();
+        map.insert(7, ButtonFunction::Scan).ok();
+        map.insert(8, ButtonFunction::NoiseReduction).ok();
+        map.insert(9, ButtonFunction::Ok).ok();
 
         // Encoder buttons (10-11)
-        map.insert(10, ButtonFunction::Cancel).ok();
-        map.insert(11, ButtonFunction::Ok).ok();
+        map.insert(10, ButtonFunction::NoiseBlanker).ok();
+        map.insert(11, ButtonFunction::Cancel).ok();
 
-        map.insert(12, ButtonFunction::NoiseBlanker).ok();
-        map.insert(13, ButtonFunction::Filter).ok();
-        map.insert(14, ButtonFunction::NoiseReduction).ok();
+        map.insert(12, ButtonFunction::IcomPtt).ok();
+        map.insert(13, ButtonFunction::IcomSql).ok();
+        map.insert(14, ButtonFunction::IcomUpDown).ok();
         map.insert(15, ButtonFunction::AutoNotch).ok();
         map.insert(16, ButtonFunction::CwPeak).ok();
         map.insert(17, ButtonFunction::AudioAgc).ok();
@@ -40,7 +40,7 @@ impl ButtonMapping {
         map.insert(19, ButtonFunction::TxEqualizer).ok();
         map.insert(20, ButtonFunction::RxEqualizer).ok();
         map.insert(21, ButtonFunction::Vox).ok();
-        map.insert(22, ButtonFunction::Scan).ok();
+        map.insert(22, ButtonFunction::Filter).ok();
         map.insert(23, ButtonFunction::CwKeyMode).ok();
         map.insert(24, ButtonFunction::CwPaddleSwap).ok();
 
@@ -64,15 +64,15 @@ impl EncoderMapping {
     pub fn new() -> Self {
         let mut map = FnvIndexMap::new();
 
-        map.insert(0, EncoderFunction::Band).ok();
-        map.insert(1, EncoderFunction::Vfo).ok();
+        map.insert(0, EncoderFunction::Vfo).ok();
+        map.insert(1, EncoderFunction::RfPower).ok();
         map.insert(2, EncoderFunction::Volume).ok();
-        map.insert(3, EncoderFunction::RfPower).ok();
+        map.insert(3, EncoderFunction::Band).ok();
         map.insert(4, EncoderFunction::Microphone).ok();
         map.insert(5, EncoderFunction::IfGain).ok();
         map.insert(6, EncoderFunction::Clarifier).ok();
-        map.insert(7, EncoderFunction::Squelch).ok();
-        map.insert(8, EncoderFunction::Menu).ok();
+        map.insert(7, EncoderFunction::Menu).ok();
+        map.insert(8, EncoderFunction::Squelch).ok();
         map.insert(9, EncoderFunction::NbLevel).ok();
         map.insert(10, EncoderFunction::Compression).ok();
         map.insert(11, EncoderFunction::NrLevel).ok();

@@ -1,10 +1,11 @@
 use crate::runtime_stats::TaskId;
+use common::PlatformMutex;
 use druzhba_macros::instrumented;
-use embassy_executor::Spawner;
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_futures::select::{select, select4, select5, Either, Either4, Either5};
 use embassy_stm32::peripherals::FMAC;
 use embassy_stm32::Peri;
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::{
@@ -35,18 +36,18 @@ use crate::{
 };
 
 pub fn spawn_tasks(
-    spawner: Spawner,
-    tone_generator: &'static Mutex<ThreadModeRawMutex, ToneGenerator>,
+    spawner: SendSpawner,
+    tone_generator: &'static Mutex<PlatformMutex, ToneGenerator>,
     cordic: &'static CordicMutex,
     fmac_peri: Peri<'static, FMAC>,
 ) {
-    static MIXER: StaticCell<Mutex<ThreadModeRawMutex, AudioMixer>> = StaticCell::new();
+    static MIXER: StaticCell<Mutex<PlatformMutex, AudioMixer>> = StaticCell::new();
     let mixer = MIXER.init(Mutex::new(AudioMixer::new(cordic)));
 
-    static DSP: StaticCell<Mutex<ThreadModeRawMutex, DspPipeline>> = StaticCell::new();
+    static DSP: StaticCell<Mutex<PlatformMutex, DspPipeline>> = StaticCell::new();
     let dsp = DSP.init(Mutex::new(DspPipeline::new(cordic, fmac_peri)));
 
-    spawner.spawn(audio_task(mixer, dsp, tone_generator, cordic).unwrap());
+    // spawner.spawn(audio_task(mixer, dsp, tone_generator, cordic).unwrap());
     spawner.spawn(controls_task(mixer).unwrap());
     spawner.spawn(dsp_controls_task(mixer).unwrap());
     spawner.spawn(dsp_pipeline_controls_task(dsp).unwrap());
@@ -60,9 +61,9 @@ const IF_BW_HZ: u32 = 50_000;
 #[instrumented(TaskId::Audio)]
 #[embassy_executor::task]
 async fn audio_task(
-    mixer: &'static Mutex<ThreadModeRawMutex, AudioMixer>,
-    dsp: &'static Mutex<ThreadModeRawMutex, DspPipeline>,
-    tone_generator: &'static Mutex<ThreadModeRawMutex, ToneGenerator>,
+    mixer: &'static Mutex<PlatformMutex, AudioMixer>,
+    dsp: &'static Mutex<PlatformMutex, DspPipeline>,
+    tone_generator: &'static Mutex<PlatformMutex, ToneGenerator>,
     cordic: &'static CordicMutex,
 ) {
     let mut rx_rcv = AUDIO_RX_BUFFER.receiver().unwrap();
@@ -166,7 +167,7 @@ async fn audio_task(
 
 #[instrumented(TaskId::Controls)]
 #[embassy_executor::task]
-async fn controls_task(mutex: &'static Mutex<ThreadModeRawMutex, AudioMixer>) {
+async fn controls_task(mutex: &'static Mutex<PlatformMutex, AudioMixer>) {
     let mut volume_rcv = VOLUME.receiver().unwrap();
     let mut hp_rcv = HEADPHONES_CONNECTED.receiver().unwrap();
     let mut squelch_rcv = SQUELCH.receiver().unwrap();
@@ -215,7 +216,7 @@ async fn controls_task(mutex: &'static Mutex<ThreadModeRawMutex, AudioMixer>) {
 
 #[instrumented(TaskId::DspControls)]
 #[embassy_executor::task]
-async fn dsp_controls_task(mutex: &'static Mutex<ThreadModeRawMutex, AudioMixer>) {
+async fn dsp_controls_task(mutex: &'static Mutex<PlatformMutex, AudioMixer>) {
     let mut anf_rcv = ANF_ENABLED.receiver().unwrap();
     let mut tx_eq_en_rcv = TX_EQ_ENABLED.receiver().unwrap();
     let mut tx_eq_low_rcv = TX_EQ_LOW.receiver().unwrap();
@@ -277,7 +278,7 @@ async fn dsp_controls_task(mutex: &'static Mutex<ThreadModeRawMutex, AudioMixer>
 
 #[instrumented(TaskId::DspControls)]
 #[embassy_executor::task]
-async fn dsp_pipeline_controls_task(dsp: &'static Mutex<ThreadModeRawMutex, DspPipeline>) {
+async fn dsp_pipeline_controls_task(dsp: &'static Mutex<PlatformMutex, DspPipeline>) {
     use crate::app::events::DEMOD_MODE_OVERRIDE;
     use embassy_futures::select::select3;
     use embassy_futures::select::Either3;
@@ -374,7 +375,7 @@ async fn dsp_pipeline_controls_task(dsp: &'static Mutex<ThreadModeRawMutex, DspP
 
 #[instrumented(TaskId::VoxControls)]
 #[embassy_executor::task]
-async fn vox_controls_task(mutex: &'static Mutex<ThreadModeRawMutex, AudioMixer>) {
+async fn vox_controls_task(mutex: &'static Mutex<PlatformMutex, AudioMixer>) {
     let mut vox_enabled_rcv = VOX_ENABLED.receiver().unwrap();
     let mut vox_gain_rcv = VOX_GAIN.receiver().unwrap();
     let mut vox_delay_rcv = VOX_DELAY.receiver().unwrap();
@@ -478,7 +479,7 @@ fn emit_composite_waterfall(fft: &FftResult, sweep_cache: &[i8; WATERFALL_BINS],
 
 #[instrumented(TaskId::DspControls)]
 #[embassy_executor::task]
-async fn dsp_extra_controls_task(dsp: &'static Mutex<ThreadModeRawMutex, DspPipeline>) {
+async fn dsp_extra_controls_task(dsp: &'static Mutex<PlatformMutex, DspPipeline>) {
     use crate::app::events::{FILTER, IF_GAIN};
     use crate::app::types::FilterType;
     use crate::dsp::types::FilterPreset;

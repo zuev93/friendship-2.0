@@ -558,3 +558,166 @@ impl PacketSerializable for CrashInfoCommand {
         })
     }
 }
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PowerMenuData {
+    pub pd_voltage_mv: u32,
+    pub pd_current_ma: u32,
+    pub pd_power_mw: u32,
+    pub vbus_voltage_mv: u32,
+    pub vbus_current_ma: i32,
+    pub vbus_power_mw: u32,
+    pub pa_voltage_mv: u32,
+    pub pa_current_ma: i32,
+    pub pa_power_mw: u32,
+    pub rail_3v3_voltage_mv: u32,
+    pub rail_3v3_current_ma: i32,
+    pub rail_3v3_power_mw: u32,
+}
+
+impl PacketSerializable for PowerMenuData {
+    const PACKET_TYPE: PacketType = PacketType::PowerMenuData;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        let mut off = 0;
+        let pd_v = self.pd_voltage_mv.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pd_v);
+        off += 4;
+        let pd_i = self.pd_current_ma.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pd_i);
+        off += 4;
+        let pd_p = self.pd_power_mw.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pd_p);
+        off += 4;
+        let vb_v = self.vbus_voltage_mv.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&vb_v);
+        off += 4;
+        let vb_i = self.vbus_current_ma.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&vb_i);
+        off += 4;
+        let vb_p = self.vbus_power_mw.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&vb_p);
+        off += 4;
+        let pa_v = self.pa_voltage_mv.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pa_v);
+        off += 4;
+        let pa_i = self.pa_current_ma.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pa_i);
+        off += 4;
+        let pa_p = self.pa_power_mw.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&pa_p);
+        off += 4;
+        let r3_v = self.rail_3v3_voltage_mv.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&r3_v);
+        off += 4;
+        let r3_i = self.rail_3v3_current_ma.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&r3_i);
+        off += 4;
+        let r3_p = self.rail_3v3_power_mw.to_be_bytes();
+        payload[off..off + 4].copy_from_slice(&r3_p);
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 48 {
+            return None;
+        }
+        let mut off = 0;
+        let pd_voltage_mv = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let pd_current_ma = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let pd_power_mw = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let vbus_voltage_mv = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let vbus_current_ma = i32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let vbus_power_mw = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let pa_voltage_mv = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let pa_current_ma = i32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let pa_power_mw = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let rail_3v3_voltage_mv = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let rail_3v3_current_ma = i32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        off += 4;
+        let rail_3v3_power_mw = u32::from_be_bytes([
+            payload[off],
+            payload[off + 1],
+            payload[off + 2],
+            payload[off + 3],
+        ]);
+        Some(Self {
+            pd_voltage_mv,
+            pd_current_ma,
+            pd_power_mw,
+            vbus_voltage_mv,
+            vbus_current_ma,
+            vbus_power_mw,
+            pa_voltage_mv,
+            pa_current_ma,
+            pa_power_mw,
+            rail_3v3_voltage_mv,
+            rail_3v3_current_ma,
+            rail_3v3_power_mw,
+        })
+    }
+}

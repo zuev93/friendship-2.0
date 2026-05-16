@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{SQUELCH, SQUELCH_ENABLED};
@@ -11,7 +11,7 @@ pub enum SquelchCommand {
     Toggle,
 }
 
-pub static SQUELCH_CMD: Signal<ThreadModeRawMutex, SquelchCommand> = Signal::new();
+pub static SQUELCH_CMD: Signal<PlatformMutex, SquelchCommand> = Signal::new();
 
 #[instrumented(TaskId::SquelchArbiter)]
 #[embassy_executor::task]

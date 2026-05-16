@@ -12,8 +12,10 @@ use druzhba_macros::instrumented;
 #[instrumented(TaskId::MenuSender)]
 #[embassy_executor::task]
 pub async fn menu_sender_task(control_bus: ControlBusType) {
+    let mut menu_encoder_rcv = MENU_ENCODER_EVENTS.receiver().unwrap();
+
     loop {
-        let cmd = match select(MENU_CMD_QUEUE.receive(), MENU_ENCODER_EVENTS.receive()).await {
+        let cmd = match select(MENU_CMD_QUEUE.receive(), menu_encoder_rcv.changed()).await {
             Either::First(cmd) => cmd,
             Either::Second(delta) => MenuCommand::Scroll(delta),
         };

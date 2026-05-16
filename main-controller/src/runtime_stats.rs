@@ -91,6 +91,7 @@ pub enum TaskId {
     FrontPanelAudioHeadphones,
     FrontPanelAudioControl,
     CursorTask,
+    PowerMenuSender,
 
     RitModeLed,
     RfGainModeLed,

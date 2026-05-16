@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::ANF_ENABLED;
@@ -9,7 +9,7 @@ pub enum AnfCommand {
     Toggle,
 }
 
-pub static ANF_CMD: Signal<ThreadModeRawMutex, AnfCommand> = Signal::new();
+pub static ANF_CMD: Signal<PlatformMutex, AnfCommand> = Signal::new();
 
 #[instrumented(TaskId::AnfArbiter)]
 #[embassy_executor::task]

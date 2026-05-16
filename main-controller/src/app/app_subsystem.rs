@@ -1,7 +1,8 @@
-use embassy_executor::Spawner;
+use common::PlatformMutex;
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_stm32::peripherals::FMAC;
 use embassy_stm32::Peri;
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::app::{cordic_math::CordicMutex, tasks::audio_task, tone_generator::ToneGenerator};
@@ -37,15 +38,14 @@ pub struct AppSubsystem {}
 
 impl AppSubsystem {
     pub fn init_subsystem(
-        spawner: Spawner,
+        spawner: SendSpawner,
         cordic: &'static CordicMutex,
         fmac_peri: Peri<'static, FMAC>,
     ) {
-        static TONE_GENERATOR: StaticCell<Mutex<ThreadModeRawMutex, ToneGenerator>> =
-            StaticCell::new();
+        static TONE_GENERATOR: StaticCell<Mutex<PlatformMutex, ToneGenerator>> = StaticCell::new();
         let mutex = TONE_GENERATOR.init(Mutex::new(ToneGenerator::new(cordic)));
 
-        // scheduler_monitor_task::spawn_tasks(spawner);
+        scheduler_monitor_task::spawn_tasks(spawner);
         spawner.spawn(stats_task().unwrap());
         spawner.spawn(alc_task().unwrap());
         spawner.spawn(buttons_task().unwrap());
@@ -88,6 +88,6 @@ impl AppSubsystem {
         spawner.spawn(nr_level_arbiter_task().unwrap());
 
         tone_task::spawn(spawner, mutex);
-        // audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
+        audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
     }
 }

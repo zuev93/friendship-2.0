@@ -1,12 +1,13 @@
+use common::PlatformMutex;
 use embassy_sync::channel::Channel;
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, watch::Watch};
+use embassy_sync::watch::Watch;
 
 use crate::{
     consts::AUDIO_BUFFER_SIZE,
     front_panel::types::{ButtonFunction, EncoderFunction},
 };
 
-pub static HEADPHONES_CONNECTED: Watch<ThreadModeRawMutex, bool, 2> = Watch::new();
+pub static HEADPHONES_CONNECTED: Watch<PlatformMutex, bool, 2> = Watch::new();
 
 #[derive(Debug, Clone, Copy)]
 pub enum ButtonEvent {
@@ -20,15 +21,15 @@ pub struct EncoderEvent {
     pub delta: i8,
 }
 
-pub static BUTTON_EVENTS: Channel<ThreadModeRawMutex, ButtonEvent, 16> = Channel::new();
+pub static BUTTON_EVENTS: Channel<PlatformMutex, ButtonEvent, 16> = Channel::new();
 
-pub static ENCODER_EVENTS: Channel<ThreadModeRawMutex, EncoderEvent, 16> = Channel::new();
+pub static ENCODER_EVENTS: Channel<PlatformMutex, EncoderEvent, 16> = Channel::new();
 
-pub static MENU_ENCODER_EVENTS: Channel<ThreadModeRawMutex, i8, 16> = Channel::new();
+pub static MENU_ENCODER_EVENTS: Watch<PlatformMutex, i8, 2> = Watch::new();
 
-pub static AUDIO_MIC_BUFFER: Watch<ThreadModeRawMutex, [u16; AUDIO_BUFFER_SIZE], 2> = Watch::new();
+pub static AUDIO_MIC_BUFFER: Watch<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 2> = Watch::new();
 
-pub static MENU_CMD_QUEUE: Channel<ThreadModeRawMutex, common::protocol_types::MenuCommand, 8> =
+pub static MENU_CMD_QUEUE: Channel<PlatformMutex, common::protocol_types::MenuCommand, 8> =
     Channel::new();
 
 #[derive(Debug, Clone, Copy)]
@@ -38,7 +39,7 @@ pub enum CursorCommand {
     Cancel,
 }
 
-pub static CURSOR_CMD: Channel<ThreadModeRawMutex, CursorCommand, 8> = Channel::new();
+pub static CURSOR_CMD: Channel<PlatformMutex, CursorCommand, 8> = Channel::new();
 
 #[derive(Debug, Clone, Copy)]
 pub struct CursorState {
@@ -46,4 +47,4 @@ pub struct CursorState {
     pub editing: bool,
 }
 
-pub static CURSOR_STATE: Watch<ThreadModeRawMutex, CursorState, 2> = Watch::new();
+pub static CURSOR_STATE: Watch<PlatformMutex, CursorState, 2> = Watch::new();

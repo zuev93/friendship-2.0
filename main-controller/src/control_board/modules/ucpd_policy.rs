@@ -9,6 +9,23 @@ use usbpd::units::{ElectricPotential, Power};
 const EPR_OPERATIONAL_PDP_250MW: u32 = 800;
 const MAX_VOLTAGE_50MV: u32 = 960;
 
+static LAST_CONTRACT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(
+    5000 | (900 << 16) // default PdContract encoded
+);
+
+fn encode_contract(contract: &PdContract) -> u32 {
+    (contract.voltage_mv & 0xFFFF) | ((contract.current_ma & 0xFFFF) << 16)
+}
+
+pub fn get_last_contract() -> PdContract {
+    let val = LAST_CONTRACT.load(core::sync::atomic::Ordering::Relaxed);
+    PdContract {
+        voltage_mv: val & 0xFFFF,
+        current_ma: (val >> 16) & 0xFFFF,
+        power_mw: ((val & 0xFFFF) * ((val >> 16) & 0xFFFF)) / 1000,
+    }
+}
+
 pub struct TransceiverPolicyManager {
     epr_entry_requested: bool,
 }
@@ -58,12 +75,15 @@ impl device_policy_manager::DevicePolicyManager for TransceiverPolicyManager {
             }
             _ => PdContract::default(),
         };
+        LAST_CONTRACT.store(encode_contract(&contract), core::sync::atomic::Ordering::Relaxed);
         PD_CONTRACT.sender().send(contract);
     }
 
     async fn hard_reset(&mut self) {
         self.epr_entry_requested = false;
-        PD_CONTRACT.sender().send(PdContract::default());
+        let contract = PdContract::default();
+        LAST_CONTRACT.store(encode_contract(&contract), core::sync::atomic::Ordering::Relaxed);
+        PD_CONTRACT.sender().send(contract);
     }
 
     async fn get_event(&mut self, source_capabilities: &SourceCapabilities) -> Event {

@@ -1,10 +1,10 @@
 use embassy_executor::Spawner;
-use embassy_stm32::exti::{self};
+use embassy_stm32::exti::{self, ExtiInput};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::{
     bind_interrupts, dma,
     i2c::{self},
-    interrupt::typelevel as irq_types,
+    interrupt::{self, typelevel as irq_types, InterruptExt, Priority},
     peripherals as stm_peripherals,
     spi::{self},
     ucpd, usb, Config as StmConfig,
@@ -17,6 +17,8 @@ use embassy_stm32::rcc::{
 use embassy_stm32::time::Hertz;
 use embassy_time::Timer;
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use crate::{
     app::events::{FRONT_PANEL_READY, MAIN_BOARD_READY, MODE_CMD, PERIPHERALS_READY},
     app::tasks::arbiters::mode::ModeCommand,
@@ -27,6 +29,28 @@ use crate::{
     main_board::MainBoardSubsystem,
     peripherals::peripherals_subsystem::PeripheralsSubsystem,
 };
+
+static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
+    embassy_executor::InterruptExecutor::new();
+pub static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
+pub static BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
+static TOTAL_START: AtomicU32 = AtomicU32::new(0);
+
+pub const CPU_MHZ: u32 = 250;
+
+#[cortex_m_rt::interrupt]
+unsafe fn EXTI14() {
+    let start = cortex_m::peripheral::DWT::cycle_count();
+    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
+        TOTAL_START.store(start, Ordering::Relaxed);
+    }
+    EXECUTOR_HIGH.on_interrupt();
+    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        let end = cortex_m::peripheral::DWT::cycle_count();
+        let total_start = TOTAL_START.load(Ordering::Relaxed);
+        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
+    }
+}
 
 bind_interrupts!(pub struct Irqs {
     I2C1_EV => i2c::EventInterruptHandler<stm_peripherals::I2C1>;
@@ -63,7 +87,6 @@ pub struct Hardware {}
 impl Hardware {
     pub async fn init_subsystem(spawner: Spawner) {
         let mut config = StmConfig::default();
-        // config.enable_ucpd1_dead_battery = true;
 
         config.rcc.hse = Some(Hse {
             freq: Hertz(16_000_000),
@@ -74,7 +97,7 @@ impl Hardware {
             prediv: PllPreDiv::Div4,
             mul: PllMul::Mul125,
             divp: Some(PllDiv::Div2),
-            divq: None,
+            divq: Some(PllDiv::Div2),
             divr: None,
         });
         config.rcc.pll2 = Some(Pll {
@@ -87,7 +110,7 @@ impl Hardware {
         });
         config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
         // config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
-        // config.rcc.mux.sai1sel = mux::Saisel::Pll1P;
+        config.rcc.mux.sai1sel = mux::Saisel::Pll1Q;
         config.rcc.sys = Sysclk::Pll1P;
         config.rcc.voltage_scale = VoltageScale::Scale0;
         config.rcc.ahb_pre = AHBPrescaler::Div1;
@@ -111,7 +134,11 @@ impl Hardware {
 
         let cordic = cordic_math::init_global(p.CORDIC);
 
-        AppSubsystem::init_subsystem(spawner, cordic, p.FMAC);
+        let irq = interrupt::EXTI14;
+        irq.set_priority(Priority::P3);
+        let app_spawner = EXECUTOR_HIGH.start(irq);
+
+        AppSubsystem::init_subsystem(app_spawner.clone(), cordic, p.FMAC);
 
         let _swo_pin = p.PB3;
 
@@ -119,7 +146,7 @@ impl Hardware {
         let i2c_map = I2cMap::new();
 
         ControlBoardSybstem::init_subsystem(
-            spawner,
+            app_spawner.clone(),
             i2c_map.control_board,
             p.PD14,
             p.PD15,
@@ -155,29 +182,29 @@ impl Hardware {
         )
         .await;
 
-        // MainBoardSubsystem::init_subsystem(
-        //     spawner,
-        //     i2c_map.main,
-        //     irqs,
-        //     p.I2C4,
-        //     p.PD13,
-        //     p.PD12,
-        //     p.GPDMA1_CH0,
-        //     p.GPDMA1_CH1,
-        //     p.SAI2,
-        //     p.PE12,
-        //     p.PD11,
-        //     p.PE11,
-        //     p.PE13,
-        //     p.PE14,
-        //     p.GPDMA1_CH2,
-        //     p.GPDMA1_CH3,
-        // )
-        // .await;
+        MainBoardSubsystem::init_subsystem(
+            app_spawner.clone(),
+            i2c_map.main,
+            irqs,
+            p.I2C4,
+            p.PD13,
+            p.PD12,
+            p.GPDMA1_CH0,
+            p.GPDMA1_CH1,
+            p.SAI2,
+            p.PE12,
+            p.PD11,
+            p.PE11,
+            p.PE13,
+            p.PE14,
+            p.GPDMA1_CH2,
+            p.GPDMA1_CH3,
+        )
+        .await;
         MAIN_BOARD_READY.signal(());
 
         FrontPanelSubsystem::init_subsystem(
-            spawner,
+            app_spawner.clone(),
             p.SPI1,
             p.PB5,
             p.PB4,
@@ -200,17 +227,17 @@ impl Hardware {
         .await;
         FRONT_PANEL_READY.signal(());
 
-        // // PeripheralsSubsystem::init_subsystem(
-        // //     spawner,
-        // //     i2c_map.peripherals,
-        // //     p.I2C2,
-        // //     p.PB12,
-        // //     p.PB10,
-        // //     p.GPDMA2_CH4,
-        // //     p.GPDMA2_CH5,
-        // //     irqs,
-        // //     cordic,
-        // // );
+        PeripheralsSubsystem::init_subsystem(
+            app_spawner.clone(),
+            i2c_map.peripherals,
+            p.I2C2,
+            p.PB12,
+            p.PB10,
+            p.GPDMA2_CH4,
+            p.GPDMA2_CH5,
+            irqs,
+            cordic,
+        );
         PERIPHERALS_READY.signal(());
     }
 }

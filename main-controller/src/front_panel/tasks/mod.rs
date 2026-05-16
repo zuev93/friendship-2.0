@@ -3,6 +3,7 @@ mod button_leds;
 pub mod crash_info_sender;
 pub mod cursor;
 pub mod menu_sender;
+pub mod power_menu_sender;
 pub mod radio_state;
 pub mod spi_receiver;
 pub mod waterfall_sender;

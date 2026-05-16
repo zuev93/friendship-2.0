@@ -1,5 +1,6 @@
-use embassy_executor::Spawner;
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use embassy_executor::SendSpawner;
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::{
@@ -7,15 +8,15 @@ use crate::{
 };
 use druzhba_macros::instrumented;
 
-pub fn create_task(spawner: Spawner, fan: Fan) {
-    static FAN: StaticCell<Mutex<ThreadModeRawMutex, Fan>> = StaticCell::new();
+pub fn create_task(spawner: SendSpawner, fan: Fan) {
+    static FAN: StaticCell<Mutex<PlatformMutex, Fan>> = StaticCell::new();
     let mutex = FAN.init(Mutex::new(fan));
     spawner.spawn(fan_control_task(mutex).unwrap());
 }
 
 #[instrumented(TaskId::FanControl)]
 #[embassy_executor::task]
-async fn fan_control_task(mutex: &'static Mutex<ThreadModeRawMutex, Fan>) {
+async fn fan_control_task(mutex: &'static Mutex<PlatformMutex, Fan>) {
     mutex.lock().await.update(0, 0);
     let mut temp_rcv = PA_TEMPERATURES.receiver().unwrap();
     loop {

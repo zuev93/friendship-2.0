@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{TX_EQ_ENABLED, TX_EQ_HIGH, TX_EQ_LOW, TX_EQ_MID};
@@ -13,7 +13,7 @@ pub enum TxEqCommand {
     SetHigh(i8),
 }
 
-pub static TX_EQ_CMD: Signal<ThreadModeRawMutex, TxEqCommand> = Signal::new();
+pub static TX_EQ_CMD: Signal<PlatformMutex, TxEqCommand> = Signal::new();
 
 #[instrumented(TaskId::TxEqArbiter)]
 #[embassy_executor::task]

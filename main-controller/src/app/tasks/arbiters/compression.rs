@@ -1,12 +1,12 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::COMPRESSION;
 use crate::app::types::Compression;
 
-pub static COMPRESSION_CMD: Signal<ThreadModeRawMutex, i16> = Signal::new();
+pub static COMPRESSION_CMD: Signal<PlatformMutex, i16> = Signal::new();
 
 #[instrumented(TaskId::CompressionArbiter)]
 #[embassy_executor::task]

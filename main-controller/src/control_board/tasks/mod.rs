@@ -4,6 +4,5 @@ pub mod fan_task;
 pub mod power_tasks;
 pub mod ptt_task;
 pub mod status_led;
-pub mod ucpd_task;
 pub mod usb_tasks;
 pub mod watchdog_task;

@@ -2,7 +2,7 @@ use embassy_stm32::i2s::{ClockPolarity, Config, Format, Mode as I2sMode, Standar
 use embassy_stm32::spi::{self, CkPin, I2sSdPin, MckPin, TxDma, WsPin};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::Peri;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
@@ -10,10 +10,10 @@ use crate::app::types::Mode;
 use crate::consts::AUDIO_BUFFER_SIZE;
 
 static TX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
-static AUDIO_I2S: StaticCell<Mutex<ThreadModeRawMutex, I2S<'static, u16>>> = StaticCell::new();
+static AUDIO_I2S: StaticCell<Mutex<PlatformMutex, I2S<'static, u16>>> = StaticCell::new();
 
 pub struct Audio {
-    i2s: &'static Mutex<ThreadModeRawMutex, I2S<'static, u16>>,
+    i2s: &'static Mutex<PlatformMutex, I2S<'static, u16>>,
 }
 
 impl Audio {

@@ -1,7 +1,7 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
 use embassy_futures::select::{select3, Either3};
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::{
@@ -20,8 +20,8 @@ pub enum FrequencyCommand {
     SetAbsolute(Frequency),
 }
 
-pub static FREQUENCY_CMD: Signal<ThreadModeRawMutex, FrequencyCommand> = Signal::new();
-pub static BAND_CMD: Signal<ThreadModeRawMutex, BandCommand> = Signal::new();
+pub static FREQUENCY_CMD: Signal<PlatformMutex, FrequencyCommand> = Signal::new();
+pub static BAND_CMD: Signal<PlatformMutex, BandCommand> = Signal::new();
 
 #[instrumented(TaskId::FrequencyArbiter)]
 #[embassy_executor::task]

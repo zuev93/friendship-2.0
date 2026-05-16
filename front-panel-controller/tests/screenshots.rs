@@ -2,7 +2,9 @@ use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use image::RgbImage;
 use std::path::PathBuf;
 
-use druzhba_common::protocol_types::{CrashInfoCommand, SweepStatus, WATERFALL_BINS};
+use druzhba_common::protocol_types::{
+    CrashInfoCommand, PowerMenuData, SweepStatus, WATERFALL_BINS,
+};
 use druzhba_front_panel_controller::state::input::{
     FatalError, IfGainMode, Mode, RadioState, RfGainMode, TransmitMode, WaterfallLineData,
 };
@@ -245,6 +247,54 @@ fn test_menu_screen() {
     };
     menu_screen::render(&mut fb, &screen);
     save_png(&fb, "screen-menu.png");
+}
+
+#[test]
+fn test_menu_power_submenu() {
+    let mut fb = Framebuffer::new();
+    let power_data = PowerMenuData {
+        pd_voltage_mv: 5000,
+        pd_current_ma: 3000,
+        pd_power_mw: 15000,
+        vbus_voltage_mv: 12000,
+        vbus_current_ma: 1200,
+        vbus_power_mw: 14400,
+        pa_voltage_mv: 12000,
+        pa_current_ma: 500,
+        pa_power_mw: 6000,
+        rail_3v3_voltage_mv: 3300,
+        rail_3v3_current_ma: 100,
+        rail_3v3_power_mw: 330,
+    };
+    let mut items = heapless::Vec::<MenuItemView, 16>::new();
+    let _ = items.push(MenuItemView {
+        label: "PD Profile",
+        value: heapless::String::try_from("5.0V 3.00A 15.0W").unwrap(),
+        is_submenu: false,
+    });
+    let _ = items.push(MenuItemView {
+        label: "VBUS",
+        value: heapless::String::try_from("12.0V 1.20A 14.4W").unwrap(),
+        is_submenu: false,
+    });
+    let _ = items.push(MenuItemView {
+        label: "PA",
+        value: heapless::String::try_from("12.0V 0.50A 6.0W").unwrap(),
+        is_submenu: false,
+    });
+    let _ = items.push(MenuItemView {
+        label: "3V3 Rail",
+        value: heapless::String::try_from("3.3V 0.10A 0.3W").unwrap(),
+        is_submenu: false,
+    });
+    let screen = MenuScreen {
+        title: "Power Info",
+        items,
+        cursor: 0,
+        active: true,
+    };
+    menu_screen::render(&mut fb, &screen);
+    save_png(&fb, "screen-menu-power.png");
 }
 
 #[test]

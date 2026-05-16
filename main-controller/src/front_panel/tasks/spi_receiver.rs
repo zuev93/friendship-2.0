@@ -57,12 +57,14 @@ pub async fn spi_receiver_task(
         let mut spi = control_bus.lock().await;
 
         while alert_pin.is_high() {
-            defmt::debug!("Alert triggered, Wait for spi package");
             let packet = spi.receive_packet().await;
 
             if let Ok(packet) = packet {
-                defmt::debug!("RECEIVED: type={}, data[0..4]={:?}", 
-                    packet.data[0], &packet.data[0..4]);
+                // defmt::debug!(
+                //     "RECEIVED: type={}, data[0..4]={:?}",
+                //     packet.data[0],
+                //     &packet.data[0..4]
+                // );
                 if packet.packet_type() == Some(PacketType::Idle) {
                     break;
                 }
@@ -97,7 +99,6 @@ async fn handle_encoder_event(event: ProtocolEncoderEvent) {
         Some(func) => func,
         None => return,
     };
-
     let delta = match event.direction {
         EncoderDirection::Clockwise => event.steps,
         EncoderDirection::CounterClockwise => -event.steps,
@@ -105,7 +106,7 @@ async fn handle_encoder_event(event: ProtocolEncoderEvent) {
 
     match function {
         EncoderFunction::Menu => {
-            MENU_ENCODER_EVENTS.send(delta).await;
+            MENU_ENCODER_EVENTS.sender().send(delta);
         }
         _ => {
             ENCODER_EVENTS.send(EncoderEvent { function, delta }).await;

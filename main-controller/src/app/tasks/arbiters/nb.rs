@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::NB_ENABLED;
@@ -10,7 +10,7 @@ pub enum NbCommand {
     Set(bool),
 }
 
-pub static NB_CMD: Signal<ThreadModeRawMutex, NbCommand> = Signal::new();
+pub static NB_CMD: Signal<PlatformMutex, NbCommand> = Signal::new();
 
 #[instrumented(TaskId::NbArbiter)]
 #[embassy_executor::task]

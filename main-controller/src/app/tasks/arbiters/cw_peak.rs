@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::CW_PEAK_ENABLED;
@@ -9,7 +9,7 @@ pub enum CwPeakCommand {
     Toggle,
 }
 
-pub static CW_PEAK_CMD: Signal<ThreadModeRawMutex, CwPeakCommand> = Signal::new();
+pub static CW_PEAK_CMD: Signal<PlatformMutex, CwPeakCommand> = Signal::new();
 
 #[instrumented(TaskId::CwPeakArbiter)]
 #[embassy_executor::task]

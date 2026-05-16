@@ -1,20 +1,21 @@
 use druzhba_macros::instrumented;
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_futures::select::{select5, Either5};
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 
 use crate::app::events::{BUTTON_BEEP, CW_PITCH, CW_SIDETONE_ACTIVE, MODE, TONE};
 use crate::app::tone_generator::ToneGenerator;
 use crate::app::types::Mode;
 use crate::runtime_stats::TaskId;
 
-pub fn spawn(spawner: Spawner, tone_generator: &'static Mutex<ThreadModeRawMutex, ToneGenerator>) {
+pub fn spawn(spawner: SendSpawner, tone_generator: &'static Mutex<PlatformMutex, ToneGenerator>) {
     spawner.spawn(tone_control_task(tone_generator).unwrap());
 }
 
 #[instrumented(TaskId::ToneControl)]
 #[embassy_executor::task]
-async fn tone_control_task(tone_generator: &'static Mutex<ThreadModeRawMutex, ToneGenerator>) {
+async fn tone_control_task(tone_generator: &'static Mutex<PlatformMutex, ToneGenerator>) {
     let mut mode_rcv = MODE.receiver().unwrap();
     let mut tone_rcv = TONE.receiver().unwrap();
     let mut beep_rcv = BUTTON_BEEP.receiver().unwrap();

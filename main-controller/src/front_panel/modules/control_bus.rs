@@ -51,13 +51,11 @@ impl ControlBus {
     pub async fn send<Msg: PacketSerializable>(&mut self, msg: &Msg) -> Result<Packet, ()> {
         let mut packet = Packet::new();
         msg.serialize(&mut packet);
-        defmt::debug!("Send request");
         self.exchange(&packet).await
     }
 
     pub async fn receive_packet(&mut self) -> Result<Packet, ()> {
         let idle = self.idle_packet;
-        defmt::debug!("Receive request");
         self.exchange(&idle).await
     }
 
@@ -69,13 +67,6 @@ impl ControlBus {
             .spi
             .transfer::<u8>(&mut rx_packet.data, &tx_packet.data)
             .await;
-
-        defmt::debug!(
-            "EXCHANGE: result={:?}, tx[0]={}, rx[0]={}",
-            result,
-            tx_packet.data[0],
-            rx_packet.data[0]
-        );
 
         self.cs.set_low();
 

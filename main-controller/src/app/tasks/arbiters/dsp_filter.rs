@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::DSP_FILTER_ENABLED;
@@ -9,7 +9,7 @@ pub enum DspFilterCommand {
     Toggle,
 }
 
-pub static DSP_FILTER_CMD: Signal<ThreadModeRawMutex, DspFilterCommand> = Signal::new();
+pub static DSP_FILTER_CMD: Signal<PlatformMutex, DspFilterCommand> = Signal::new();
 
 #[instrumented(TaskId::DspFilterArbiter)]
 #[embassy_executor::task]

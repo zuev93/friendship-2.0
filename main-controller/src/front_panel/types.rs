@@ -1,4 +1,5 @@
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 
 use crate::front_panel::modules::control_bus::ControlBus;
 
@@ -66,4 +67,4 @@ pub enum EncoderFunction {
     CwBreakInDelay,
 }
 
-pub type ControlBusType = &'static Mutex<ThreadModeRawMutex, ControlBus>;
+pub type ControlBusType = &'static Mutex<PlatformMutex, ControlBus>;

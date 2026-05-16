@@ -1,7 +1,7 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
 use embassy_futures::select::{select3, Either3};
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{FILTER, SWEEP_ACTIVE, TRANSMIT_MODE};
@@ -12,7 +12,7 @@ pub enum FilterCommand {
     Set(FilterType),
 }
 
-pub static FILTER_CMD: Signal<ThreadModeRawMutex, FilterCommand> = Signal::new();
+pub static FILTER_CMD: Signal<PlatformMutex, FilterCommand> = Signal::new();
 
 #[instrumented(TaskId::FilterArbiter)]
 #[embassy_executor::task]

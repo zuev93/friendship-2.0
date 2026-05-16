@@ -14,6 +14,7 @@ pub enum PacketType {
     MenuCommand = 0x17,
     DisplayFpsEvent = 0x05,
     CrashInfoCommand = 0x18,
+    PowerMenuData = 0x19,
 }
 
 impl PacketType {
@@ -30,6 +31,7 @@ impl PacketType {
             0x16 => Some(PacketType::WaterfallLineCommand),
             0x17 => Some(PacketType::MenuCommand),
             0x18 => Some(PacketType::CrashInfoCommand),
+            0x19 => Some(PacketType::PowerMenuData),
             _ => None,
         }
     }

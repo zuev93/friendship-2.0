@@ -1,5 +1,5 @@
 use common::PlatformMutex;
-use embassy_executor::Spawner;
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_stm32::gpio::Pin;
 use embassy_stm32::i2c::{
     self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma as I2cRxDma,
@@ -21,16 +21,19 @@ use embassy_stm32::{interrupt, Peri};
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
+use crate::control_board::events::PD_CONTRACT;
 use crate::control_board::modules::audio::Audio;
 use crate::control_board::modules::cw_paddle::CwPaddle;
 use crate::control_board::modules::fan::Fan;
 use crate::control_board::modules::ptt_button::PttButton;
+use crate::control_board::modules::ucpd_hardware::UcpdHardware;
 use crate::control_board::modules::usb::Usb;
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::control_board::tasks::{
-    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task,
+    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, usb_tasks, watchdog_task,
 };
 use crate::control_board::{modules::power_control::PowerControl, tasks::power_tasks};
+use crate::hardware::Irqs;
 use crate::i2c_map::ControlBoardI2cMap;
 
 pub struct ControlBoardSybstem {}
@@ -43,7 +46,7 @@ impl ControlBoardSybstem {
         D2: I2cTxDma<T1>,
         D3: I2cRxDma<T1>,
     >(
-        spawner: Spawner,
+        spawner: SendSpawner,
         i2c_map: ControlBoardI2cMap,
         pin_50v_enabled: Peri<'static, impl Pin>,
         pin_3v3_enabled: Peri<'static, impl Pin>,
@@ -121,29 +124,34 @@ impl ControlBoardSybstem {
             i2c_map.ina228_pa,
             i2c_map.ina228_3v3,
         );
-        // let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
+        let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
 
-        // let fan = Fan::new(fan_tim, fan_pin);
+        let fan = Fan::new(fan_tim, fan_pin);
 
         power_tasks::create_tasks(spawner, power_control);
-        // audio_tasks::create_tasks(spawner, audio).await;
-        // ucpd_task::create_tasks(
-        //     spawner,
-        //     ucpd_peri,
-        //     ucpd_cc1,
-        //     ucpd_cc2,
-        //     ucpd_rx_dma,
-        //     ucpd_tx_dma,
-        // );
-        // fan_task::create_task(spawner, fan);
+        audio_tasks::create_tasks(spawner, audio).await;
 
-        // let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
+        defmt::debug!("Start usb init");
+        let mut ucpd_hw =
+            UcpdHardware::new(ucpd_peri, ucpd_cc1, ucpd_cc2, ucpd_rx_dma, ucpd_tx_dma);
+        defmt::debug!("Start negotiate_power");
+        let pd_contract = ucpd_hw.negotiate_power().await;
+        defmt::debug!(
+            "USB PD Contract {} {}",
+            pd_contract.voltage_mv,
+            pd_contract.current_ma
+        );
+        PD_CONTRACT.sender().send(pd_contract);
+
+        fan_task::create_task(spawner, fan);
+
+        let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
         // watchdog_task::create_task(spawner, watchdog);
 
-        // let paddle = CwPaddle::new(dit_pin, dah_pin);
+        let paddle = CwPaddle::new(dit_pin, dah_pin);
         // cw_keyer_task::create_task(spawner, paddle);
 
-        // let ptt = PttButton::new(ptt_pin);
+        let ptt = PttButton::new(ptt_pin);
         // ptt_task::create_task(spawner, ptt);
 
         // let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);

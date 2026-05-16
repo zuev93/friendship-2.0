@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::RF_GAIN_MODE;
@@ -11,7 +11,7 @@ pub enum RfGainModeCommand {
     Set(RfGainMode),
 }
 
-pub static RF_GAIN_MODE_CMD: Signal<ThreadModeRawMutex, RfGainModeCommand> = Signal::new();
+pub static RF_GAIN_MODE_CMD: Signal<PlatformMutex, RfGainModeCommand> = Signal::new();
 
 #[instrumented(TaskId::RfGainModeArbiter)]
 #[embassy_executor::task]

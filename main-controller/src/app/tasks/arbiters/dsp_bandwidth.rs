@@ -1,12 +1,12 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::DSP_BW;
 use crate::app::types::DspBandwidth;
 
-pub static DSP_BANDWIDTH_CMD: Signal<ThreadModeRawMutex, i16> = Signal::new();
+pub static DSP_BANDWIDTH_CMD: Signal<PlatformMutex, i16> = Signal::new();
 
 #[instrumented(TaskId::DspBandwidthArbiter)]
 #[embassy_executor::task]

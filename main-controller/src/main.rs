@@ -41,16 +41,6 @@ async fn main(spawner: Spawner) {
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
 
-    // mpu::init_stack_guard();
-
-    // let cal_start = Instant::now();
-    // let mut cal_count: u32 = 0;
-    // while Instant::now().duration_since(cal_start) < Duration::from_millis(100) {
-    //     cal_count += 1;
-    // }
-    // let idle_max_per_sec = cal_count.saturating_mul(10);
-    // runtime_stats::IDLE_CAL.store(idle_max_per_sec, Ordering::Relaxed);
-
     hardware::Hardware::init_subsystem(spawner).await;
 
     // if let Some(crash) = crash_info::check_and_take() {

@@ -1,6 +1,7 @@
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, Either};
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::{
@@ -12,7 +13,7 @@ use common::error::error;
 use druzhba_macros::instrumented;
 
 pub fn spawn_tasks(spawner: Spawner, crystal_filter: CrystalFilter) {
-    static CRYSTAL_FILTER: StaticCell<Mutex<ThreadModeRawMutex, CrystalFilter>> =
+    static CRYSTAL_FILTER: StaticCell<Mutex<PlatformMutex, CrystalFilter>> =
         StaticCell::new();
     let mutex = CRYSTAL_FILTER.init(Mutex::new(crystal_filter));
     spawner.spawn(crystal_filter_task(mutex).unwrap());
@@ -21,7 +22,7 @@ pub fn spawn_tasks(spawner: Spawner, crystal_filter: CrystalFilter) {
 
 #[instrumented(TaskId::CrystalFilter)]
 #[embassy_executor::task]
-async fn crystal_filter_task(mutex: &'static Mutex<ThreadModeRawMutex, CrystalFilter>) {
+async fn crystal_filter_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
     let mut mode_rcv = MODE.receiver().unwrap();
     let mut nb_enabled_rcv = NB_ENABLED.receiver().unwrap();
     let mut nb_level_rcv = NB_LEVEL.receiver().unwrap();
@@ -59,7 +60,7 @@ async fn crystal_filter_task(mutex: &'static Mutex<ThreadModeRawMutex, CrystalFi
 
 #[instrumented(TaskId::NbActivity)]
 #[embassy_executor::task]
-async fn nb_activity_task(mutex: &'static Mutex<ThreadModeRawMutex, CrystalFilter>) {
+async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
     loop {
         match mutex.lock().await.read_nb_activity().await {
             Ok(active) => {

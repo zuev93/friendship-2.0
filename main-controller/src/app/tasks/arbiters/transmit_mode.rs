@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::TRANSMIT_MODE;
@@ -11,7 +11,7 @@ pub enum TransmitModeCommand {
     Set(TransmitMode),
 }
 
-pub static TRANSMIT_MODE_CMD: Signal<ThreadModeRawMutex, TransmitModeCommand> = Signal::new();
+pub static TRANSMIT_MODE_CMD: Signal<PlatformMutex, TransmitModeCommand> = Signal::new();
 
 #[instrumented(TaskId::TransmitModeArbiter)]
 #[embassy_executor::task]

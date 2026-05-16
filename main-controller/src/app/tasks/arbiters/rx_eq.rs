@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{RX_EQ_ENABLED, RX_EQ_HIGH, RX_EQ_LOW, RX_EQ_MID};
@@ -13,7 +13,7 @@ pub enum RxEqCommand {
     SetHigh(i8),
 }
 
-pub static RX_EQ_CMD: Signal<ThreadModeRawMutex, RxEqCommand> = Signal::new();
+pub static RX_EQ_CMD: Signal<PlatformMutex, RxEqCommand> = Signal::new();
 
 #[instrumented(TaskId::RxEqArbiter)]
 #[embassy_executor::task]

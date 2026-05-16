@@ -1,12 +1,12 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::NR_LEVEL;
 use crate::app::types::NrLevel;
 
-pub static NR_LEVEL_CMD: Signal<ThreadModeRawMutex, i16> = Signal::new();
+pub static NR_LEVEL_CMD: Signal<PlatformMutex, i16> = Signal::new();
 
 #[instrumented(TaskId::NrLevelArbiter)]
 #[embassy_executor::task]

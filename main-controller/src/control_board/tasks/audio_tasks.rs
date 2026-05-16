@@ -1,5 +1,5 @@
 use common::error::error;
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use static_cell::StaticCell;
 
 use crate::{
@@ -12,7 +12,7 @@ use druzhba_macros::instrumented;
 
 static AUDIO_PANEL: StaticCell<Audio> = StaticCell::new();
 
-pub async fn create_tasks(spawner: Spawner, audio: Audio) {
+pub async fn create_tasks(spawner: SendSpawner, audio: Audio) {
     let audio_panel = AUDIO_PANEL.init(audio);
     spawner.spawn(audio_panel_i2s_speakers_task(audio_panel).unwrap());
     spawner.spawn(control_task(audio_panel).unwrap());

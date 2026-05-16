@@ -1,6 +1,6 @@
 use druzhba_macros::instrumented;
 use crate::runtime_stats::TaskId;
-use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;
+use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::events::{SCAN_ENABLED, SCAN_RESUME, SCAN_STEP};
@@ -13,7 +13,7 @@ pub enum ScanCommand {
     ResumeDelta(i16),
 }
 
-pub static SCAN_CMD: Signal<ThreadModeRawMutex, ScanCommand> = Signal::new();
+pub static SCAN_CMD: Signal<PlatformMutex, ScanCommand> = Signal::new();
 
 #[instrumented(TaskId::ScanArbiter)]
 #[embassy_executor::task]

@@ -1,6 +1,7 @@
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, select3, select4, Either, Either3, Either4};
-use embassy_sync::{blocking_mutex::raw::ThreadModeRawMutex, mutex::Mutex};
+use common::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::{
@@ -16,7 +17,7 @@ use common::error::error;
 use druzhba_macros::instrumented;
 
 pub fn spawn_tasks(spawner: Spawner, if_amplifier: IfAmplifier) {
-    static IF_AMPLIFIER: StaticCell<Mutex<ThreadModeRawMutex, IfAmplifier>> = StaticCell::new();
+    static IF_AMPLIFIER: StaticCell<Mutex<PlatformMutex, IfAmplifier>> = StaticCell::new();
     let mutex = IF_AMPLIFIER.init(Mutex::new(if_amplifier));
     spawner.spawn(if_amplifier_task(mutex).unwrap());
     spawner.spawn(rssi_task_read(mutex).unwrap());
@@ -24,7 +25,7 @@ pub fn spawn_tasks(spawner: Spawner, if_amplifier: IfAmplifier) {
 
 #[instrumented(TaskId::IfGainControl)]
 #[embassy_executor::task]
-async fn if_amplifier_task(mutex: &'static Mutex<ThreadModeRawMutex, IfAmplifier>) {
+async fn if_amplifier_task(mutex: &'static Mutex<PlatformMutex, IfAmplifier>) {
     let mut if_gain_rcv = IF_GAIN.receiver().unwrap();
     let mut if_gain_mode_rcv = IF_GAIN_MODE.receiver().unwrap();
     let mut rssi_rcv = CURRENT_RSSI2.receiver().unwrap();
@@ -112,7 +113,7 @@ async fn if_amplifier_task(mutex: &'static Mutex<ThreadModeRawMutex, IfAmplifier
 
 #[instrumented(TaskId::RssiRead)]
 #[embassy_executor::task]
-async fn rssi_task_read(mutex: &'static Mutex<ThreadModeRawMutex, IfAmplifier>) {
+async fn rssi_task_read(mutex: &'static Mutex<PlatformMutex, IfAmplifier>) {
     let mut rssi_fast_rcv = RSSI_FAST_MODE.receiver().unwrap();
     loop {
         let rssi_data = match mutex.lock().await.read_rssi().await {

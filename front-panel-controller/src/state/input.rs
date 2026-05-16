@@ -5,8 +5,8 @@ use super::error_log::ErrorLog;
 use super::menu::MenuScreenSignal;
 
 pub use druzhba_common::protocol_types::{
-    CrashInfoCommand, IfGainMode, LedState, Mode, RfGainMode, SweepStatus, TransmitMode,
-    Wm8940Command as Wm8940Config, WATERFALL_BINS,
+    CrashInfoCommand, IfGainMode, LedState, Mode, PowerMenuData, RfGainMode, SweepStatus,
+    TransmitMode, Wm8940Command as Wm8940Config, WATERFALL_BINS,
 };
 
 use druzhba_common::error::BsodError;
@@ -63,6 +63,8 @@ pub struct WaterfallLineData {
 
 pub type WaterfallLineSignal = Signal<PlatformMutex, WaterfallLineData>;
 
+pub type PowerMenuDataSignal = Watch<PlatformMutex, PowerMenuData, 2>;
+
 pub type FatalSignal = Signal<PlatformMutex, FatalError>;
 
 pub struct InputState {
@@ -71,6 +73,7 @@ pub struct InputState {
     pub radio_state: RadioStateSignal,
     pub waterfall_line: WaterfallLineSignal,
     pub menu_screen: MenuScreenSignal,
+    pub power_menu_data: PowerMenuDataSignal,
     pub fatal: FatalSignal,
     pub error_log: ErrorLog,
 }
@@ -83,6 +86,7 @@ impl InputState {
             radio_state: Watch::new(),
             waterfall_line: Signal::new(),
             menu_screen: Watch::new(),
+            power_menu_data: Watch::new(),
             fatal: Signal::new(),
             error_log: ErrorLog::new(),
         }
