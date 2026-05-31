@@ -35,6 +35,11 @@ use embassy_executor::Spawner;
 
 use embassy_time::Timer;
 
+#[export_name = "_defmt_panic"]
+fn defmt_panic() -> ! {
+    panic!("defmt panic")
+}
+
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let mut cp = cortex_m::Peripherals::take().unwrap();

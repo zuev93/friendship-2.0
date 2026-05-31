@@ -42,7 +42,7 @@ heapless = { workspace = true}
 static_cell = { workspace = true }
 
 # USB PD 3.1 EPR sink negotiation
-usbpd = { version = "2", default-features = false}
+usbpd = { version = "2", features=["defmt"]}
 usbpd-traits = { version = "2", default-features = false}
 
 # Software math for host-side testing

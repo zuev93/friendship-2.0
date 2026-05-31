@@ -1,5 +1,5 @@
 use common::PlatformMutex;
-use embassy_executor::{SendSpawner, Spawner};
+use embassy_executor::SendSpawner;
 use embassy_stm32::gpio::Pin;
 use embassy_stm32::i2c::{
     self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma as I2cRxDma,
@@ -15,25 +15,22 @@ use embassy_stm32::spi::{
     self, CkPin as I2sCkPin, I2sSdPin, MckPin as I2sMckPin, TxDma, WsPin as I2sWsPin,
 };
 use embassy_stm32::timer::{Ch1, TimerPin};
-use embassy_stm32::usb;
+use embassy_stm32::{dma, usb};
 use embassy_stm32::{interrupt, Peri};
 
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
-use crate::control_board::events::PD_CONTRACT;
 use crate::control_board::modules::audio::Audio;
 use crate::control_board::modules::cw_paddle::CwPaddle;
 use crate::control_board::modules::fan::Fan;
 use crate::control_board::modules::ptt_button::PttButton;
-use crate::control_board::modules::ucpd_hardware::UcpdHardware;
-use crate::control_board::modules::usb::Usb;
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::control_board::tasks::{
-    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, usb_tasks, watchdog_task,
+    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks,
+    watchdog_task,
 };
 use crate::control_board::{modules::power_control::PowerControl, tasks::power_tasks};
-use crate::hardware::Irqs;
 use crate::i2c_map::ControlBoardI2cMap;
 
 pub struct ControlBoardSybstem {}
@@ -57,9 +54,9 @@ impl ControlBoardSybstem {
         dma_rx: Peri<'static, D3>,
         irqs: impl interrupt::typelevel::Binding<T1::EventInterrupt, EventInterruptHandler<T1>>
             + interrupt::typelevel::Binding<T1::ErrorInterrupt, ErrorInterruptHandler<T1>>
-            + interrupt::typelevel::Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
-            + interrupt::typelevel::Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
-            + interrupt::typelevel::Binding<D3::Interrupt, embassy_stm32::dma::InterruptHandler<D3>>
+            + interrupt::typelevel::Binding<D1::Interrupt, dma::InterruptHandler<D1>>
+            + interrupt::typelevel::Binding<D2::Interrupt, dma::InterruptHandler<D2>>
+            + interrupt::typelevel::Binding<D3::Interrupt, dma::InterruptHandler<D3>>
             + 'static,
 
         spi_peri: Peri<'static, T2>,
@@ -130,18 +127,14 @@ impl ControlBoardSybstem {
 
         power_tasks::create_tasks(spawner, power_control);
         audio_tasks::create_tasks(spawner, audio).await;
-
-        defmt::debug!("Start usb init");
-        let mut ucpd_hw =
-            UcpdHardware::new(ucpd_peri, ucpd_cc1, ucpd_cc2, ucpd_rx_dma, ucpd_tx_dma);
-        defmt::debug!("Start negotiate_power");
-        let pd_contract = ucpd_hw.negotiate_power().await;
-        defmt::debug!(
-            "USB PD Contract {} {}",
-            pd_contract.voltage_mv,
-            pd_contract.current_ma
+        ucpd_task::create_task(
+            spawner,
+            ucpd_peri,
+            ucpd_cc1,
+            ucpd_cc2,
+            ucpd_rx_dma,
+            ucpd_tx_dma,
         );
-        PD_CONTRACT.sender().send(pd_contract);
 
         fan_task::create_task(spawner, fan);
 

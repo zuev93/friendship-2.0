@@ -13,10 +13,17 @@ impl<'d> UcpdSinkDriver<'d> {
 }
 
 impl Driver for UcpdSinkDriver<'_> {
-    async fn wait_for_vbus(&mut self) {}
+    async fn wait_for_vbus(&mut self) {
+    }
 
     async fn receive(&mut self, buffer: &mut [u8]) -> Result<usize, DriverRxError> {
-        self.pd_phy.receive(buffer).await.map_err(|err| match err {
+        let result = self.pd_phy.receive(buffer).await;
+        
+        if let Err(ucpd::RxError::HardReset) = &result {
+            defmt::error!("[UCPD] Hard reset detected");
+        }
+        
+        result.map_err(|err| match err {
             ucpd::RxError::Crc | ucpd::RxError::Overrun => DriverRxError::Discarded,
             ucpd::RxError::HardReset => DriverRxError::HardReset,
         })
