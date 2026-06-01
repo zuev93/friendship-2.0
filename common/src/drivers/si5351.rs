@@ -1,7 +1,22 @@
-use embassy_sync::mutex::Mutex;
 use crate::PlatformMutex;
+use embassy_sync::mutex::Mutex;
 use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
+
+#[derive(Debug, defmt::Format)]
+pub enum Si5351Error<E> {
+    Write {
+        addr: u8,
+        reg: u8,
+        val: u8,
+        error: E,
+    },
+    Read {
+        addr: u8,
+        reg: u8,
+        error: E,
+    },
+}
 
 const REG_DEVICE_STATUS: u8 = 0;
 const REG_OUTPUT_ENABLE: u8 = 3;
@@ -110,7 +125,7 @@ where
         }
     }
 
-    pub async fn init(&mut self) -> Result<(), I2C::Error> {
+    pub async fn init(&mut self) -> Result<(), Si5351Error<I2C::Error>> {
         self.wait_for_ready().await?;
 
         self.write_reg(REG_OUTPUT_ENABLE, 0xFF).await?;
@@ -133,7 +148,7 @@ where
         pll: PllSource,
         output: ClkOutput,
         freq_hz: u32,
-    ) -> Result<(), I2C::Error> {
+    ) -> Result<(), Si5351Error<I2C::Error>> {
         let target_vco = self.calculate_optimal_vco(freq_hz);
 
         let pll_params = self.calculate_pll_params(target_vco);
@@ -199,7 +214,7 @@ where
         &mut self,
         pll: PllSource,
         freq_hz: u32,
-    ) -> Result<(), I2C::Error> {
+    ) -> Result<(), Si5351Error<I2C::Error>> {
         let divider = self.calculate_even_divider(freq_hz);
         let target_vco = freq_hz * divider;
 
@@ -255,7 +270,7 @@ where
         Ok(())
     }
 
-    pub async fn disable(&mut self, output: ClkOutput) -> Result<(), I2C::Error> {
+    pub async fn disable(&mut self, output: ClkOutput) -> Result<(), Si5351Error<I2C::Error>> {
         let clk_reg = match output {
             ClkOutput::Clk0 => REG_CLK0_CONTROL,
             ClkOutput::Clk1 => REG_CLK1_CONTROL,
@@ -277,7 +292,7 @@ where
         &mut self,
         output: ClkOutput,
         strength: DriveStrength,
-    ) -> Result<(), I2C::Error> {
+    ) -> Result<(), Si5351Error<I2C::Error>> {
         match output {
             ClkOutput::Clk0 => self.clk0_drive = strength,
             ClkOutput::Clk1 => self.clk1_drive = strength,
@@ -399,8 +414,8 @@ where
     }
 
     fn pll_frequency(&self, params: &PllParams) -> u32 {
-        let freq =
-            (XTAL_FREQ as u64) * (params.a as u64) + (XTAL_FREQ as u64) * (params.b as u64) / (params.c as u64);
+        let freq = (XTAL_FREQ as u64) * (params.a as u64)
+            + (XTAL_FREQ as u64) * (params.b as u64) / (params.c as u64);
         freq as u32
     }
 
@@ -438,7 +453,11 @@ where
         MsParams { a, b, c, r_div }
     }
 
-    async fn write_pll_params(&self, base: u8, params: &PllParams) -> Result<(), I2C::Error> {
+    async fn write_pll_params(
+        &self,
+        base: u8,
+        params: &PllParams,
+    ) -> Result<(), Si5351Error<I2C::Error>> {
         let p1: u32 = 128 * params.a + ((128 * params.b) / params.c) - 512;
         let p2: u32 = 128 * params.b - params.c * ((128 * params.b) / params.c);
         let p3: u32 = params.c;
@@ -455,10 +474,24 @@ where
             (p2 & 0xFF) as u8,
         ];
 
-        self.i2c.lock().await.write(self.address, &buf).await
+        self.i2c
+            .lock()
+            .await
+            .write(self.address, &buf)
+            .await
+            .map_err(|e| Si5351Error::Write {
+                addr: self.address,
+                reg: base,
+                val: buf[1],
+                error: e,
+            })
     }
 
-    async fn write_ms_params(&self, base: u8, params: &MsParams) -> Result<(), I2C::Error> {
+    async fn write_ms_params(
+        &self,
+        base: u8,
+        params: &MsParams,
+    ) -> Result<(), Si5351Error<I2C::Error>> {
         let p1: u32 = 128 * params.a + ((128 * params.b) / params.c) - 512;
         let p2: u32 = 128 * params.b - params.c * ((128 * params.b) / params.c);
         let p3: u32 = params.c;
@@ -477,10 +510,21 @@ where
             (p2 & 0xFF) as u8,
         ];
 
-        self.i2c.lock().await.write(self.address, &buf).await
+        self.i2c
+            .lock()
+            .await
+            .write(self.address, &buf)
+            .await
+            .map_err(|e| Si5351Error::Write {
+                addr: self.address,
+                reg: base,
+                val: buf[1],
+                error: e,
+            })
     }
 
-    async fn wait_for_ready(&self) -> Result<(), I2C::Error> {
+    async fn wait_for_ready(&self) -> Result<(), Si5351Error<I2C::Error>> {
+        Timer::after_millis(10).await;
         for _ in 0..100u32 {
             let status = self.read_reg(REG_DEVICE_STATUS).await?;
             if status & 0x80 == 0 {
@@ -491,7 +535,7 @@ where
         Ok(())
     }
 
-    async fn update_output_enable(&self) -> Result<(), I2C::Error> {
+    async fn update_output_enable(&self) -> Result<(), Si5351Error<I2C::Error>> {
         let mut val = 0xFF;
         if self.clk0_enabled {
             val &= !0x01;
@@ -505,15 +549,37 @@ where
         self.write_reg(REG_OUTPUT_ENABLE, val).await
     }
 
-    async fn write_reg(&self, reg: u8, val: u8) -> Result<(), I2C::Error> {
-        self.i2c.lock().await.write(self.address, &[reg, val]).await
+    async fn write_reg(&self, reg: u8, val: u8) -> Result<(), Si5351Error<I2C::Error>> {
+        self.i2c
+            .lock()
+            .await
+            .write(self.address, &[reg, val])
+            .await
+            .map_err(|e| Si5351Error::Write {
+                addr: self.address,
+                reg,
+                val,
+                error: e,
+            })
     }
 
-    async fn read_reg(&self, reg: u8) -> Result<u8, I2C::Error> {
+    async fn read_reg(&self, reg: u8) -> Result<u8, Si5351Error<I2C::Error>> {
         let mut buf = [0u8];
         let mut i2c = self.i2c.lock().await;
-        i2c.write(self.address, &[reg]).await?;
-        i2c.read(self.address, &mut buf).await?;
+        i2c.write(self.address, &[reg])
+            .await
+            .map_err(|e| Si5351Error::Read {
+                addr: self.address,
+                reg,
+                error: e,
+            })?;
+        i2c.read(self.address, &mut buf)
+            .await
+            .map_err(|e| Si5351Error::Read {
+                addr: self.address,
+                reg,
+                error: e,
+            })?;
         Ok(buf[0])
     }
 }

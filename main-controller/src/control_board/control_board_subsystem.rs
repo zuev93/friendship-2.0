@@ -27,8 +27,7 @@ use crate::control_board::modules::fan::Fan;
 use crate::control_board::modules::ptt_button::PttButton;
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::control_board::tasks::{
-    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks,
-    watchdog_task,
+    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task,
 };
 use crate::control_board::{modules::power_control::PowerControl, tasks::power_tasks};
 use crate::i2c_map::ControlBoardI2cMap;
@@ -107,8 +106,6 @@ impl ControlBoardSybstem {
         > = StaticCell::new();
 
         let mut i2c_config = i2c::Config::default();
-        i2c_config.sda_pullup = true;
-        i2c_config.scl_pullup = true;
 
         let i2c = I2c::new(i2c_periph, scl, sda, dma_tx, dma_rx, irqs, i2c_config);
         let i2c_mutex = I2C_BUS.init(Mutex::new(i2c));

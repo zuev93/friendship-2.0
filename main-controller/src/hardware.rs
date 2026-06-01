@@ -20,7 +20,7 @@ use embassy_time::Timer;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
-    app::events::{FRONT_PANEL_READY, MAIN_BOARD_READY, MODE_CMD, PERIPHERALS_READY},
+    app::events::{FRONT_PANEL_READY, MODE_CMD, PERIPHERALS_READY},
     app::tasks::arbiters::mode::ModeCommand,
     app::{cordic_math, AppSubsystem},
     control_board::control_board_subsystem::ControlBoardSybstem,
@@ -201,7 +201,6 @@ impl Hardware {
             p.GPDMA1_CH3,
         )
         .await;
-        MAIN_BOARD_READY.signal(());
 
         FrontPanelSubsystem::init_subsystem(
             app_spawner.clone(),

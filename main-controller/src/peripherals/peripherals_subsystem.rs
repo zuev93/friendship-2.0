@@ -40,8 +40,6 @@ impl PeripheralsSubsystem {
         > = StaticCell::new();
 
         let mut i2c_config = i2c::Config::default();
-        i2c_config.sda_pullup = true;
-        i2c_config.scl_pullup = true;
 
         let i2c3 = I2c::new(i2c_periph, scl, sda, dma_tx, dma_rx, irqs, i2c_config);
         let i2c_mutex = I2C3_BUS.init(Mutex::new(i2c3));

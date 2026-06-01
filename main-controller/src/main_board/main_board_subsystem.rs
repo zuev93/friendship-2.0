@@ -1,5 +1,5 @@
 use common::PlatformMutex;
-use embassy_executor::{Spawner, SendSpawner};
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_stm32::{
     dma::InterruptHandler,
     i2c::{
@@ -10,13 +10,16 @@ use embassy_stm32::{
     mode::{self},
     peripherals as stm_peripherals,
     sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin},
+    time::Hertz,
     Peri,
 };
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
+use crate::app::events::MAIN_BOARD_READY;
 use crate::i2c_map::MainI2cMap;
 use crate::main_board::{
+    events::MIXER_READY,
     modules::{
         audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
         mixer::Mixer,
@@ -53,18 +56,15 @@ impl MainBoardSubsystem {
         sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) {
         let mut i2c_config = i2c::Config::default();
-        i2c_config.sda_pullup = true;
-        i2c_config.scl_pullup = true;
 
-        let i2c1 = I2c::new(i2c_periph, scl, sda, i2c_txdma, i2c_rxdma, irqs, i2c_config);
-        static I2C1_BUS: StaticCell<
+        let i2c4 = I2c::new(i2c_periph, scl, sda, i2c_txdma, i2c_rxdma, irqs, i2c_config);
+        static I2C4_BUS: StaticCell<
             Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
         > = StaticCell::new();
-        let i2c_mutex = I2C1_BUS.init(Mutex::new(i2c1));
+        let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
 
-        // let si5351 = Si5351::new(main_i2c_map.si5351.into(), i2c_mutex);
-
-        // spawner.must_spawn(mixer_tasks(Mixer::new(si5351)));
+        spawner.spawn(mixer_tasks(Mixer::new(main_i2c_map.si5351, i2c_mutex)).unwrap());
+        spawner.spawn(main_board_ready_task().unwrap());
         // if_amplifier_tasks::spawn_tasks(
         //     spawner,
         //     IfAmplifier::new(
@@ -101,4 +101,10 @@ impl MainBoardSubsystem {
         //     ),
         // );
     }
+}
+
+#[embassy_executor::task]
+async fn main_board_ready_task() {
+    MIXER_READY.wait().await;
+    MAIN_BOARD_READY.signal(());
 }

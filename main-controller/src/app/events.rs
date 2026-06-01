@@ -32,7 +32,7 @@ pub static MICROPHONE: Watch<PlatformMutex, Microphone, 2> = Watch::new();
 pub static RF_POWER: Watch<PlatformMutex, RfPower, 4> = Watch::new();
 pub static IF_GAIN: Watch<PlatformMutex, IfGain, 2> = Watch::new();
 pub static CLARIFIER_MODE: Watch<PlatformMutex, ClarifierMode, 4> = Watch::new();
-pub static CLARIFIER_VALUE: Watch<PlatformMutex, ClarifierValue, 2> = Watch::new();
+pub static CLARIFIER_VALUE: Watch<PlatformMutex, ClarifierValue, 3> = Watch::new();
 pub static SQUELCH: Watch<PlatformMutex, Squelch, 4> = Watch::new();
 pub static SQUELCH_ENABLED: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static NB_ENABLED: Watch<PlatformMutex, bool, 2> = Watch::new();
@@ -42,7 +42,7 @@ pub static NR_ENABLED: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static NR_LEVEL: Watch<PlatformMutex, NrLevel, 2> = Watch::new();
 
 pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
-pub static TRANSMIT_MODE: Watch<PlatformMutex, TransmitMode, 5> = Watch::new();
+pub static TRANSMIT_MODE: Watch<PlatformMutex, TransmitMode, 6> = Watch::new();
 pub static RF_GAIN_MODE: Watch<PlatformMutex, RfGainMode, 4> = Watch::new();
 pub static TONE: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static BUTTON_BEEP: Watch<PlatformMutex, (), 2> = Watch::new();
