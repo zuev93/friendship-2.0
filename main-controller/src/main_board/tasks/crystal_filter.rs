@@ -1,20 +1,20 @@
-use embassy_executor::Spawner;
-use embassy_futures::select::{select, Either};
 use common::PlatformMutex;
+use embassy_executor::SendSpawner;
+use embassy_futures::select::{select, select4, Either, Either4};
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
 use crate::{
-    app::events::{MODE, NB_ENABLED, NB_LEVEL, NB_ACTIVE},
+    app::events::{MODE, NB_ACTIVE, NB_ENABLED, NB_LEVEL},
+    app::types::Mode,
     main_board::{events::CURRENT_RSSI1, modules::crystal_filter::CrystalFilter},
     runtime_stats::TaskId,
 };
 use common::error::error;
 use druzhba_macros::instrumented;
 
-pub fn spawn_tasks(spawner: Spawner, crystal_filter: CrystalFilter) {
-    static CRYSTAL_FILTER: StaticCell<Mutex<PlatformMutex, CrystalFilter>> =
-        StaticCell::new();
+pub fn spawn_tasks(spawner: SendSpawner, crystal_filter: CrystalFilter) {
+    static CRYSTAL_FILTER: StaticCell<Mutex<PlatformMutex, CrystalFilter>> = StaticCell::new();
     let mutex = CRYSTAL_FILTER.init(Mutex::new(crystal_filter));
     spawner.spawn(crystal_filter_task(mutex).unwrap());
     spawner.spawn(nb_activity_task(mutex).unwrap());
@@ -28,30 +28,32 @@ async fn crystal_filter_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>
     let mut nb_level_rcv = NB_LEVEL.receiver().unwrap();
     let mut rssi_rcv = CURRENT_RSSI1.receiver().unwrap();
     loop {
-        match select(
-            select(mode_rcv.changed(), nb_enabled_rcv.changed()),
-            select(nb_level_rcv.changed(), rssi_rcv.changed()),
+        match select4(
+            mode_rcv.changed(),
+            nb_enabled_rcv.changed(),
+            nb_level_rcv.changed(),
+            rssi_rcv.changed(),
         )
         .await
         {
-            Either::First(Either::First(mode)) => {
+            Either4::First(mode) => {
                 if let Err(e) = mutex.lock().await.set_mode(mode).await {
-                    error(e).await;
+                    error(e.as_str()).await;
                 }
             }
-            Either::First(Either::Second(enabled)) => {
+            Either4::Second(enabled) => {
                 if let Err(e) = mutex.lock().await.set_nb_enabled(enabled).await {
-                    error(e).await;
+                    error(e.as_str()).await;
                 }
             }
-            Either::Second(Either::First(nb_level)) => {
+            Either4::Third(nb_level) => {
                 if let Err(e) = mutex.lock().await.set_nb_level(nb_level).await {
-                    error(e).await;
+                    error(e.as_str()).await;
                 }
             }
-            Either::Second(Either::Second(rssi)) => {
+            Either4::Fourth(rssi) => {
                 if let Err(e) = mutex.lock().await.set_rssi(rssi).await {
-                    error(e).await;
+                    error(e.as_str()).await;
                 }
             }
         }
@@ -61,15 +63,24 @@ async fn crystal_filter_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>
 #[instrumented(TaskId::NbActivity)]
 #[embassy_executor::task]
 async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
+    let mut mode_rcv = MODE.receiver().unwrap();
+    let mut mode = Mode::StandBy;
     loop {
-        match mutex.lock().await.read_nb_activity().await {
-            Ok(active) => {
-                NB_ACTIVE.sender().send(active);
+        if mode == Mode::Rx || mode == Mode::Tx {
+            match select(mutex.lock().await.read_nb_activity(), mode_rcv.changed()).await {
+                Either::First(Ok(active)) => {
+                    NB_ACTIVE.sender().send(!active);
+                }
+                Either::First(Err(e)) => {
+                    error(e.as_str()).await;
+                }
+                Either::Second(new_mode) => {
+                    mode = new_mode;
+                }
             }
-            Err(e) => {
-                error(e).await;
-            }
+            embassy_time::Timer::after_millis(100).await;
+        } else {
+            mode = mode_rcv.changed().await;
         }
-        embassy_time::Timer::after_millis(100).await;
     }
 }

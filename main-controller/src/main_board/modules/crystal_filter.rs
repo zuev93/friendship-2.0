@@ -1,8 +1,10 @@
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
+use crate::main_board::events::CRYSTAL_FILTER_READY;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use common::drivers::mcp4725::MCP4725;
-use common::drivers::pca9536::{Pin, PCA9536};
+use common::drivers::pca9536::{Pca9536Error, Pin, PCA9536};
+use embassy_stm32::i2c::Error as I2cError;
 
 const DAC_12BIT_MAX: u32 = 4095;
 
@@ -17,6 +19,25 @@ const NB_DELTA_MAX_MV: u32 = 1500;
 const NB_LEVEL_MAX: u32 = 1000;
 const ADC_MAX_RAW: i32 = 1656;
 const ADC_FS_MV: i32 = 4096;
+
+#[derive(Debug, defmt::Format)]
+pub enum CrystalFilterError {
+    InitIo(Pca9536Error<I2cError>),
+    SetNbOn(Pca9536Error<I2cError>),
+    ReadNbActivity(Pca9536Error<I2cError>),
+    SetNbThresholdDac(I2cError),
+}
+
+impl CrystalFilterError {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::InitIo(_) => "Crystal filter IO init failed",
+            Self::SetNbOn(_) => "Crystal filter set NB_ON failed",
+            Self::ReadNbActivity(_) => "Crystal filter read NB activity failed",
+            Self::SetNbThresholdDac(_) => "Crystal filter set NB threshold DAC failed",
+        }
+    }
+}
 
 pub struct CrystalFilter {
     io: PCA9536<MainBoardI2C>,
@@ -45,52 +66,54 @@ impl CrystalFilter {
         }
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        let prev = self.mode;
+    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), CrystalFilterError> {
         self.mode = mode;
-        if mode == Mode::WarmUp && prev != Mode::WarmUp {
-            self.init().await?;
-        }
         self.update_nb().await
     }
 
-    pub async fn set_nb_enabled(&mut self, enabled: bool) -> Result<(), &'static str> {
+    pub async fn set_nb_enabled(&mut self, enabled: bool) -> Result<(), CrystalFilterError> {
         self.nb_enabled = enabled;
         self.update_nb().await
     }
 
-    pub async fn set_nb_level(&mut self, nb_level: NbLevel) -> Result<(), &'static str> {
+    pub async fn set_nb_level(&mut self, nb_level: NbLevel) -> Result<(), CrystalFilterError> {
         self.nb_level = nb_level;
         self.update_nb_threshold().await
     }
 
-    pub async fn set_rssi(&mut self, rssi: RssiDbm) -> Result<(), &'static str> {
+    pub async fn set_rssi(&mut self, rssi: RssiDbm) -> Result<(), CrystalFilterError> {
         self.last_rssi = rssi;
         self.update_nb_threshold().await
     }
 
-    pub async fn read_nb_activity(&self) -> Result<bool, &'static str> {
+    pub async fn read_nb_activity(&self) -> Result<bool, CrystalFilterError> {
         self.io
             .read_pin(IO_NB_OK)
             .await
-            .map_err(|_| "Failed to read NB activity")
+            .map_err(CrystalFilterError::ReadNbActivity)
     }
 
-    async fn update_nb(&mut self) -> Result<(), &'static str> {
+    async fn update_nb(&mut self) -> Result<(), CrystalFilterError> {
+        if self.mode == Mode::WarmUp {
+            self.init().await?;
+        }
+        if self.mode == Mode::StandBy || self.mode == Mode::Booting {
+            return Ok(());
+        }
         let nb_on = self.nb_enabled && self.mode == Mode::Rx;
         self.io
             .write_pin(IO_NB_ON, nb_on)
             .await
-            .map_err(|_| "Failed to set NB_ON")?;
+            .map_err(CrystalFilterError::SetNbOn)?;
         self.update_nb_threshold().await
     }
 
-    async fn update_nb_threshold(&mut self) -> Result<(), &'static str> {
+    async fn update_nb_threshold(&mut self) -> Result<(), CrystalFilterError> {
         if !self.nb_enabled || self.mode == Mode::Tx || self.mode == Mode::StandBy {
             self.nb_dac
                 .set_raw(DAC_12BIT_MAX as u16)
                 .await
-                .map_err(|_| "Failed to set NB threshold DAC")?;
+                .map_err(CrystalFilterError::SetNbThresholdDac)?;
             return Ok(());
         }
 
@@ -102,16 +125,17 @@ impl CrystalFilter {
         self.nb_dac
             .set_raw(dac_code as u16)
             .await
-            .map_err(|_| "Failed to set NB threshold DAC")?;
+            .map_err(CrystalFilterError::SetNbThresholdDac)?;
 
         Ok(())
     }
 
-    async fn init(&mut self) -> Result<(), &'static str> {
+    async fn init(&mut self) -> Result<(), CrystalFilterError> {
         self.io
             .init(IO_CONFIG)
             .await
-            .map_err(|_| "Failed to init crystal filter IO")?;
+            .map_err(CrystalFilterError::InitIo)?;
+        CRYSTAL_FILTER_READY.signal(());
         Ok(())
     }
 }

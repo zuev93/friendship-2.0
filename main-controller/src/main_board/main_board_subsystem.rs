@@ -16,10 +16,12 @@ use embassy_stm32::{
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
+use embassy_futures::join::join;
+
 use crate::app::events::MAIN_BOARD_READY;
 use crate::i2c_map::MainI2cMap;
 use crate::main_board::{
-    events::MIXER_READY,
+    events::{CRYSTAL_FILTER_READY, MIXER_READY},
     modules::{
         audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
         mixer::Mixer,
@@ -55,8 +57,7 @@ impl MainBoardSubsystem {
         sai_dma_a: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::A>>,
         sai_dma_b: Peri<'static, impl Dma<stm_peripherals::SAI2, sai::B>>,
     ) {
-        let mut i2c_config = i2c::Config::default();
-
+        let i2c_config = i2c::Config::default();
         let i2c4 = I2c::new(i2c_periph, scl, sda, i2c_txdma, i2c_rxdma, irqs, i2c_config);
         static I2C4_BUS: StaticCell<
             Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
@@ -64,6 +65,14 @@ impl MainBoardSubsystem {
         let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
 
         spawner.spawn(mixer_tasks(Mixer::new(main_i2c_map.si5351, i2c_mutex)).unwrap());
+        crystal_filter::spawn_tasks(
+            spawner,
+            CrystalFilter::new(
+                i2c_mutex,
+                main_i2c_map.filter_pca9536,
+                main_i2c_map.filter_nb_mcp4725,
+            ),
+        );
         spawner.spawn(main_board_ready_task().unwrap());
         // if_amplifier_tasks::spawn_tasks(
         //     spawner,
@@ -92,19 +101,11 @@ impl MainBoardSubsystem {
         //     ),
         // )
         // .await;
-        // crystal_filter::spawn_tasks(
-        //     spawner,
-        //     CrystalFilter::new(
-        //         i2c_mutex,
-        //         main_i2c_map.filter_pca9536,
-        //         main_i2c_map.filter_nb_mcp4725,
-        //     ),
-        // );
     }
 }
 
 #[embassy_executor::task]
 async fn main_board_ready_task() {
-    MIXER_READY.wait().await;
+    join(MIXER_READY.wait(), CRYSTAL_FILTER_READY.wait()).await;
     MAIN_BOARD_READY.signal(());
 }
