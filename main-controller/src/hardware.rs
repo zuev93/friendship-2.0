@@ -26,9 +26,10 @@ use crate::{
     control_board::control_board_subsystem::ControlBoardSybstem,
     front_panel::FrontPanelSubsystem,
     i2c_map::I2cMap,
-    main_board::MainBoardSubsystem,
+    main_board::MainBoard,
     peripherals::peripherals_subsystem::PeripheralsSubsystem,
 };
+use common::module::Spawnable;
 
 static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
     embassy_executor::InterruptExecutor::new();
@@ -182,8 +183,7 @@ impl Hardware {
         )
         .await;
 
-        MainBoardSubsystem::init_subsystem(
-            app_spawner.clone(),
+        let main_board = MainBoard::new(
             i2c_map.main,
             irqs,
             p.I2C4,
@@ -199,8 +199,9 @@ impl Hardware {
             p.PE14,
             p.GPDMA1_CH2,
             p.GPDMA1_CH3,
-        )
-        .await;
+        );
+        main_board.spawn_tasks(app_spawner.clone());
+        MainBoard::spawn_ready_task(app_spawner.clone());
 
         FrontPanelSubsystem::init_subsystem(
             app_spawner.clone(),

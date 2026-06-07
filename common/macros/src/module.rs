@@ -4,7 +4,7 @@ use quote::{format_ident, quote};
 use syn::{parse_macro_input, Fields, Ident, ItemStruct, Meta, Path};
 
 struct ModuleAttr {
-    task_id: Path,
+    task_id: Option<Path>,
     error: Path,
     skip_spawnable: bool,
 }
@@ -39,8 +39,7 @@ fn parse_module_attr_from_tokens(attr: TokenStream) -> syn::Result<ModuleAttr> {
     syn::parse::Parser::parse(parser, attr)?;
 
     Ok(ModuleAttr {
-        task_id: task_id
-            .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "missing task_id"))?,
+        task_id,
         error: error
             .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "missing error"))?,
         skip_spawnable,
@@ -71,10 +70,28 @@ fn parse_dependencies(fields: &Fields) -> syn::Result<Vec<Dependency>> {
     Ok(deps)
 }
 
-fn strip_dep_attrs(mut input: ItemStruct) -> ItemStruct {
+fn parse_submodules(fields: &Fields) -> syn::Result<Vec<Ident>> {
+    let mut submodules = Vec::new();
+
+    if let Fields::Named(ref named) = fields {
+        for field in &named.named {
+            for attr in &field.attrs {
+                if attr.path().is_ident("submodule") {
+                    submodules.push(field.ident.clone().unwrap());
+                }
+            }
+        }
+    }
+
+    Ok(submodules)
+}
+
+fn strip_dep_and_submodule_attrs(mut input: ItemStruct) -> ItemStruct {
     if let Fields::Named(ref mut named) = input.fields {
         for field in &mut named.named {
-            field.attrs.retain(|attr| !attr.path().is_ident("dep"));
+            field
+                .attrs
+                .retain(|attr| !attr.path().is_ident("dep") && !attr.path().is_ident("submodule"));
         }
     }
     input
@@ -256,32 +273,62 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(d) => d,
         Err(e) => return e.to_compile_error().into(),
     };
+    let submodules = match parse_submodules(&input.fields) {
+        Ok(s) => s,
+        Err(e) => return e.to_compile_error().into(),
+    };
 
-    let task_id = &attr.task_id;
     let error = &attr.error;
     let skip_spawnable = attr.skip_spawnable;
+    let has_deps = !deps.is_empty();
+    let has_submodules = !submodules.is_empty();
+
+    let input_stripped = strip_dep_and_submodule_attrs(input);
+
+    let task_id = &attr.task_id;
     let task_name = format_ident!("{}_task", to_snake_case(&struct_name.to_string()));
 
-    let receiver_names: Vec<Ident> = deps
-        .iter()
-        .map(|d| format_ident!("{}_rcv", d.field_name))
-        .collect();
+    let task_and_spawn_primary = if has_deps {
+        let task_id = task_id
+            .as_ref()
+            .expect("task_id is required when module has #[dep] fields");
 
-    let watch_paths: Vec<Path> = deps.iter().map(|d| d.watch_path.clone()).collect();
+        let receiver_names: Vec<Ident> = deps
+            .iter()
+            .map(|d| format_ident!("{}_rcv", d.field_name))
+            .collect();
 
-    let select_block = generate_select_block(&deps, &receiver_names);
+        let watch_paths: Vec<Path> = deps.iter().map(|d| d.watch_path.clone()).collect();
 
-    let input_stripped = strip_dep_attrs(input);
+        let select_block = generate_select_block(&deps, &receiver_names);
 
-    let spawnable_impl = if !skip_spawnable {
         quote! {
-            impl common::module::Spawnable for #struct_name {
-                fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
-                    static MODULE: static_cell::StaticCell<
-                        embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
-                    > = static_cell::StaticCell::new();
-                    let mutex = MODULE.init(embassy_sync::mutex::Mutex::new(self));
-                    Self::spawn_primary_task(mutex, spawner);
+            impl #struct_name {
+                pub fn spawn_primary_task(
+                    mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>,
+                    spawner: embassy_executor::SendSpawner,
+                ) {
+                    spawner.spawn(#task_name(mutex).unwrap());
+                }
+            }
+
+            #[druzhba_macros::instrumented(#task_id)]
+            #[embassy_executor::task]
+            async fn #task_name(
+                mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
+            ) {
+                #(
+                    let mut #receiver_names = #watch_paths.receiver().unwrap();
+                )*
+
+                loop {
+                    {
+                        let mut module = mutex.lock().await;
+                        #select_block
+                        if let Err(e) = common::module::Module::update(&mut *module).await {
+                            defmt::error!("Module update error: {}", e);
+                        }
+                    }
                 }
             }
         }
@@ -289,47 +336,85 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         quote! {}
     };
 
-    let expanded = quote! {
-        #input_stripped
+    let module_impl = if has_deps {
+        quote! {
+            impl common::module::Module for #struct_name {
+                type Error = #error;
 
-        impl common::module::Module for #struct_name {
-            type Error = #error;
-
-            fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
-                Self::update(self)
-            }
-        }
-
-        impl #struct_name {
-            pub fn spawn_primary_task(
-                mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>,
-                spawner: embassy_executor::SendSpawner,
-            ) {
-                spawner.spawn(#task_name(mutex).unwrap());
-            }
-        }
-
-        #spawnable_impl
-
-        #[druzhba_macros::instrumented(#task_id)]
-        #[embassy_executor::task]
-        async fn #task_name(
-            mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
-        ) {
-            #(
-                let mut #receiver_names = #watch_paths.receiver().unwrap();
-            )*
-
-            loop {
-                {
-                    let mut module = mutex.lock().await;
-                    #select_block
-                    if let Err(e) = common::module::Module::update(&mut *module).await {
-                        defmt::error!("Module update error: {}", e);
-                    }
+                fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+                    Self::update(self)
                 }
             }
         }
+    } else {
+        quote! {
+            impl common::module::Module for #struct_name {
+                type Error = #error;
+
+                fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+                    async { Ok(()) }
+                }
+            }
+        }
+    };
+
+    let spawnable_impl = if skip_spawnable {
+        quote! {}
+    } else if has_deps {
+        let submodule_spawns: Vec<_> = submodules
+            .iter()
+            .map(|sub| {
+                quote! {
+                    use common::module::Spawnable;
+                    module.#sub.spawn_tasks(spawner);
+                }
+            })
+            .collect();
+
+        quote! {
+            impl common::module::Spawnable for #struct_name {
+                fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
+                    static MODULE: static_cell::StaticCell<
+                        embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
+                    > = static_cell::StaticCell::new();
+                    let mutex = MODULE.init(embassy_sync::mutex::Mutex::new(self));
+                    let mut module = mutex.try_lock().unwrap();
+                    Self::spawn_primary_task(mutex, spawner);
+                    #(#submodule_spawns)*
+                }
+            }
+        }
+    } else if has_submodules {
+        let submodule_spawns: Vec<_> = submodules
+            .iter()
+            .map(|sub| {
+                quote! {
+                    self.#sub.spawn_tasks(spawner);
+                }
+            })
+            .collect();
+
+        quote! {
+            impl common::module::Spawnable for #struct_name {
+                fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
+                    #(#submodule_spawns)*
+                }
+            }
+        }
+    } else {
+        quote! {
+            compile_error!("Module must have either #[dep] or #[submodule] fields");
+        }
+    };
+
+    let expanded = quote! {
+        #input_stripped
+
+        #module_impl
+
+        #task_and_spawn_primary
+
+        #spawnable_impl
     };
 
     TokenStream::from(expanded)
