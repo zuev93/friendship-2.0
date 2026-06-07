@@ -26,7 +26,7 @@ use crate::main_board::{
         audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
         mixer::Mixer,
     },
-    tasks::{audio::audio_panel_task, crystal_filter, if_amplifier_tasks},
+    tasks::audio::audio_panel_task,
 };
 use common::drivers::si5351::Si5351;
 use common::module::Spawnable;
@@ -64,23 +64,17 @@ impl MainBoardSubsystem {
         let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
 
         Mixer::new(main_i2c_map.si5351, i2c_mutex).spawn_tasks(spawner);
-        crystal_filter::spawn_tasks(
-            spawner,
-            CrystalFilter::new(
-                i2c_mutex,
-                main_i2c_map.filter_pca9536,
-                main_i2c_map.filter_nb_mcp4725,
-            ),
-        );
+        CrystalFilter::new(
+            i2c_mutex,
+            main_i2c_map.filter_pca9536,
+            main_i2c_map.filter_nb_mcp4725,
+        ).spawn_tasks(spawner);
         spawner.spawn(main_board_ready_task().unwrap());
-        if_amplifier_tasks::spawn_tasks(
-            spawner,
-            IfAmplifier::new(
-                i2c_mutex,
-                main_i2c_map.if_amp_mcp4728,
-                main_i2c_map.if_amp_ads1015_rssi,
-            ),
-        );
+        IfAmplifier::new(
+            i2c_mutex,
+            main_i2c_map.if_amp_mcp4728,
+            main_i2c_map.if_amp_ads1015_rssi,
+        ).spawn_tasks(spawner);
         // let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         // audio_panel_task::create_tasks(
         //     spawner,

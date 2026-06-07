@@ -1,10 +1,12 @@
 use proc_macro::TokenStream;
+use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{parse_macro_input, Fields, Ident, ItemStruct, Meta, Path};
 
 struct ModuleAttr {
     task_id: Path,
     error: Path,
+    skip_spawnable: bool,
 }
 
 struct Dependency {
@@ -15,6 +17,7 @@ struct Dependency {
 fn parse_module_attr_from_tokens(attr: TokenStream) -> syn::Result<ModuleAttr> {
     let mut task_id = None;
     let mut error = None;
+    let mut skip_spawnable = false;
 
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("task_id") {
@@ -25,8 +28,11 @@ fn parse_module_attr_from_tokens(attr: TokenStream) -> syn::Result<ModuleAttr> {
             meta.input.parse::<syn::Token![=]>()?;
             error = Some(meta.input.parse::<Path>()?);
             Ok(())
+        } else if meta.path.is_ident("skip_spawnable") {
+            skip_spawnable = true;
+            Ok(())
         } else {
-            Err(meta.error("expected task_id or error"))
+            Err(meta.error("expected task_id, error, or skip_spawnable"))
         }
     });
 
@@ -37,6 +43,7 @@ fn parse_module_attr_from_tokens(attr: TokenStream) -> syn::Result<ModuleAttr> {
             .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "missing task_id"))?,
         error: error
             .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "missing error"))?,
+        skip_spawnable,
     })
 }
 
@@ -88,12 +95,161 @@ fn to_snake_case(s: &str) -> String {
     result
 }
 
+fn either_variants(n: usize) -> Vec<Ident> {
+    let names = match n {
+        1 => vec!["First"],
+        2 => vec!["First", "Second"],
+        3 => vec!["First", "Second", "Third"],
+        4 => vec!["First", "Second", "Third", "Fourth"],
+        5 => vec!["First", "Second", "Third", "Fourth", "Fifth"],
+        6 => vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth"],
+        _ => panic!("either_variants supports 1-6, got {}", n),
+    };
+    names
+        .into_iter()
+        .map(|name| format_ident!("{}", name))
+        .collect()
+}
+
+fn either_type(n: usize) -> TokenStream2 {
+    if n == 1 {
+        quote! { embassy_futures::select::Either }
+    } else {
+        let name = format_ident!("Either{}", n);
+        quote! { embassy_futures::select::#name }
+    }
+}
+
+fn generate_select_block(deps: &[Dependency], receiver_names: &[Ident]) -> TokenStream2 {
+    let n = deps.len();
+
+    if n <= 6 {
+        let select_fn = if n == 1 {
+            quote! { embassy_futures::select::select }
+        } else {
+            let name = format_ident!("select{}", n);
+            quote! { embassy_futures::select::#name }
+        };
+
+        let et = either_type(n);
+        let variants = either_variants(n);
+        let field_names: Vec<&Ident> = deps.iter().map(|d| &d.field_name).collect();
+
+        let match_arms: Vec<_> = variants
+            .iter()
+            .zip(field_names.iter())
+            .map(|(variant, field)| {
+                quote! {
+                    #et::#variant(val) => {
+                        module.#field = val;
+                    }
+                }
+            })
+            .collect();
+
+        quote! {
+            match #select_fn(
+                #(
+                    #receiver_names.changed()
+                ),*
+            ).await {
+                #(#match_arms)*
+            }
+        }
+    } else {
+        let first6_deps = &deps[0..6];
+        let first6_rcv = &receiver_names[0..6];
+        let rest_deps = &deps[6..];
+        let rest_rcv = &receiver_names[6..];
+        let rest_n = rest_deps.len();
+
+        let inner_a = quote! {
+            embassy_futures::select::select6(
+                #(#first6_rcv.changed()),*
+            )
+        };
+
+        let inner_b = if rest_n == 1 {
+            let r = &rest_rcv[0];
+            quote! { #r.changed() }
+        } else {
+            let name = format_ident!("select{}", rest_n);
+            quote! {
+                embassy_futures::select::#name(
+                    #(#rest_rcv.changed()),*
+                )
+            }
+        };
+
+        let et6 = quote! { embassy_futures::select::Either6 };
+        let variants6 = either_variants(6);
+        let first6_fields: Vec<&Ident> = first6_deps.iter().map(|d| &d.field_name).collect();
+
+        let inner_a_arms: Vec<_> = variants6
+            .iter()
+            .zip(first6_fields.iter())
+            .map(|(variant, field)| {
+                quote! {
+                    #et6::#variant(val) => {
+                        module.#field = val;
+                    }
+                }
+            })
+            .collect();
+
+        let inner_b_arms = if rest_n == 1 {
+            let field = &rest_deps[0].field_name;
+            quote! {
+                val => {
+                    module.#field = val;
+                }
+            }
+        } else {
+            let et_rest = either_type(rest_n);
+            let variants_rest = either_variants(rest_n);
+            let rest_fields: Vec<&Ident> = rest_deps.iter().map(|d| &d.field_name).collect();
+
+            let arms: Vec<_> = variants_rest
+                .iter()
+                .zip(rest_fields.iter())
+                .map(|(variant, field)| {
+                    quote! {
+                        #et_rest::#variant(val) => {
+                            module.#field = val;
+                        }
+                    }
+                })
+                .collect();
+
+            quote! {
+                match inner_b {
+                    #(#arms)*
+                }
+            }
+        };
+
+        quote! {
+            match embassy_futures::select::select(
+                #inner_a,
+                #inner_b,
+            ).await {
+                embassy_futures::select::Either::First(inner_a) => match inner_a {
+                    #(#inner_a_arms)*
+                },
+                embassy_futures::select::Either::Second(inner_b) => {
+                    #inner_b_arms
+                }
+            }
+        }
+    }
+}
+
 pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     let attr = match parse_module_attr_from_tokens(attr) {
         Ok(a) => a,
         Err(e) => return e.to_compile_error().into(),
     };
-    let mut input = parse_macro_input!(item as ItemStruct);
+    let input = parse_macro_input!(item as ItemStruct);
 
     let struct_name = input.ident.clone();
     let deps = match parse_dependencies(&input.fields) {
@@ -103,6 +259,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     let task_id = &attr.task_id;
     let error = &attr.error;
+    let skip_spawnable = attr.skip_spawnable;
     let task_name = format_ident!("{}_task", to_snake_case(&struct_name.to_string()));
 
     let receiver_names: Vec<Ident> = deps
@@ -111,68 +268,26 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         .collect();
 
     let watch_paths: Vec<Path> = deps.iter().map(|d| d.watch_path.clone()).collect();
-    let field_names: Vec<Ident> = deps.iter().map(|d| d.field_name.clone()).collect();
 
-    let select_fn = format_ident!("select{}", deps.len());
-    let either_variants: Vec<Ident> = match deps.len() {
-        1 => vec![format_ident!("First")],
-        2 => vec![format_ident!("First"), format_ident!("Second")],
-        3 => vec![
-            format_ident!("First"),
-            format_ident!("Second"),
-            format_ident!("Third"),
-        ],
-        4 => vec![
-            format_ident!("First"),
-            format_ident!("Second"),
-            format_ident!("Third"),
-            format_ident!("Fourth"),
-        ],
-        5 => vec![
-            format_ident!("First"),
-            format_ident!("Second"),
-            format_ident!("Third"),
-            format_ident!("Fourth"),
-            format_ident!("Fifth"),
-        ],
-        6 => vec![
-            format_ident!("First"),
-            format_ident!("Second"),
-            format_ident!("Third"),
-            format_ident!("Fourth"),
-            format_ident!("Fifth"),
-            format_ident!("Sixth"),
-        ],
-        _ => {
-            return syn::Error::new(
-                proc_macro2::Span::call_site(),
-                "module supports 1-6 dependencies",
-            )
-            .to_compile_error()
-            .into()
-        }
-    };
-
-    let either_type = if deps.len() == 1 {
-        quote! { embassy_futures::select::Either }
-    } else {
-        let name = format_ident!("Either{}", deps.len());
-        quote! { embassy_futures::select::#name }
-    };
-
-    let match_arms: Vec<_> = either_variants
-        .iter()
-        .zip(field_names.iter())
-        .map(|(variant, field)| {
-            quote! {
-                #either_type::#variant(val) => {
-                    module.#field = val;
-                }
-            }
-        })
-        .collect();
+    let select_block = generate_select_block(&deps, &receiver_names);
 
     let input_stripped = strip_dep_attrs(input);
+
+    let spawnable_impl = if !skip_spawnable {
+        quote! {
+            impl common::module::Spawnable for #struct_name {
+                fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
+                    static MODULE: static_cell::StaticCell<
+                        embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
+                    > = static_cell::StaticCell::new();
+                    let mutex = MODULE.init(embassy_sync::mutex::Mutex::new(self));
+                    Self::spawn_primary_task(mutex, spawner);
+                }
+            }
+        }
+    } else {
+        quote! {}
+    };
 
     let expanded = quote! {
         #input_stripped
@@ -185,15 +300,16 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
 
-        impl common::module::Spawnable for #struct_name {
-            fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
-                static MODULE: static_cell::StaticCell<
-                    embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
-                > = static_cell::StaticCell::new();
-                let mutex = MODULE.init(embassy_sync::mutex::Mutex::new(self));
+        impl #struct_name {
+            pub fn spawn_primary_task(
+                mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>,
+                spawner: embassy_executor::SendSpawner,
+            ) {
                 spawner.spawn(#task_name(mutex).unwrap());
             }
         }
+
+        #spawnable_impl
 
         #[druzhba_macros::instrumented(#task_id)]
         #[embassy_executor::task]
@@ -207,13 +323,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             loop {
                 {
                     let mut module = mutex.lock().await;
-                    match embassy_futures::select::#select_fn(
-                        #(
-                            #receiver_names.changed()
-                        ),*
-                    ).await {
-                        #(#match_arms)*
-                    }
+                    #select_block
                     if let Err(e) = common::module::Module::update(&mut *module).await {
                         defmt::error!("Module update error: {}", e);
                     }

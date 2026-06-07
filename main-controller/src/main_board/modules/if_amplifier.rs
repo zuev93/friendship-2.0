@@ -2,12 +2,22 @@ use common::drivers::ads1015::ADS1015;
 use embassy_stm32::i2c::Error as I2cError;
 use embassy_time::Instant;
 
+use crate::app::events::{
+    ALC_CONSTRAINT, IF_GAIN, IF_GAIN_MODE, MODE, RF_POWER, RSSI_FAST_MODE, TX_THERMAL_CONSTRAINT,
+};
 use crate::app::types::{IfGain, IfGainMode, Mode, RfPowerPercent};
-use crate::control_board::events::{PdContract, PowerTelemetry};
+use crate::control_board::events::{PdContract, PowerTelemetry, PD_CONTRACT, POWER_TELEMETRY};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::events::IF_AMPLIFIER_READY;
+use crate::main_board::events::{CURRENT_RSSI1, CURRENT_RSSI2, IF_AMPLIFIER_READY};
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
+use crate::runtime_stats::TaskId;
 use common::drivers::mcp4728::{Channel, MCP4728};
+use common::module::{Module, Spawnable};
+use common::PlatformMutex;
+use embassy_executor::SendSpawner;
+use embassy_futures::select::{select, Either};
+use embassy_sync::mutex::Mutex;
+use static_cell::StaticCell;
 
 const DAC_MAX: u16 = 4095;
 const CENTIPERCENT_MAX: u32 = 10000;
@@ -53,20 +63,55 @@ pub struct RssiData {
     pub rssi2: RssiDbm,
 }
 
+#[druzhba_macros::module(
+    task_id = TaskId::IfGainControl,
+    error = IfAmplifierError,
+    skip_spawnable
+)]
 pub struct IfAmplifier {
     dac: MCP4728<MainBoardI2C>,
     adc_rssi: ADS1015<MainBoardI2C>,
-    rssi_dbm: RssiDbm,
+
     desired_manual_gain: i16,
     current_agc_gain: i16,
     last_agc_update: Instant,
-    if_gain_mode: IfGainMode,
-    mode: Mode,
-    user_power: RfPowerPercent,
     budget_cp: i32,
-    thermal_cp: i32,
-    alc_cp: i32,
+
+    #[dep(IF_GAIN)]
+    if_gain: IfGain,
+
+    #[dep(IF_GAIN_MODE)]
+    if_gain_mode: IfGainMode,
+
+    #[dep(CURRENT_RSSI2)]
+    rssi_dbm: RssiDbm,
+
+    #[dep(MODE)]
+    mode: Mode,
+
+    #[dep(RF_POWER)]
+    user_power: RfPowerPercent,
+
+    #[dep(POWER_TELEMETRY)]
+    power_telemetry: PowerTelemetry,
+
+    #[dep(PD_CONTRACT)]
     last_contract: PdContract,
+
+    #[dep(TX_THERMAL_CONSTRAINT)]
+    thermal_cp: i32,
+
+    #[dep(ALC_CONSTRAINT)]
+    alc_cp: i32,
+}
+
+impl Spawnable for IfAmplifier {
+    fn spawn_tasks(self, spawner: SendSpawner) {
+        static MODULE: StaticCell<Mutex<PlatformMutex, IfAmplifier>> = StaticCell::new();
+        let mutex = MODULE.init(Mutex::new(self));
+        Self::spawn_primary_task(mutex, spawner);
+        spawner.spawn(rssi_task_read(mutex).unwrap());
+    }
 }
 
 impl IfAmplifier {
@@ -75,6 +120,7 @@ impl IfAmplifier {
             dac: MCP4728::new(dac_addr.into(), i2c),
             adc_rssi: ADS1015::new(adc_addr.into(), i2c),
             if_gain_mode: IfGainMode::Manual,
+            if_gain: IfGain::new(0),
             rssi_dbm: RssiDbm { dbm: 0 },
             desired_manual_gain: 0,
             current_agc_gain: MAX_GAIN / 2,
@@ -85,61 +131,8 @@ impl IfAmplifier {
             thermal_cp: 10000,
             alc_cp: 10000,
             last_contract: PdContract::default(),
+            power_telemetry: PowerTelemetry::default(),
         }
-    }
-
-    pub async fn set_manual_gain_raw(&mut self, gain: IfGain) -> Result<(), IfAmplifierError> {
-        self.desired_manual_gain = ((gain.raw().max(0) as u32 * DAC_MAX as u32) / 1000) as i16;
-        self.update_outputs().await
-    }
-
-    pub async fn set_if_gain_mode(
-        &mut self,
-        if_gain_mode: IfGainMode,
-    ) -> Result<(), IfAmplifierError> {
-        self.if_gain_mode = if_gain_mode;
-        self.update_outputs().await
-    }
-
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), IfAmplifierError> {
-        self.mode = mode;
-        if mode == Mode::WarmUp {
-            self.init().await?;
-        }
-        self.update_outputs().await
-    }
-
-    pub async fn update_agc(&mut self, rssi: RssiDbm) -> Result<(), IfAmplifierError> {
-        self.rssi_dbm = rssi;
-        self.update_outputs().await
-    }
-
-    pub async fn set_power(&mut self, power: RfPowerPercent) -> Result<(), IfAmplifierError> {
-        self.user_power = power;
-        self.update_outputs().await
-    }
-
-    pub async fn set_power_telemetry(
-        &mut self,
-        telemetry: PowerTelemetry,
-    ) -> Result<(), IfAmplifierError> {
-        self.budget_cp = telemetry.power_budget(&self.last_contract);
-        self.update_outputs().await
-    }
-
-    pub async fn set_pd_contract(&mut self, contract: PdContract) -> Result<(), IfAmplifierError> {
-        self.last_contract = contract;
-        self.update_outputs().await
-    }
-
-    pub async fn set_thermal_constraint(&mut self, thermal: i32) -> Result<(), IfAmplifierError> {
-        self.thermal_cp = thermal;
-        self.update_outputs().await
-    }
-
-    pub async fn set_alc_constraint(&mut self, alc: i32) -> Result<(), IfAmplifierError> {
-        self.alc_cp = alc;
-        self.update_outputs().await
     }
 
     pub async fn read_rssi(&mut self) -> Result<RssiData, IfAmplifierError> {
@@ -157,6 +150,17 @@ impl IfAmplifier {
             rssi1: RssiDbm::from_adc_raw(rssi1),
             rssi2: RssiDbm::from_adc_raw(rssi2),
         })
+    }
+
+    async fn update(&mut self) -> Result<(), IfAmplifierError> {
+        self.desired_manual_gain =
+            ((self.if_gain.raw().max(0) as u32 * DAC_MAX as u32) / 1000) as i16;
+        self.budget_cp = self.power_telemetry.power_budget(&self.last_contract);
+
+        if self.mode == Mode::WarmUp {
+            self.init().await?;
+        }
+        self.update_outputs().await
     }
 
     async fn update_outputs(&mut self) -> Result<(), IfAmplifierError> {
@@ -252,6 +256,32 @@ impl IfAmplifier {
             .map_err(IfAmplifierError::SetDac)?;
         IF_AMPLIFIER_READY.signal(());
         Ok(())
+    }
+}
+
+#[druzhba_macros::instrumented(TaskId::RssiRead)]
+#[embassy_executor::task]
+async fn rssi_task_read(mutex: &'static Mutex<PlatformMutex, IfAmplifier>) {
+    let mut rssi_fast_rcv = RSSI_FAST_MODE.receiver().unwrap();
+    loop {
+        let mode = mutex.lock().await.mode;
+        if mode == Mode::Rx || mode == Mode::Tx {
+            let rssi_data = match mutex.lock().await.read_rssi().await {
+                Ok(data) => data,
+                Err(e) => {
+                    defmt::error!("RSSI read error: {}", e);
+                    continue;
+                }
+            };
+            CURRENT_RSSI1.sender().send(rssi_data.rssi1);
+            CURRENT_RSSI2.sender().send(rssi_data.rssi2);
+
+            if rssi_fast_rcv.try_changed().is_some() {
+                embassy_futures::yield_now().await;
+            } else {
+                embassy_time::Timer::after_millis(10).await;
+            }
+        }
     }
 }
 
