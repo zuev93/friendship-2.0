@@ -1,9 +1,10 @@
+use crate::app::events::{CLARIFIER_MODE, CLARIFIER_VALUE, FILTER, FREQUENCY, MODE, TRANSMIT_MODE};
 use crate::app::types::{ClarifierMode, ClarifierValue, FilterType, Mode, TransmitMode};
 use crate::i2c_map::I2cAddress;
 use crate::main_board::events::MIXER_READY;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
+use crate::runtime_stats::TaskId;
 use common::drivers::si5351::{ClkOutput, PllSource, Si5351, Si5351Error};
-use embassy_stm32::i2c::Error as I2cError;
 
 const SIGN_CHANGE_FREQUENCY: u32 = 12_000_000;
 const AUDIO_LOW_HZ: u32 = 300;
@@ -11,18 +12,31 @@ const CW_OFFSET_HZ: u32 = 700;
 
 #[derive(Debug, defmt::Format)]
 pub enum MixerError {
-    Init(Si5351Error<I2cError>),
-    SetVfo(Si5351Error<I2cError>),
-    SetBfo(Si5351Error<I2cError>),
+    Init(Si5351Error<embassy_stm32::i2c::Error>),
+    SetVfo(Si5351Error<embassy_stm32::i2c::Error>),
+    SetBfo(Si5351Error<embassy_stm32::i2c::Error>),
 }
 
+#[druzhba_macros::module(task_id = TaskId::MixerTasks, error = MixerError)]
 pub struct Mixer {
     si5351: Si5351<MainBoardI2C>,
+    
+    #[dep(FREQUENCY)]
     vfo_frequency: u32,
+    
+    #[dep(FILTER)]
     filter: FilterType,
+    
+    #[dep(MODE)]
     mode: Mode,
+    
+    #[dep(TRANSMIT_MODE)]
     transmit_mode: TransmitMode,
+    
+    #[dep(CLARIFIER_MODE)]
     clarifier_mode: ClarifierMode,
+    
+    #[dep(CLARIFIER_VALUE)]
     clarifier_value: ClarifierValue,
 }
 
@@ -39,55 +53,19 @@ impl Mixer {
         }
     }
 
-    pub async fn set_frequency(&mut self, frequency_hz: u32) -> Result<(), MixerError> {
-        self.vfo_frequency = frequency_hz;
-        self.update_vfo().await
-    }
-
-    pub async fn set_filter(&mut self, filter: FilterType) -> Result<(), MixerError> {
-        self.filter = filter;
-        self.update_vfo().await?;
-        self.update_bfo().await
-    }
-
-    pub async fn set_transmit_mode(
-        &mut self,
-        transmit_mode: TransmitMode,
-    ) -> Result<(), MixerError> {
-        self.transmit_mode = transmit_mode;
-        self.update_bfo().await
-    }
-
-    pub async fn set_clarifier_mode(
-        &mut self,
-        clarifier_mode: ClarifierMode,
-    ) -> Result<(), MixerError> {
-        self.clarifier_mode = clarifier_mode;
-        self.update_vfo().await
-    }
-
-    pub async fn set_clarifier_value(
-        &mut self,
-        clarifier_value: ClarifierValue,
-    ) -> Result<(), MixerError> {
-        self.clarifier_value = clarifier_value;
-        self.update_vfo().await
-    }
-
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), MixerError> {
-        self.mode = mode;
-        match mode {
+    async fn update(&mut self) -> Result<(), MixerError> {
+        match self.mode {
             Mode::WarmUp => {
                 self.si5351.init().await.map_err(MixerError::Init)?;
                 MIXER_READY.signal(());
-                Ok(())
             }
             Mode::Rx | Mode::Tx => {
                 self.update_vfo().await?;
-                self.update_bfo().await
+                self.update_bfo().await?;
             }
-            Mode::Booting | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::StandBy => {}
         }
+        Ok(())
     }
 
     async fn update_vfo(&mut self) -> Result<(), MixerError> {

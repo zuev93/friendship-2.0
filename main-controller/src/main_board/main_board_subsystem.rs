@@ -26,11 +26,10 @@ use crate::main_board::{
         audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
         mixer::Mixer,
     },
-    tasks::{
-        audio::audio_panel_task, crystal_filter, if_amplifier_tasks, mixer_tasks::mixer_tasks,
-    },
+    tasks::{audio::audio_panel_task, crystal_filter, if_amplifier_tasks},
 };
 use common::drivers::si5351::Si5351;
+use common::module::Spawnable;
 
 pub struct MainBoardSubsystem {}
 
@@ -64,7 +63,7 @@ impl MainBoardSubsystem {
         > = StaticCell::new();
         let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
 
-        spawner.spawn(mixer_tasks(Mixer::new(main_i2c_map.si5351, i2c_mutex)).unwrap());
+        Mixer::new(main_i2c_map.si5351, i2c_mutex).spawn_tasks(spawner);
         crystal_filter::spawn_tasks(
             spawner,
             CrystalFilter::new(

@@ -8,6 +8,7 @@ edition = "2021"
 # Embassy from workspace
 embassy-time = { workspace = true }
 embassy-sync = { workspace = true }
+embassy-executor = { workspace = true }
 
 # HAL traits
 embedded-hal = { workspace = true }
