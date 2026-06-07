@@ -10,7 +10,7 @@ use crate::{
     main_board::{events::CURRENT_RSSI1, modules::crystal_filter::CrystalFilter},
     runtime_stats::TaskId,
 };
-use common::error::error;
+use common::error::error_with_cause;
 use druzhba_macros::instrumented;
 
 pub fn spawn_tasks(spawner: SendSpawner, crystal_filter: CrystalFilter) {
@@ -38,22 +38,22 @@ async fn crystal_filter_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>
         {
             Either4::First(mode) => {
                 if let Err(e) = mutex.lock().await.set_mode(mode).await {
-                    error(e.as_str()).await;
+                    error_with_cause(e.as_str(), e).await;
                 }
             }
             Either4::Second(enabled) => {
                 if let Err(e) = mutex.lock().await.set_nb_enabled(enabled).await {
-                    error(e.as_str()).await;
+                    error_with_cause(e.as_str(), e).await;
                 }
             }
             Either4::Third(nb_level) => {
                 if let Err(e) = mutex.lock().await.set_nb_level(nb_level).await {
-                    error(e.as_str()).await;
+                    error_with_cause(e.as_str(), e).await;
                 }
             }
             Either4::Fourth(rssi) => {
                 if let Err(e) = mutex.lock().await.set_rssi(rssi).await {
-                    error(e.as_str()).await;
+                    error_with_cause(e.as_str(), e).await;
                 }
             }
         }
@@ -72,7 +72,7 @@ async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
                     NB_ACTIVE.sender().send(!active);
                 }
                 Either::First(Err(e)) => {
-                    error(e.as_str()).await;
+                    error_with_cause(e.as_str(), e).await;
                 }
                 Either::Second(new_mode) => {
                     mode = new_mode;

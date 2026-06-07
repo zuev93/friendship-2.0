@@ -20,3 +20,8 @@ pub async fn error(message: &'static str) {
     defmt::error!("Error {}", message);
     ERROR_MESSAGES.send(message).await;
 }
+
+pub async fn error_with_cause<E: defmt::Format>(message: &'static str, cause: E) {
+    defmt::error!("{}: {:?}", message, cause);
+    ERROR_MESSAGES.send(message).await;
+}

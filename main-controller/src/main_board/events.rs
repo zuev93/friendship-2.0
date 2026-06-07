@@ -10,3 +10,4 @@ pub static AUDIO_RX_BUFFER: Watch<PlatformMutex, [u32; ADC_BUFFER_SIZE], 2> = Wa
 
 pub static MIXER_READY: Signal<PlatformMutex, ()> = Signal::new();
 pub static CRYSTAL_FILTER_READY: Signal<PlatformMutex, ()> = Signal::new();
+pub static IF_AMPLIFIER_READY: Signal<PlatformMutex, ()> = Signal::new();

@@ -1,9 +1,11 @@
 use common::drivers::ads1015::ADS1015;
+use embassy_stm32::i2c::Error as I2cError;
 use embassy_time::Instant;
 
 use crate::app::types::{IfGain, IfGainMode, Mode, RfPowerPercent};
 use crate::control_board::events::{PdContract, PowerTelemetry};
 use crate::i2c_map::I2cAddress;
+use crate::main_board::events::IF_AMPLIFIER_READY;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use common::drivers::mcp4728::{Channel, MCP4728};
 
@@ -23,6 +25,27 @@ const GAIN_TOTAL_RANGE: u32 = (DAC_MAX as u32) * 2;
 const CH_AGC2: Channel = Channel::A;
 const CH_AGC1: Channel = Channel::B;
 const CH_RX: Channel = Channel::D;
+
+#[derive(Debug, defmt::Format)]
+pub enum IfAmplifierError {
+    ReadRssi1(I2cError),
+    ReadRssi2(I2cError),
+    SetDac(I2cError),
+    ProgramAddress(I2cError),
+    InitAdc(I2cError),
+}
+
+impl IfAmplifierError {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::ReadRssi1(_) => "Failed to read RSSI1",
+            Self::ReadRssi2(_) => "Failed to read RSSI2",
+            Self::SetDac(_) => "Failed to set IF amplifier DAC",
+            Self::ProgramAddress(_) => "Failed to program MCP4728 address",
+            Self::InitAdc(_) => "Failed to init RSSI ADC",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct RssiData {
@@ -47,11 +70,7 @@ pub struct IfAmplifier {
 }
 
 impl IfAmplifier {
-    pub fn new(
-        i2c: MainBoardI2cMutex,
-        dac_addr: I2cAddress,
-        adc_addr: I2cAddress,
-    ) -> Self {
+    pub fn new(i2c: MainBoardI2cMutex, dac_addr: I2cAddress, adc_addr: I2cAddress) -> Self {
         Self {
             dac: MCP4728::new(dac_addr.into(), i2c),
             adc_rssi: ADS1015::new(adc_addr.into(), i2c),
@@ -69,17 +88,20 @@ impl IfAmplifier {
         }
     }
 
-    pub async fn set_manual_gain_raw(&mut self, gain: IfGain) -> Result<(), &'static str> {
+    pub async fn set_manual_gain_raw(&mut self, gain: IfGain) -> Result<(), IfAmplifierError> {
         self.desired_manual_gain = ((gain.raw().max(0) as u32 * DAC_MAX as u32) / 1000) as i16;
         self.update_outputs().await
     }
 
-    pub async fn set_if_gain_mode(&mut self, if_gain_mode: IfGainMode) -> Result<(), &'static str> {
+    pub async fn set_if_gain_mode(
+        &mut self,
+        if_gain_mode: IfGainMode,
+    ) -> Result<(), IfAmplifierError> {
         self.if_gain_mode = if_gain_mode;
         self.update_outputs().await
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
+    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), IfAmplifierError> {
         self.mode = mode;
         if mode == Mode::WarmUp {
             self.init().await?;
@@ -87,12 +109,12 @@ impl IfAmplifier {
         self.update_outputs().await
     }
 
-    pub async fn update_agc(&mut self, rssi: RssiDbm) -> Result<(), &'static str> {
+    pub async fn update_agc(&mut self, rssi: RssiDbm) -> Result<(), IfAmplifierError> {
         self.rssi_dbm = rssi;
         self.update_outputs().await
     }
 
-    pub async fn set_power(&mut self, power: RfPowerPercent) -> Result<(), &'static str> {
+    pub async fn set_power(&mut self, power: RfPowerPercent) -> Result<(), IfAmplifierError> {
         self.user_power = power;
         self.update_outputs().await
     }
@@ -100,44 +122,44 @@ impl IfAmplifier {
     pub async fn set_power_telemetry(
         &mut self,
         telemetry: PowerTelemetry,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), IfAmplifierError> {
         self.budget_cp = telemetry.power_budget(&self.last_contract);
         self.update_outputs().await
     }
 
-    pub async fn set_pd_contract(&mut self, contract: PdContract) -> Result<(), &'static str> {
+    pub async fn set_pd_contract(&mut self, contract: PdContract) -> Result<(), IfAmplifierError> {
         self.last_contract = contract;
         self.update_outputs().await
     }
 
-    pub async fn set_thermal_constraint(&mut self, thermal: i32) -> Result<(), &'static str> {
+    pub async fn set_thermal_constraint(&mut self, thermal: i32) -> Result<(), IfAmplifierError> {
         self.thermal_cp = thermal;
         self.update_outputs().await
     }
 
-    pub async fn set_alc_constraint(&mut self, alc: i32) -> Result<(), &'static str> {
+    pub async fn set_alc_constraint(&mut self, alc: i32) -> Result<(), IfAmplifierError> {
         self.alc_cp = alc;
         self.update_outputs().await
     }
 
-    pub async fn read_rssi(&mut self) -> Result<RssiData, &'static str> {
+    pub async fn read_rssi(&mut self) -> Result<RssiData, IfAmplifierError> {
         let rssi1 = self
             .adc_rssi
             .read_ain0()
             .await
-            .map_err(|_| "Failed to read RSSI1")?;
+            .map_err(IfAmplifierError::ReadRssi1)?;
         let rssi2 = self
             .adc_rssi
             .read_ain1()
             .await
-            .map_err(|_| "Failed to read RSSI2")?;
+            .map_err(IfAmplifierError::ReadRssi2)?;
         Ok(RssiData {
             rssi1: RssiDbm::from_adc_raw(rssi1),
             rssi2: RssiDbm::from_adc_raw(rssi2),
         })
     }
 
-    async fn update_outputs(&mut self) -> Result<(), &'static str> {
+    async fn update_outputs(&mut self) -> Result<(), IfAmplifierError> {
         match self.mode {
             Mode::Booting | Mode::StandBy | Mode::WarmUp => Ok(()),
             Mode::Rx => self.update_rx().await,
@@ -145,7 +167,7 @@ impl IfAmplifier {
         }
     }
 
-    async fn update_rx(&mut self) -> Result<(), &'static str> {
+    async fn update_rx(&mut self) -> Result<(), IfAmplifierError> {
         let gain = match self.if_gain_mode {
             IfGainMode::Manual => self.desired_manual_gain,
             IfGainMode::AgcFast => self.calculate_agc_gain(false),
@@ -159,10 +181,10 @@ impl IfAmplifier {
         self.dac
             .fast_write(values)
             .await
-            .map_err(|_| "Failed to set IF amplifier DAC")
+            .map_err(IfAmplifierError::SetDac)
     }
 
-    async fn update_tx(&mut self) -> Result<(), &'static str> {
+    async fn update_tx(&mut self) -> Result<(), IfAmplifierError> {
         let effective = self.effective_power();
         let dac_value = ((effective as u32 * DAC_MAX as u32) / CENTIPERCENT_MAX) as u16;
 
@@ -172,7 +194,7 @@ impl IfAmplifier {
         self.dac
             .fast_write(values)
             .await
-            .map_err(|_| "Failed to set IF amplifier DAC")
+            .map_err(IfAmplifierError::SetDac)
     }
 
     fn effective_power(&self) -> u16 {
@@ -213,21 +235,22 @@ impl IfAmplifier {
         self.current_agc_gain
     }
 
-    async fn init(&mut self) -> Result<(), &'static str> {
+    async fn init(&mut self) -> Result<(), IfAmplifierError> {
         self.dac
-            .ensure_address()
+            .init()
             .await
-            .map_err(|_| "Failed to program MCP4728 address")?;
+            .map_err(IfAmplifierError::ProgramAddress)?;
 
         self.adc_rssi
             .init()
             .await
-            .map_err(|_| "Failed to init RSSI ADC")?;
+            .map_err(IfAmplifierError::InitAdc)?;
         let values = channel_values(0, 0, 0);
         self.dac
             .fast_write(values)
             .await
-            .map_err(|_| "Failed to init IF amplifier DAC")?;
+            .map_err(IfAmplifierError::SetDac)?;
+        IF_AMPLIFIER_READY.signal(());
         Ok(())
     }
 }

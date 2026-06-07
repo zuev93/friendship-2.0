@@ -16,12 +16,12 @@ use embassy_stm32::{
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
-use embassy_futures::join::join;
+use embassy_futures::join::join3;
 
 use crate::app::events::MAIN_BOARD_READY;
 use crate::i2c_map::MainI2cMap;
 use crate::main_board::{
-    events::{CRYSTAL_FILTER_READY, MIXER_READY},
+    events::{CRYSTAL_FILTER_READY, IF_AMPLIFIER_READY, MIXER_READY},
     modules::{
         audio_panel::AudioPanel, crystal_filter::CrystalFilter, if_amplifier::IfAmplifier,
         mixer::Mixer,
@@ -74,14 +74,14 @@ impl MainBoardSubsystem {
             ),
         );
         spawner.spawn(main_board_ready_task().unwrap());
-        // if_amplifier_tasks::spawn_tasks(
-        //     spawner,
-        //     IfAmplifier::new(
-        //         i2c_mutex,
-        //         main_i2c_map.if_amp_mcp4728,
-        //         main_i2c_map.if_amp_ads1015_rssi,
-        //     ),
-        // );
+        if_amplifier_tasks::spawn_tasks(
+            spawner,
+            IfAmplifier::new(
+                i2c_mutex,
+                main_i2c_map.if_amp_mcp4728,
+                main_i2c_map.if_amp_ads1015_rssi,
+            ),
+        );
         // let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         // audio_panel_task::create_tasks(
         //     spawner,
@@ -106,6 +106,6 @@ impl MainBoardSubsystem {
 
 #[embassy_executor::task]
 async fn main_board_ready_task() {
-    join(MIXER_READY.wait(), CRYSTAL_FILTER_READY.wait()).await;
+    join3(MIXER_READY.wait(), CRYSTAL_FILTER_READY.wait(), IF_AMPLIFIER_READY.wait()).await;
     MAIN_BOARD_READY.signal(());
 }
