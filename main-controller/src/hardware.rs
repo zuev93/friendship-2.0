@@ -1,4 +1,4 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_stm32::exti::{self, ExtiInput};
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::{
@@ -27,11 +27,11 @@ use crate::{
     front_panel::FrontPanelSubsystem,
     i2c_map::I2cMap,
     main_board::MainBoard,
-    peripherals::peripherals_subsystem::PeripheralsSubsystem,
+    peripherals::Peripherals,
 };
 use common::module::Spawnable;
 
-static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
+pub static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
     embassy_executor::InterruptExecutor::new();
 pub static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
 pub static BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
@@ -83,10 +83,23 @@ bind_interrupts!(pub struct Irqs {
     GPDMA2_CHANNEL7 => dma::InterruptHandler<stm_peripherals::GPDMA2_CH7>;
 });
 
-pub struct Hardware {}
+#[derive(Debug, defmt::Format)]
+pub enum HardwareError {
+    MainBoard,
+    Peripherals,
+}
+
+#[druzhba_macros::module(error = HardwareError)]
+pub struct Hardware {
+    #[submodule]
+    pub main_board: MainBoard,
+    
+    #[submodule]
+    pub peripherals: Peripherals,
+}
 
 impl Hardware {
-    pub async fn init_subsystem(spawner: Spawner) {
+    pub async fn new(spawner: SendSpawner) -> Self {
         let mut config = StmConfig::default();
 
         config.rcc.hse = Some(Hse {
@@ -135,11 +148,7 @@ impl Hardware {
 
         let cordic = cordic_math::init_global(p.CORDIC);
 
-        let irq = interrupt::EXTI14;
-        irq.set_priority(Priority::P3);
-        let app_spawner = EXECUTOR_HIGH.start(irq);
-
-        AppSubsystem::init_subsystem(app_spawner.clone(), cordic, p.FMAC);
+        AppSubsystem::init_subsystem(spawner.clone(), cordic, p.FMAC);
 
         let _swo_pin = p.PB3;
 
@@ -147,7 +156,7 @@ impl Hardware {
         let i2c_map = I2cMap::new();
 
         ControlBoardSybstem::init_subsystem(
-            app_spawner.clone(),
+            spawner.clone(),
             i2c_map.control_board,
             p.PD14,
             p.PD15,
@@ -200,11 +209,11 @@ impl Hardware {
             p.GPDMA1_CH2,
             p.GPDMA1_CH3,
         );
-        main_board.spawn_tasks(app_spawner.clone());
-        MainBoard::spawn_ready_task(app_spawner.clone());
+
+        MainBoard::spawn_ready_task(spawner.clone());
 
         FrontPanelSubsystem::init_subsystem(
-            app_spawner.clone(),
+            spawner.clone(),
             p.SPI1,
             p.PB5,
             p.PB4,
@@ -227,17 +236,43 @@ impl Hardware {
         .await;
         FRONT_PANEL_READY.signal(());
 
-        PeripheralsSubsystem::init_subsystem(
-            app_spawner.clone(),
+        let peripherals_i2c_mutex = {
+            use common::PlatformMutex;
+            use embassy_stm32::i2c::{self, mode as i2c_mode, I2c};
+            use embassy_stm32::mode;
+            use embassy_sync::mutex::Mutex;
+            use static_cell::StaticCell;
+
+            static I2C2_BUS: StaticCell<
+                Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
+            > = StaticCell::new();
+
+            let mut i2c_config = i2c::Config::default();
+            let i2c2 = I2c::new(
+                p.I2C2,
+                p.PB10,
+                p.PB12,
+                p.GPDMA2_CH4,
+                p.GPDMA2_CH5,
+                irqs,
+                i2c_config,
+            );
+            I2C2_BUS.init(Mutex::new(i2c2))
+        };
+
+        let peripherals = Peripherals::new(
+            peripherals_i2c_mutex,
             i2c_map.peripherals,
-            p.I2C2,
-            p.PB12,
-            p.PB10,
-            p.GPDMA2_CH4,
-            p.GPDMA2_CH5,
-            irqs,
             cordic,
         );
         PERIPHERALS_READY.signal(());
+
+        Hardware { main_board, peripherals }
     }
+}
+
+pub fn start_app_executor() -> SendSpawner {
+    let irq = interrupt::EXTI14;
+    irq.set_priority(Priority::P3);
+    EXECUTOR_HIGH.start(irq)
 }

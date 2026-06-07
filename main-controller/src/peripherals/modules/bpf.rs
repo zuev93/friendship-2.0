@@ -1,6 +1,8 @@
+use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE};
 use crate::app::types::{Frequency, Mode, RfGainMode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
+use crate::runtime_stats::TaskId;
 use common::drivers::pca9534::{Pin as PcaPin, PCA9534};
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
@@ -205,13 +207,32 @@ impl BpfConfig {
     }
 }
 
+#[derive(Debug, defmt::Format)]
+pub enum BpfError {
+    GpioInit,
+    GpioWrite,
+}
+
+impl From<&'static str> for BpfError {
+    fn from(_: &'static str) -> Self {
+        BpfError::GpioWrite
+    }
+}
+
+#[druzhba_macros::module(task_id = TaskId::BpfTask, error = BpfError)]
 pub struct Bpf {
     config: BpfConfig,
     tca: TCA9555<PeripheralsI2C>,
     pca: PCA9534<PeripheralsI2C>,
+    
+    #[dep(MODE)]
     mode: Mode,
-    rf_gain_mode: RfGainMode,
+    
+    #[dep(FREQUENCY)]
     frequency: Frequency,
+    
+    #[dep(RF_GAIN_MODE)]
+    rf_gain_mode: RfGainMode,
 }
 
 impl Bpf {
@@ -230,19 +251,8 @@ impl Bpf {
         }
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        self.mode = mode;
-        self.update_state().await
-    }
-
-    pub async fn set_frequency(&mut self, frequency: Frequency) -> Result<(), &'static str> {
-        self.frequency = frequency;
-        self.update_state().await
-    }
-
-    pub async fn set_rf_gain_mode(&mut self, rf_gain_mode: RfGainMode) -> Result<(), &'static str> {
-        self.rf_gain_mode = rf_gain_mode;
-        self.update_state().await
+    async fn update(&mut self) -> Result<(), BpfError> {
+        self.update_state().await.map_err(|_| BpfError::GpioWrite)
     }
 
     async fn initialize(&mut self) -> Result<(), &'static str> {

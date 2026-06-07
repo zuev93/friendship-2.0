@@ -7,9 +7,11 @@
  */
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
+use crate::app::events::{FREQUENCY, MODE};
 use crate::app::types::{CouplerMetrics, Frequency, Mode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
+use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
@@ -116,14 +118,32 @@ impl LpfFilter {
     }
 }
 
+#[derive(Debug, defmt::Format)]
+pub enum LpfError {
+    GpioInit,
+    GpioWrite,
+    AdcRead,
+}
+
+impl From<&'static str> for LpfError {
+    fn from(_: &'static str) -> Self {
+        LpfError::GpioWrite
+    }
+}
+
+#[druzhba_macros::module(task_id = TaskId::LpfControl, error = LpfError, skip_spawnable)]
 pub struct Lpf {
     config: LpfConfig,
     gpio: TCA9555<PeripheralsI2C>,
     adc: ADS1015<PeripheralsI2C>,
     coupler_initialized: bool,
-    mode: Mode,
-    frequency: Frequency,
     cordic: &'static CordicMutex,
+    
+    #[dep(MODE)]
+    mode: Mode,
+    
+    #[dep(FREQUENCY)]
+    frequency: Frequency,
 }
 
 impl Lpf {
@@ -144,22 +164,16 @@ impl Lpf {
         }
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        self.mode = mode;
+    async fn update(&mut self) -> Result<(), LpfError> {
         self.update_state().await
     }
 
-    pub async fn set_frequency(&mut self, frequency: Frequency) -> Result<(), &'static str> {
-        self.frequency = frequency;
-        self.update_state().await
-    }
-
-    pub async fn read_coupler_metrics(&mut self) -> Result<CouplerMetrics, &'static str> {
+    pub async fn read_coupler_metrics(&mut self) -> Result<CouplerMetrics, LpfError> {
         if !self.coupler_initialized {
             self.adc
                 .init()
                 .await
-                .map_err(|_| "Failed to init ADS1015 on LPF")?;
+                .map_err(|_| LpfError::AdcRead)?;
             self.coupler_initialized = true;
         }
 
@@ -167,12 +181,12 @@ impl Lpf {
             .adc
             .read_ain0()
             .await
-            .map_err(|_| "Failed to read forward voltage")?;
+            .map_err(|_| LpfError::AdcRead)?;
         let reflected_raw = self
             .adc
             .read_ain1()
             .await
-            .map_err(|_| "Failed to read reflected voltage")?;
+            .map_err(|_| LpfError::AdcRead)?;
 
         let forward_v = forward_raw as f32 * ADC_V_PER_COUNT;
         let reflected_v = reflected_raw as f32 * ADC_V_PER_COUNT;
@@ -199,33 +213,33 @@ impl Lpf {
         })
     }
 
-    async fn initialize(&mut self) -> Result<(), &'static str> {
+    async fn initialize(&mut self) -> Result<(), LpfError> {
         self.gpio
             .init()
             .await
-            .map_err(|_| "Failed to initialize TCA9555 for LPF")?;
+            .map_err(|_| LpfError::GpioInit)?;
 
         self.gpio
             .set_port_direction(TcaPort::Port0, 0x00)
             .await
-            .map_err(|_| "Failed to set LPF Port0 direction")?;
+            .map_err(|_| LpfError::GpioWrite)?;
         self.gpio
             .set_port_direction(TcaPort::Port1, 0x00)
             .await
-            .map_err(|_| "Failed to set LPF Port1 direction")?;
+            .map_err(|_| LpfError::GpioWrite)?;
 
         self.gpio
             .write_port(TcaPort::Port0, 0x00)
             .await
-            .map_err(|_| "Failed to clear LPF Port0")?;
+            .map_err(|_| LpfError::GpioWrite)?;
         self.gpio
             .write_port(TcaPort::Port1, 0x00)
             .await
-            .map_err(|_| "Failed to clear LPF Port1")?;
+            .map_err(|_| LpfError::GpioWrite)?;
         Ok(())
     }
 
-    pub async fn update_state(&mut self) -> Result<(), &'static str> {
+    async fn update_state(&mut self) -> Result<(), LpfError> {
         if self.mode == Mode::StandBy {
             return Ok(());
         }
@@ -254,15 +268,15 @@ impl Lpf {
         self.write_ports(port0, port1).await
     }
 
-    async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), &'static str> {
+    async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), LpfError> {
         self.gpio
             .write_port(TcaPort::Port0, port0)
             .await
-            .map_err(|_| "Failed to write LPF Port0")?;
+            .map_err(|_| LpfError::GpioWrite)?;
         self.gpio
             .write_port(TcaPort::Port1, port1)
             .await
-            .map_err(|_| "Failed to write LPF Port1")
+            .map_err(|_| LpfError::GpioWrite)
     }
 
     fn dbm_to_watts(&self, dbm: f32) -> f32 {
@@ -272,4 +286,36 @@ impl Lpf {
 
 fn ad8307_voltage_to_dbm(v: f32) -> f32 {
     v / AD8307_SLOPE_V_PER_DB + AD8307_INTERCEPT_DBM
+}
+
+use common::module::Spawnable;
+use common::PlatformMutex;
+use embassy_executor::SendSpawner;
+use embassy_sync::mutex::Mutex;
+use embassy_time::{Duration, Timer};
+use static_cell::StaticCell;
+use crate::app::events::COUPLER_METRICS;
+use common::error::error;
+
+const COUPLER_SAMPLE_PERIOD: Duration = Duration::from_millis(200);
+
+impl Spawnable for Lpf {
+    fn spawn_tasks(self, spawner: SendSpawner) {
+        static LPF: StaticCell<Mutex<PlatformMutex, Lpf>> = StaticCell::new();
+        let mutex = LPF.init(Mutex::new(self));
+        Self::spawn_primary_task(mutex, spawner);
+        spawner.spawn(lpf_data_task(mutex).unwrap());
+    }
+}
+
+#[druzhba_macros::instrumented(TaskId::LpfData)]
+#[embassy_executor::task]
+async fn lpf_data_task(mutex: &'static Mutex<PlatformMutex, Lpf>) {
+    loop {
+        Timer::after(COUPLER_SAMPLE_PERIOD).await;
+        match mutex.lock().await.read_coupler_metrics().await {
+            Ok(metrics) => COUPLER_METRICS.sender().send(metrics),
+            Err(e) => defmt::error!("LPF coupler read error: {}", e),
+        }
+    }
 }

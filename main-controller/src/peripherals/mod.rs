@@ -1,4 +1,5 @@
 pub mod modules;
-pub mod peripherals_subsystem;
-pub mod tasks;
+pub mod peripherals;
 pub mod types;
+
+pub use peripherals::Peripherals;

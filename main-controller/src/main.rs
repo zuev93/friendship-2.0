@@ -35,18 +35,23 @@ use embassy_executor::Spawner;
 
 use embassy_time::Timer;
 
+use crate::hardware::Hardware;
+use common::module::Spawnable;
+
 #[export_name = "_defmt_panic"]
 fn defmt_panic() -> ! {
     panic!("defmt panic")
 }
 
 #[embassy_executor::main]
-async fn main(spawner: Spawner) {
+async fn main(_spawner: Spawner) {
     let mut cp = cortex_m::Peripherals::take().unwrap();
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
 
-    hardware::Hardware::init_subsystem(spawner).await;
+    let app_spawner = hardware::start_app_executor();
+    let hardware = Hardware::new(app_spawner.clone()).await;
+    hardware.spawn_tasks(app_spawner);
 
     // if let Some(crash) = crash_info::check_and_take() {
     //     crash_info::LAST_CRASH.sender().send(crash);

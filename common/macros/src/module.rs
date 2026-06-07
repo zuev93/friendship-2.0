@@ -129,7 +129,7 @@ fn either_variants(n: usize) -> Vec<Ident> {
 }
 
 fn either_type(n: usize) -> TokenStream2 {
-    if n == 1 {
+    if n <= 2 {
         quote! { embassy_futures::select::Either }
     } else {
         let name = format_ident!("Either{}", n);
@@ -141,7 +141,7 @@ fn generate_select_block(deps: &[Dependency], receiver_names: &[Ident]) -> Token
     let n = deps.len();
 
     if n <= 6 {
-        let select_fn = if n == 1 {
+        let select_fn = if n <= 2 {
             quote! { embassy_futures::select::select }
         } else {
             let name = format_ident!("select{}", n);
