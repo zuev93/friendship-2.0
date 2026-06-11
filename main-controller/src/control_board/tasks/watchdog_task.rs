@@ -1,12 +1,12 @@
 use core::sync::atomic::Ordering;
 
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::runtime_stats::{HEARTBEATS, MONITORED_TASKS, UPTIME_SECS};
 
-pub fn create_task(spawner: Spawner, watchdog: Watchdog) {
+pub fn create_task(spawner: SendSpawner, watchdog: Watchdog) {
     spawner.spawn(watchdog_task(watchdog).unwrap());
 }
 

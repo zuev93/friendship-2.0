@@ -12,10 +12,9 @@ use crate::main_board::events::{CURRENT_RSSI1, CURRENT_RSSI2, IF_AMPLIFIER_READY
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use crate::runtime_stats::TaskId;
 use common::drivers::mcp4728::{Channel, MCP4728};
-use common::module::{Module, Spawnable};
+use common::module::Spawnable;
 use common::PlatformMutex;
 use embassy_executor::SendSpawner;
-use embassy_futures::select::{select, Either};
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
@@ -43,18 +42,6 @@ pub enum IfAmplifierError {
     SetDac(I2cError),
     ProgramAddress(I2cError),
     InitAdc(I2cError),
-}
-
-impl IfAmplifierError {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::ReadRssi1(_) => "Failed to read RSSI1",
-            Self::ReadRssi2(_) => "Failed to read RSSI2",
-            Self::SetDac(_) => "Failed to set IF amplifier DAC",
-            Self::ProgramAddress(_) => "Failed to program MCP4728 address",
-            Self::InitAdc(_) => "Failed to init RSSI ADC",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]

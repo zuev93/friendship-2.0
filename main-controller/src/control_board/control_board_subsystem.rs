@@ -1,11 +1,10 @@
 use common::PlatformMutex;
-use embassy_executor::SendSpawner;
+use embassy_executor::{SendSpawner, Spawner};
 use embassy_stm32::gpio::Pin;
 use embassy_stm32::i2c::{
     self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma as I2cRxDma,
     SclPin, SdaPin, TxDma as I2cTxDma,
 };
-use embassy_stm32::i2s::{self, Mode as I2sMode};
 use embassy_stm32::mode;
 use embassy_stm32::peripherals::{
     self as stm_peripherals, GPDMA1_CH6, GPDMA1_CH7, IWDG, PB13, PB14, RTC as RTC_PERI, TIM4, UCPD1,
@@ -25,6 +24,7 @@ use crate::control_board::modules::audio::Audio;
 use crate::control_board::modules::cw_paddle::CwPaddle;
 use crate::control_board::modules::fan::Fan;
 use crate::control_board::modules::ptt_button::PttButton;
+use crate::control_board::modules::usb::Usb;
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::control_board::tasks::{
     audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task,
@@ -43,6 +43,7 @@ impl ControlBoardSybstem {
         D3: I2cRxDma<T1>,
     >(
         spawner: SendSpawner,
+        usb_spawner: Spawner,
         i2c_map: ControlBoardI2cMap,
         pin_50v_enabled: Peri<'static, impl Pin>,
         pin_3v3_enabled: Peri<'static, impl Pin>,
@@ -105,7 +106,7 @@ impl ControlBoardSybstem {
             Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
         > = StaticCell::new();
 
-        let mut i2c_config = i2c::Config::default();
+        let i2c_config = i2c::Config::default();
 
         let i2c = I2c::new(i2c_periph, scl, sda, dma_tx, dma_rx, irqs, i2c_config);
         let i2c_mutex = I2C_BUS.init(Mutex::new(i2c));
@@ -136,15 +137,15 @@ impl ControlBoardSybstem {
         fan_task::create_task(spawner, fan);
 
         let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
-        // watchdog_task::create_task(spawner, watchdog);
+        watchdog_task::create_task(spawner, watchdog);
 
         let paddle = CwPaddle::new(dit_pin, dah_pin);
-        // cw_keyer_task::create_task(spawner, paddle);
+        cw_keyer_task::create_task(spawner, paddle);
 
         let ptt = PttButton::new(ptt_pin);
-        // ptt_task::create_task(spawner, ptt);
+        ptt_task::create_task(spawner, ptt);
 
-        // let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
-        // usb_tasks::create_tasks(spawner, usb);
+        let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
+        usb_tasks::create_tasks(usb_spawner, usb);
     }
 }

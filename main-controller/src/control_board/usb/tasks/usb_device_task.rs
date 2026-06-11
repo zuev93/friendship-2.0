@@ -5,6 +5,6 @@ use embassy_usb::UsbDevice;
 type UsbDriver = Driver<'static, stm_peripherals::USB>;
 
 #[embassy_executor::task]
-pub async fn usb_device_task(mut usb: UsbDevice<'static, UsbDriver>) -> ! {
+pub async fn usb_device_task(mut usb: UsbDevice<'static, UsbDriver>) {
     usb.run().await
 }

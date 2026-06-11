@@ -17,7 +17,7 @@ use common::protocol_types::{
     ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
     EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,
 };
-use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
+use druzhba_common::spi_protocol::{PacketSerializable, PacketType};
 
 pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
     match packet.packet_type() {
@@ -60,11 +60,6 @@ pub async fn spi_receiver_task(
             let packet = spi.receive_packet().await;
 
             if let Ok(packet) = packet {
-                // defmt::debug!(
-                //     "RECEIVED: type={}, data[0..4]={:?}",
-                //     packet.data[0],
-                //     &packet.data[0..4]
-                // );
                 if packet.packet_type() == Some(PacketType::Idle) {
                     break;
                 }

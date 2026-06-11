@@ -1,7 +1,7 @@
 use crate::runtime_stats::TaskId;
 use common::PlatformMutex;
 use druzhba_macros::instrumented;
-use embassy_executor::{SendSpawner, Spawner};
+use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, select4, select5, Either, Either4, Either5};
 use embassy_stm32::peripherals::FMAC;
 use embassy_stm32::Peri;
@@ -47,7 +47,7 @@ pub fn spawn_tasks(
     static DSP: StaticCell<Mutex<PlatformMutex, DspPipeline>> = StaticCell::new();
     let dsp = DSP.init(Mutex::new(DspPipeline::new(cordic, fmac_peri)));
 
-    // spawner.spawn(audio_task(mixer, dsp, tone_generator, cordic).unwrap());
+    spawner.spawn(audio_task(mixer, dsp, tone_generator, cordic).unwrap());
     spawner.spawn(controls_task(mixer).unwrap());
     spawner.spawn(dsp_controls_task(mixer).unwrap());
     spawner.spawn(dsp_pipeline_controls_task(dsp).unwrap());

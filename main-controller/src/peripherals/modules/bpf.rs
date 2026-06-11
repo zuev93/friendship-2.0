@@ -209,7 +209,6 @@ impl BpfConfig {
 
 #[derive(Debug, defmt::Format)]
 pub enum BpfError {
-    GpioInit,
     GpioWrite,
 }
 
@@ -224,23 +223,19 @@ pub struct Bpf {
     config: BpfConfig,
     tca: TCA9555<PeripheralsI2C>,
     pca: PCA9534<PeripheralsI2C>,
-    
+
     #[dep(MODE)]
     mode: Mode,
-    
+
     #[dep(FREQUENCY)]
     frequency: Frequency,
-    
+
     #[dep(RF_GAIN_MODE)]
     rf_gain_mode: RfGainMode,
 }
 
 impl Bpf {
-    pub fn new(
-        i2c: PeripheralsI2cMutex,
-        tca_addr: I2cAddress,
-        pca_addr: I2cAddress,
-    ) -> Self {
+    pub fn new(i2c: PeripheralsI2cMutex, tca_addr: I2cAddress, pca_addr: I2cAddress) -> Self {
         Self {
             config: BpfConfig::default(),
             tca: TCA9555::new(tca_addr.into(), i2c),
@@ -358,20 +353,45 @@ impl Bpf {
             self.apply_filter_driver(&bpf_driver, tca_port0, tca_port1, pca_port);
 
         let tx_active = self.mode == Mode::Tx;
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_control_pin(&self.config.control.tx, tx_active, tca_port0, tca_port1, pca_port);
+        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
+            &self.config.control.tx,
+            tx_active,
+            tca_port0,
+            tca_port1,
+            pca_port,
+        );
 
         let att_on = self.rf_gain_mode == RfGainMode::Attenuator;
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_control_pin(&self.config.control.att_on, att_on, tca_port0, tca_port1, pca_port);
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_control_pin(&self.config.control.att_off, !att_on, tca_port0, tca_port1, pca_port);
+        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
+            &self.config.control.att_on,
+            att_on,
+            tca_port0,
+            tca_port1,
+            pca_port,
+        );
+        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
+            &self.config.control.att_off,
+            !att_on,
+            tca_port0,
+            tca_port1,
+            pca_port,
+        );
 
         let rf_amp_on = self.rf_gain_mode == RfGainMode::RfDouble;
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_control_pin(&self.config.control.rf_amp_on, rf_amp_on, tca_port0, tca_port1, pca_port);
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_control_pin(&self.config.control.rf_amp_off, !rf_amp_on, tca_port0, tca_port1, pca_port);
+        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
+            &self.config.control.rf_amp_on,
+            rf_amp_on,
+            tca_port0,
+            tca_port1,
+            pca_port,
+        );
+        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
+            &self.config.control.rf_amp_off,
+            !rf_amp_on,
+            tca_port0,
+            tca_port1,
+            pca_port,
+        );
 
         self.write_tca_ports(tca_port0, tca_port1).await?;
         self.pca

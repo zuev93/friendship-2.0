@@ -295,7 +295,6 @@ use embassy_sync::mutex::Mutex;
 use embassy_time::{Duration, Timer};
 use static_cell::StaticCell;
 use crate::app::events::COUPLER_METRICS;
-use common::error::error;
 
 const COUPLER_SAMPLE_PERIOD: Duration = Duration::from_millis(200);
 

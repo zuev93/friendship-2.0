@@ -8,11 +8,10 @@ use common::drivers::mcp4725::MCP4725;
 use common::drivers::pca9536::{Pca9536Error, Pin, PCA9536};
 use common::PlatformMutex;
 use embassy_executor::SendSpawner;
-use embassy_futures::select::{select, Either};
 use embassy_stm32::i2c::Error as I2cError;
 use embassy_sync::mutex::Mutex;
 
-use common::module::{Module, Spawnable};
+use common::module::Spawnable;
 use static_cell::StaticCell;
 
 const DAC_12BIT_MAX: u32 = 4095;
@@ -35,17 +34,6 @@ pub enum CrystalFilterError {
     SetNbOn(Pca9536Error<I2cError>),
     ReadNbActivity(Pca9536Error<I2cError>),
     SetNbThresholdDac(I2cError),
-}
-
-impl CrystalFilterError {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::InitIo(_) => "Crystal filter IO init failed",
-            Self::SetNbOn(_) => "Crystal filter set NB_ON failed",
-            Self::ReadNbActivity(_) => "Crystal filter read NB activity failed",
-            Self::SetNbThresholdDac(_) => "Crystal filter set NB threshold DAC failed",
-        }
-    }
 }
 
 #[druzhba_macros::module(

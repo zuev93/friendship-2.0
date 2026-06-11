@@ -1,4 +1,4 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
 use crate::app::events::MODE_CMD;
@@ -9,7 +9,7 @@ use druzhba_macros::instrumented;
 
 const DEBOUNCE_THRESHOLD: u8 = 3;
 
-pub fn create_task(spawner: Spawner, button: PttButton) {
+pub fn create_task(spawner: SendSpawner, button: PttButton) {
     spawner.spawn(ptt_task(button).unwrap());
 }
 

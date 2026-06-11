@@ -426,7 +426,6 @@ impl HfAmp {
 use common::module::Spawnable;
 use common::PlatformMutex;
 use embassy_executor::SendSpawner;
-use embassy_futures::select::{select, Either};
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 use crate::app::events::PA_TEMPERATURES;

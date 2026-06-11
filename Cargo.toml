@@ -46,6 +46,9 @@ static_cell = "2.1.1"
 embedded-graphics = "0.8.2"
 embedded-graphics-core = "0.4.1"
 
+# Math
+dsp-fixedpoint = "0.1"
+
 [profile.dev]
 panic = "abort"
 lto = false

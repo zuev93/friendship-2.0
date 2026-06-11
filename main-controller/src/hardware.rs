@@ -1,27 +1,22 @@
 use embassy_executor::SendSpawner;
-use embassy_stm32::exti::{self, ExtiInput};
-use embassy_stm32::gpio::{Level, Output, Speed};
+use embassy_stm32::exti;
 use embassy_stm32::{
     bind_interrupts, dma,
-    i2c::{self},
+    i2c,
     interrupt::{self, typelevel as irq_types, InterruptExt, Priority},
     peripherals as stm_peripherals,
-    spi::{self},
     ucpd, usb, Config as StmConfig,
 };
 
 use embassy_stm32::rcc::{
-    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Hsi48Config, LsConfig, LseConfig, LseDrive,
-    LseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource, RtcClockSource, Sysclk, VoltageScale,
+    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource, Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
-use embassy_time::Timer;
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
-    app::events::{FRONT_PANEL_READY, MODE_CMD, PERIPHERALS_READY},
-    app::tasks::arbiters::mode::ModeCommand,
+    app::events::{FRONT_PANEL_READY, PERIPHERALS_READY},
     app::{cordic_math, AppSubsystem},
     control_board::control_board_subsystem::ControlBoardSybstem,
     front_panel::FrontPanelSubsystem,
@@ -29,7 +24,6 @@ use crate::{
     main_board::MainBoard,
     peripherals::Peripherals,
 };
-use common::module::Spawnable;
 
 pub static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
     embassy_executor::InterruptExecutor::new();
@@ -84,22 +78,19 @@ bind_interrupts!(pub struct Irqs {
 });
 
 #[derive(Debug, defmt::Format)]
-pub enum HardwareError {
-    MainBoard,
-    Peripherals,
-}
+pub enum HardwareError {}
 
 #[druzhba_macros::module(error = HardwareError)]
 pub struct Hardware {
     #[submodule]
     pub main_board: MainBoard,
-    
+
     #[submodule]
     pub peripherals: Peripherals,
 }
 
 impl Hardware {
-    pub async fn new(spawner: SendSpawner) -> Self {
+    pub async fn new(spawner: SendSpawner, usb_spawner: embassy_executor::Spawner) -> Self {
         let mut config = StmConfig::default();
 
         config.rcc.hse = Some(Hse {
@@ -157,6 +148,7 @@ impl Hardware {
 
         ControlBoardSybstem::init_subsystem(
             spawner.clone(),
+            usb_spawner,
             i2c_map.control_board,
             p.PD14,
             p.PD15,
@@ -192,7 +184,7 @@ impl Hardware {
         )
         .await;
 
-        let main_board = MainBoard::new(
+        let mut main_board = MainBoard::new(
             i2c_map.main,
             irqs,
             p.I2C4,
@@ -210,6 +202,7 @@ impl Hardware {
             p.GPDMA1_CH3,
         );
 
+        main_board.init_audio_sai(spawner.clone());
         MainBoard::spawn_ready_task(spawner.clone());
 
         FrontPanelSubsystem::init_subsystem(
@@ -247,7 +240,7 @@ impl Hardware {
                 Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
             > = StaticCell::new();
 
-            let mut i2c_config = i2c::Config::default();
+            let i2c_config = i2c::Config::default();
             let i2c2 = I2c::new(
                 p.I2C2,
                 p.PB10,
@@ -260,14 +253,13 @@ impl Hardware {
             I2C2_BUS.init(Mutex::new(i2c2))
         };
 
-        let peripherals = Peripherals::new(
-            peripherals_i2c_mutex,
-            i2c_map.peripherals,
-            cordic,
-        );
+        let peripherals = Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
         PERIPHERALS_READY.signal(());
 
-        Hardware { main_board, peripherals }
+        Hardware {
+            main_board,
+            peripherals,
+        }
     }
 }
 

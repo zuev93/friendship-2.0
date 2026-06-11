@@ -6,11 +6,7 @@ use crate::peripherals::modules::lpf::Lpf;
 use crate::peripherals::types::PeripheralsI2cMutex;
 
 #[derive(Debug, defmt::Format)]
-pub enum PeripheralsError {
-    Bpf,
-    Lpf,
-    HfAmp,
-}
+pub enum PeripheralsError {}
 
 #[druzhba_macros::module(error = PeripheralsError)]
 pub struct Peripherals {

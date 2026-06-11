@@ -1,5 +1,5 @@
 use common::error::error;
-use embassy_executor::{SendSpawner, Spawner};
+use embassy_executor::SendSpawner;
 use embassy_futures::select::{select3, Either3};
 use embassy_stm32::peripherals as stm_peripherals;
 use embassy_stm32::sai::Sai;

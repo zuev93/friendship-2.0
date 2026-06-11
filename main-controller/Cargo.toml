@@ -47,6 +47,7 @@ usbpd-traits = { version = "2", default-features = false}
 
 # Software math for host-side testing
 libm = "0.2"
+dsp-fixedpoint = { workspace = true }
 
 [dev-dependencies]
 hound = "3.5"
@@ -60,4 +61,4 @@ path = "src/main.rs"
 required-features = ["target"]
 
 [lints.rust]
-# warnings = "deny"
+warnings = "deny"

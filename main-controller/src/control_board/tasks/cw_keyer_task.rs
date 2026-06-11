@@ -1,4 +1,4 @@
-use embassy_executor::Spawner;
+use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
 use crate::app::cw_keyer::CwKeyer;
@@ -51,7 +51,7 @@ impl PaddleDebounce {
     }
 }
 
-pub fn create_task(spawner: Spawner, paddle: CwPaddle) {
+pub fn create_task(spawner: SendSpawner, paddle: CwPaddle) {
     spawner.spawn(cw_keyer_task(paddle).unwrap());
 }
 
