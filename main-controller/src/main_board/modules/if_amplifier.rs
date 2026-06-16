@@ -1,4 +1,5 @@
 use common::drivers::ads1015::ADS1015;
+use embassy_stm32::gpio::Output;
 use embassy_stm32::i2c::Error as I2cError;
 use embassy_time::Instant;
 
@@ -31,7 +32,6 @@ pub enum IfAmplifierError {
     ReadRssi1(I2cError),
     ReadRssi2(I2cError),
     SetDac(I2cError),
-    ProgramAddress(I2cError),
     InitAdc(I2cError),
 }
 
@@ -41,7 +41,6 @@ impl IfAmplifierError {
             Self::ReadRssi1(_) => "Failed to read RSSI1",
             Self::ReadRssi2(_) => "Failed to read RSSI2",
             Self::SetDac(_) => "Failed to set IF amplifier DAC",
-            Self::ProgramAddress(_) => "Failed to program MCP4728 address",
             Self::InitAdc(_) => "Failed to init RSSI ADC",
         }
     }
@@ -236,18 +235,12 @@ impl IfAmplifier {
     }
 
     async fn init(&mut self) -> Result<(), IfAmplifierError> {
-        self.dac
-            .init()
-            .await
-            .map_err(IfAmplifierError::ProgramAddress)?;
-
         self.adc_rssi
             .init()
             .await
             .map_err(IfAmplifierError::InitAdc)?;
-        let values = channel_values(0, 0, 0);
         self.dac
-            .fast_write(values)
+            .fast_write(channel_values(0, 0, 0))
             .await
             .map_err(IfAmplifierError::SetDac)?;
         IF_AMPLIFIER_READY.signal(());

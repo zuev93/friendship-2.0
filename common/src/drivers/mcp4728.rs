@@ -1,11 +1,8 @@
 use crate::PlatformMutex;
 use embassy_sync::mutex::Mutex;
-use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
 
 const CMD_SINGLE_WRITE: u8 = 0x50;
-const MCP4728_BASE_ADDR: u8 = 0x60;
-const GENERAL_CALL_ADDR: u8 = 0x00;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Channel {
@@ -46,43 +43,5 @@ where
         let cmd = CMD_SINGLE_WRITE | ((channel as u8) << 2);
         let buf = [cmd, (v >> 8) as u8, (v & 0xFF) as u8];
         self.i2c.lock().await.write(self.address, &buf).await
-    }
-
-    pub async fn probe(&self) -> bool {
-        let mut buf = [0u8; 1];
-        self.i2c
-            .lock()
-            .await
-            .read(self.address, &mut buf)
-            .await
-            .is_ok()
-    }
-
-    pub async fn init(&mut self) -> Result<bool, I2C::Error> {
-        if self.address == MCP4728_BASE_ADDR {
-            return Ok(false);
-        }
-
-        Timer::after_millis(500).await;
-
-        if self.probe().await {
-            return Ok(false);
-        }
-
-        let old_addr = MCP4728_BASE_ADDR & 0x07;
-        let new_addr = self.address & 0x07;
-
-        let cmd1 = 0x60 | old_addr;
-        let cmd2 = 0x60 | new_addr;
-        let cmd3 = 0x60 | new_addr;
-
-        self.i2c
-            .lock()
-            .await
-            .write(GENERAL_CALL_ADDR, &[cmd1, cmd2, cmd3])
-            .await?;
-
-        Timer::after_millis(50).await;
-        Ok(true)
     }
 }

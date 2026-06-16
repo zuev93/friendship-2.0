@@ -150,7 +150,6 @@ impl device_policy_manager::DevicePolicyManager for TransceiverPolicyManager {
     }
 
     async fn hard_reset(&mut self) {
-        defmt::error!("[UCPD] Hard reset");
         self.epr_entry_requested = false;
         PD_CONTRACT.sender().send(PdContract::default());
     }

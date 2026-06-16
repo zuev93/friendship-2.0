@@ -75,7 +75,7 @@ impl FrontPanelSubsystem {
             bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b, sai_dma_a,
             irqs,
         );
-        let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Up, irqs);
+        let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Down, irqs);
         spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
 
         spawner.spawn(mode_led_task(bus).unwrap());

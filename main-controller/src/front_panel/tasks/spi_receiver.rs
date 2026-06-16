@@ -60,11 +60,6 @@ pub async fn spi_receiver_task(
             let packet = spi.receive_packet().await;
 
             if let Ok(packet) = packet {
-                // defmt::debug!(
-                //     "RECEIVED: type={}, data[0..4]={:?}",
-                //     packet.data[0],
-                //     &packet.data[0..4]
-                // );
                 if packet.packet_type() == Some(PacketType::Idle) {
                     break;
                 }

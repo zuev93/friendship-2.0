@@ -1,6 +1,6 @@
+use crate::PlatformMutex;
 use core::result::Result;
 use embassy_sync::mutex::Mutex;
-use crate::PlatformMutex;
 use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
 
@@ -42,6 +42,8 @@ where
     }
 
     pub async fn init(&mut self) -> Result<(), I2C::Error> {
+        Timer::after_millis(5).await;
+
         let config_reg: u16 = CFG_MUX_AIN0_GND
             | CFG_PGA_4096MV
             | CFG_MODE_CONTINUOUS
@@ -63,11 +65,8 @@ where
 
     async fn read_channel(&mut self, mux: u16) -> Result<i16, I2C::Error> {
         if self.current_mux != mux {
-            let config = mux
-                | CFG_PGA_4096MV
-                | CFG_MODE_CONTINUOUS
-                | CFG_DR_3300SPS
-                | CFG_COMP_QUE_DISABLE;
+            let config =
+                mux | CFG_PGA_4096MV | CFG_MODE_CONTINUOUS | CFG_DR_3300SPS | CFG_COMP_QUE_DISABLE;
 
             self.write_register(REG_CONFIG, config).await?;
             self.current_mux = mux;
