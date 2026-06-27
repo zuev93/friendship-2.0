@@ -30,44 +30,21 @@ use crate::front_panel::{
     types::ButtonFunction,
 };
 use crate::runtime_stats::TaskId;
-use embassy_time::{Duration, Instant};
+use embassy_time::Instant;
 use heapless::index_map::FnvIndexMap;
-
-// const DEBOUNCE_MS: u64 = 50;
-
-// fn debounce(
-//     last_event_time: &mut FnvIndexMap<(ButtonFunction, bool), Instant, 16>,
-//     function: ButtonFunction,
-//     is_press: bool,
-// ) -> bool {
-//     let now = Instant::now();
-//     let key = (function, is_press);
-
-//     if let Some(&last_time) = last_event_time.get(&key) {
-//         if now.duration_since(last_time) < Duration::from_millis(DEBOUNCE_MS) {
-//             return false;
-//         }
-//     }
-
-//     last_event_time.insert(key, now).ok();
-//     true
-// }
 
 #[instrumented(TaskId::Buttons)]
 #[embassy_executor::task]
 pub async fn buttons_task() {
     let button_rx = BUTTON_EVENTS.receiver();
-    let mut last_event_time: FnvIndexMap<(ButtonFunction, bool), Instant, 16> = FnvIndexMap::new();
+    let _last_event_time: FnvIndexMap<(ButtonFunction, bool), Instant, 16> = FnvIndexMap::new();
 
     loop {
         let event = button_rx.receive().await;
-        let (function, is_press) = match &event {
+        let (_function, is_press) = match &event {
             ButtonEvent::Press(f) => (*f, true),
             ButtonEvent::Release(f) => (*f, false),
         };
-        // if !debounce(&mut last_event_time, function, is_press) {
-        //     continue;
-        // }
         if is_press {
             BUTTON_BEEP.sender().send(());
         }

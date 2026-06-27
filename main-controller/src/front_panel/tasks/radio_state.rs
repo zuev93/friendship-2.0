@@ -1,7 +1,6 @@
 use embassy_futures::select::{
-    select, select3, select4, select6, Either, Either3, Either4, Either6,
+    select3, select4, select6, Either3, Either4, Either6,
 };
-use embassy_time::Timer;
 
 use crate::runtime_stats::TaskId;
 use crate::{

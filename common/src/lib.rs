@@ -8,5 +8,6 @@ pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMu
 
 pub mod drivers;
 pub mod error;
+pub mod module;
 pub mod protocol_types;
 pub mod spi_protocol;

@@ -1,5 +1,5 @@
 use common::PlatformMutex;
-use embassy_executor::{SendSpawner, Spawner};
+use embassy_executor::SendSpawner;
 use embassy_stm32::peripherals::FMAC;
 use embassy_stm32::Peri;
 use embassy_sync::mutex::Mutex;

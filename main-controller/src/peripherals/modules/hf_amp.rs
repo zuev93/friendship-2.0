@@ -1,13 +1,15 @@
 use embassy_time::{Duration, Instant, Timer};
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
+use crate::app::events::{MODE, TX_THERMAL_CONSTRAINT};
 use crate::app::types::{Mode, PaTemperatures};
 use crate::control_board::events::{
     PdContract, PowerTelemetry, PA_CURRENT_READING, PA_CURRENT_REQUEST, PA_FAST_MODE,
-    RAIL_50V_READY,
+    POWER_TELEMETRY, PD_CONTRACT, RAIL_50V_READY,
 };
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
+use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
 use common::drivers::mcp4725::MCP4725;
 
@@ -55,17 +57,44 @@ impl CalibrationState {
     }
 }
 
+#[derive(Debug, defmt::Format)]
+pub enum HfAmpError {
+    DacWrite,
+    AdcRead,
+    Calibration,
+    RailNotReady,
+    IdqVerification,
+}
+
+impl From<&'static str> for HfAmpError {
+    fn from(_: &'static str) -> Self {
+        HfAmpError::DacWrite
+    }
+}
+
+#[druzhba_macros::module(task_id = TaskId::HfAmpControl, error = HfAmpError, skip_spawnable)]
 pub struct HfAmp {
     driver_dac: MCP4725<PeripheralsI2C>,
     final_dac: MCP4725<PeripheralsI2C>,
     adc: ADS1015<PeripheralsI2C>,
     adc_initialized: bool,
-    mode: Mode,
     cal: CalibrationState,
     budget_cp: i32,
     thermal_cp: i32,
     last_contract: PdContract,
     cordic: &'static CordicMutex,
+    
+    #[dep(MODE)]
+    mode: Mode,
+    
+    #[dep(POWER_TELEMETRY)]
+    power_telemetry: PowerTelemetry,
+    
+    #[dep(PD_CONTRACT)]
+    pd_contract: PdContract,
+    
+    #[dep(TX_THERMAL_CONSTRAINT)]
+    thermal_constraint: i32,
 }
 
 impl HfAmp {
@@ -87,44 +116,50 @@ impl HfAmp {
             thermal_cp: 10000,
             last_contract: PdContract::default(),
             cordic,
+            power_telemetry: PowerTelemetry::default(),
+            pd_contract: PdContract::default(),
+            thermal_constraint: 10000,
         }
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        self.mode = mode;
-        match mode {
+    async fn update(&mut self) -> Result<(), HfAmpError> {
+        self.budget_cp = self.power_telemetry.power_budget(&self.pd_contract);
+        self.last_contract = self.pd_contract;
+        self.thermal_cp = self.thermal_constraint;
+        
+        match self.mode {
             Mode::StandBy => {
                 self.driver_dac
                     .write_eeprom_power_down()
                     .await
-                    .map_err(|_| "HfAmp: driver DAC power down failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
                 self.final_dac
                     .write_eeprom_power_down()
                     .await
-                    .map_err(|_| "HfAmp: final DAC power down failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
                 Ok(())
             }
             Mode::Booting | Mode::WarmUp | Mode::Rx => {
                 self.driver_dac
                     .set_raw(0)
                     .await
-                    .map_err(|_| "HfAmp: driver DAC zero failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
                 self.final_dac
                     .set_raw(0)
                     .await
-                    .map_err(|_| "HfAmp: final DAC zero failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
                 Ok(())
             }
             Mode::Tx => self.enter_tx().await,
         }
     }
 
-    async fn enter_tx(&mut self) -> Result<(), &'static str> {
+    async fn enter_tx(&mut self) -> Result<(), HfAmpError> {
         let mut rail_rcv = RAIL_50V_READY.receiver().unwrap();
         match embassy_time::with_timeout(RAIL_50V_TIMEOUT, rail_rcv.changed()).await {
             Ok(true) => {}
-            Ok(false) => return Err("HfAmp: 50V rail not ready"),
-            Err(_) => return Err("HfAmp: 50V rail timeout"),
+            Ok(false) => return Err(HfAmpError::RailNotReady),
+            Err(_) => return Err(HfAmpError::RailNotReady),
         }
 
         if self.needs_calibration() {
@@ -142,13 +177,13 @@ impl HfAmp {
             self.driver_dac
                 .set_raw(0)
                 .await
-                .map_err(|_| "HfAmp: DAC zero failed")?;
+                .map_err(|_| HfAmpError::DacWrite)?;
             self.final_dac
                 .set_raw(0)
                 .await
-                .map_err(|_| "HfAmp: DAC zero failed")?;
+                .map_err(|_| HfAmpError::DacWrite)?;
             self.cal.valid = false;
-            return Err("HfAmp: IDQ verification failed");
+            return Err(HfAmpError::IdqVerification);
         }
 
         Ok(())
@@ -164,15 +199,15 @@ impl HfAmp {
         }
     }
 
-    async fn calibrate(&mut self) -> Result<(), &'static str> {
+    async fn calibrate(&mut self) -> Result<(), HfAmpError> {
         self.driver_dac
             .set_raw(0)
             .await
-            .map_err(|_| "HfAmp: driver DAC zero failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
         self.final_dac
             .set_raw(0)
             .await
-            .map_err(|_| "HfAmp: final DAC zero failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
         Timer::after_millis(10).await;
 
         PA_FAST_MODE.sender().send(true);
@@ -185,7 +220,7 @@ impl HfAmp {
         self.final_dac
             .set_raw(0)
             .await
-            .map_err(|_| "HfAmp: final DAC zero failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
         Timer::after_millis(5).await;
 
         let driver_code = self
@@ -195,11 +230,11 @@ impl HfAmp {
         self.driver_dac
             .set_raw(driver_code)
             .await
-            .map_err(|_| "HfAmp: driver DAC restore failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
         self.final_dac
             .set_raw(final_code)
             .await
-            .map_err(|_| "HfAmp: final DAC restore failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
 
         PA_FAST_MODE.sender().send(false);
 
@@ -222,7 +257,7 @@ impl HfAmp {
         is_driver: bool,
         target_ma: i32,
         tolerance_ma: i32,
-    ) -> Result<u16, &'static str> {
+    ) -> Result<u16, HfAmpError> {
         let mut dac_code: u16 = 0;
         let mut step = DAC_COARSE_STEP;
         let mut overshot = false;
@@ -234,26 +269,26 @@ impl HfAmp {
                     self.driver_dac
                         .set_raw(0)
                         .await
-                        .map_err(|_| "HfAmp: DAC failed")?;
+                        .map_err(|_| HfAmpError::DacWrite)?;
                 } else {
                     self.final_dac
                         .set_raw(0)
                         .await
-                        .map_err(|_| "HfAmp: DAC failed")?;
+                        .map_err(|_| HfAmpError::DacWrite)?;
                 }
-                return Err("HfAmp: calibration DAC maxed out");
+                return Err(HfAmpError::Calibration);
             }
 
             if is_driver {
                 self.driver_dac
                     .set_raw(dac_code)
                     .await
-                    .map_err(|_| "HfAmp: DAC failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
             } else {
                 self.final_dac
                     .set_raw(dac_code)
                     .await
-                    .map_err(|_| "HfAmp: DAC failed")?;
+                    .map_err(|_| HfAmpError::DacWrite)?;
             }
 
             Timer::after_millis(5).await;
@@ -281,24 +316,6 @@ impl HfAmp {
         }
     }
 
-    pub async fn set_power_telemetry(
-        &mut self,
-        telemetry: PowerTelemetry,
-    ) -> Result<(), &'static str> {
-        self.budget_cp = telemetry.power_budget(&self.last_contract);
-        self.update_idq().await
-    }
-
-    pub async fn set_pd_contract(&mut self, contract: PdContract) -> Result<(), &'static str> {
-        self.last_contract = contract;
-        self.update_idq().await
-    }
-
-    pub async fn set_thermal_constraint(&mut self, thermal: i32) -> Result<(), &'static str> {
-        self.thermal_cp = thermal;
-        self.update_idq().await
-    }
-
     fn idq_scale(&self) -> u16 {
         let constraint = self.budget_cp.min(self.thermal_cp);
         if constraint >= 0 {
@@ -308,7 +325,7 @@ impl HfAmp {
         }
     }
 
-    async fn update_idq(&mut self) -> Result<(), &'static str> {
+    async fn update_idq(&mut self) -> Result<(), HfAmpError> {
         if self.mode != Mode::Tx {
             return Ok(());
         }
@@ -320,21 +337,21 @@ impl HfAmp {
         self.driver_dac
             .set_raw(driver_bias)
             .await
-            .map_err(|_| "HfAmp: driver DAC write failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
         self.final_dac
             .set_raw(final_bias)
             .await
-            .map_err(|_| "HfAmp: final DAC write failed")?;
+            .map_err(|_| HfAmpError::DacWrite)?;
 
         Ok(())
     }
 
-    pub async fn read_temperatures(&mut self) -> Result<PaTemperatures, &'static str> {
+    pub async fn read_temperatures(&mut self) -> Result<PaTemperatures, HfAmpError> {
         if !self.adc_initialized {
             self.adc
                 .init()
                 .await
-                .map_err(|_| "HfAmp: ADS1015 init failed")?;
+                .map_err(|_| HfAmpError::AdcRead)?;
             self.adc_initialized = true;
         }
 
@@ -342,12 +359,12 @@ impl HfAmp {
             .adc
             .read_ain0()
             .await
-            .map_err(|_| "HfAmp: read driver temp failed")?;
+            .map_err(|_| HfAmpError::AdcRead)?;
         let final_raw = self
             .adc
             .read_ain1()
             .await
-            .map_err(|_| "HfAmp: read final temp failed")?;
+            .map_err(|_| HfAmpError::AdcRead)?;
 
         let driver_c = self.raw_to_celsius(driver_raw);
         let final_c = self.raw_to_celsius(final_raw);
@@ -403,5 +420,66 @@ impl HfAmp {
         let ln_r_ratio = with_cordic(self.cordic, |c| c.lnf(r_ntc / NTC_R0));
         let t_kelvin = 1.0 / (1.0 / NTC_T0 + ln_r_ratio / NTC_B);
         (t_kelvin - 273.15) as i16
+    }
+}
+
+use common::module::Spawnable;
+use common::PlatformMutex;
+use embassy_executor::SendSpawner;
+use embassy_sync::mutex::Mutex;
+use static_cell::StaticCell;
+use crate::app::events::PA_TEMPERATURES;
+use crate::control_board::events::{EmergencyReason, EMERGENCY_SHUTDOWN};
+
+const THERMAL_SAMPLE_PERIOD: Duration = Duration::from_millis(500);
+
+impl Spawnable for HfAmp {
+    fn spawn_tasks(self, spawner: SendSpawner) {
+        static HF_AMP: StaticCell<Mutex<PlatformMutex, HfAmp>> = StaticCell::new();
+        let mutex = HF_AMP.init(Mutex::new(self));
+        Self::spawn_primary_task(mutex, spawner);
+        spawner.spawn(hf_amp_thermal_task(mutex).unwrap());
+        spawner.spawn(hf_amp_emergency_task(mutex).unwrap());
+    }
+}
+
+#[druzhba_macros::instrumented(TaskId::HfAmpThermal)]
+#[embassy_executor::task]
+async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
+    loop {
+        Timer::after(THERMAL_SAMPLE_PERIOD).await;
+        match mutex.lock().await.read_temperatures().await {
+            Ok(temps) => {
+                if HfAmp::is_thermal_emergency(&temps) {
+                    EMERGENCY_SHUTDOWN.sender().send(EmergencyReason::Thermal);
+                }
+                TX_THERMAL_CONSTRAINT
+                    .sender()
+                    .send(HfAmp::compute_thermal_constraint(&temps));
+                PA_TEMPERATURES.sender().send(temps);
+            }
+            Err(e) => defmt::error!("HfAmp thermal read error: {}", e),
+        }
+    }
+}
+
+#[druzhba_macros::instrumented(TaskId::HfAmpControl)]
+#[embassy_executor::task]
+async fn hf_amp_emergency_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
+    let mut emergency_rcv = EMERGENCY_SHUTDOWN.receiver().unwrap();
+    loop {
+        let reason = emergency_rcv.changed().await;
+        mutex.lock().await.emergency_off().await;
+        match reason {
+            EmergencyReason::VbusOvercurrent => {
+                defmt::error!("HfAmp: emergency off - VBUS overcurrent");
+            }
+            EmergencyReason::PaOvercurrent => {
+                defmt::error!("HfAmp: emergency off - PA overcurrent");
+            }
+            EmergencyReason::Thermal => {
+                defmt::error!("HfAmp: emergency off - thermal");
+            }
+        }
     }
 }

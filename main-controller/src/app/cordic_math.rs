@@ -1,6 +1,6 @@
 use core::cell::RefCell;
 use embassy_embedded_hal::SetConfig;
-use embassy_stm32::cordic::{self, Config, Function, Precision, Scale};
+use embassy_stm32::cordic::{self, AccessCount, Config, Function, Precision, Scale};
 use embassy_stm32::peripherals::CORDIC;
 use embassy_stm32::Peri;
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex};
@@ -85,44 +85,53 @@ impl CordicMath {
         let max_val = if abs_x > abs_y { abs_x } else { abs_y };
         let xn = (x / max_val) as f64;
         let yn = (y / max_val) as f64;
-        let x_q = f64_to_q1_31(xn.clamp(-0.9999999, 0.9999999)).unwrap();
-        let y_q = f64_to_q1_31(yn.clamp(-0.9999999, 0.9999999)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[x_q, y_q], &mut res, false, true)
-        //     .unwrap();
-        (q1_31_to_f64(res[0]) * PI) as f32
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [
+            dsp_fixedpoint::Q32::<31>::from_f64(xn.clamp(-0.9999999, 0.9999999)),
+            dsp_fixedpoint::Q32::<31>::from_f64(yn.clamp(-0.9999999, 0.9999999)),
+        ];
+        self.cordic
+            .q1_31(AccessCount::Two, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        (res[0].as_f64() * PI) as f32
     }
 
     pub fn sinf(&mut self, radians: f32) -> f32 {
         self.configure(Function::Sin, Scale::Arg1Res1);
-        let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        q1_31_to_f64(res[0]) as f32
+        let q_val = wrap_to_q1(radians as f64 / PI);
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(q_val)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        res[0].as_f64() as f32
     }
 
     pub fn cosf(&mut self, radians: f32) -> f32 {
         self.configure(Function::Cos, Scale::Arg1Res1);
-        let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        q1_31_to_f64(res[0]) as f32
+        let q_val = wrap_to_q1(radians as f64 / PI);
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(q_val)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        res[0].as_f64() as f32
     }
 
     pub fn sin_cos(&mut self, radians: f32) -> (f32, f32) {
         self.configure(Function::Cos, Scale::Arg1Res1);
-        let q = f64_to_q1_31(wrap_to_q1(radians as f64 / PI)).unwrap();
-        let mut res = [0u32; 2];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, false)
-        //     .unwrap();
-        let cos_val = q1_31_to_f64(res[0]) as f32;
-        let sin_val = q1_31_to_f64(res[1]) as f32;
+        let q_val = wrap_to_q1(radians as f64 / PI);
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 2];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(q_val)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::Two)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        let cos_val = res[0].as_f64() as f32;
+        let sin_val = res[1].as_f64() as f32;
         (sin_val, cos_val)
     }
 
@@ -142,12 +151,13 @@ impl CordicMath {
         } else {
             (mantissa * 0.125, (raw_exp + 3) / 2)
         };
-        let q = f64_to_q1_31(m).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        let sqrt_m = q1_31_to_f64(res[0]) as f32;
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(m)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        let sqrt_m = res[0].as_f64() as f32;
         if k >= 0 {
             sqrt_m * ((1u32 << k) as f32)
         } else {
@@ -157,22 +167,26 @@ impl CordicMath {
 
     fn coshf(&mut self, x: f32) -> f32 {
         self.configure(Function::Cosh, Scale::Arg1o2Res2);
-        let q = f64_to_q1_31((x as f64).clamp(-0.559, 0.559)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        q1_31_to_f64(res[0]) as f32 * 2.0
+        let q_val = (x as f64).clamp(-0.559, 0.559);
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(q_val)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        res[0].as_f64() as f32 * 2.0
     }
 
     fn sinhf(&mut self, x: f32) -> f32 {
         self.configure(Function::Sinh, Scale::Arg1o2Res2);
-        let q = f64_to_q1_31((x as f64).clamp(-0.559, 0.559)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        q1_31_to_f64(res[0]) as f32 * 2.0
+        let q_val = (x as f64).clamp(-0.559, 0.559);
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(q_val)];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        res[0].as_f64() as f32 * 2.0
     }
 
     pub fn lnf(&mut self, x: f32) -> f32 {
@@ -185,12 +199,15 @@ impl CordicMath {
         let m = f32::from_bits(mantissa_bits);
         let arg = (m as f64) - 1.0;
         self.configure(Function::Ln, Scale::Arg1Res1);
-        let q = f64_to_q1_31(arg.clamp(-0.9999, 0.9999)).unwrap();
-        let mut res = [0u32; 1];
-        // self.cordic
-        //     .blocking_calc_32bit(&[q], &mut res, true, true)
-        //     .unwrap();
-        let ln_m = q1_31_to_f64(res[0]) as f32;
+        let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
+        let args = [dsp_fixedpoint::Q32::<31>::from_f64(
+            arg.clamp(-0.9999, 0.9999),
+        )];
+        self.cordic
+            .q1_31(AccessCount::One, AccessCount::One)
+            .blocking_calc(&args, &mut res)
+            .unwrap();
+        let ln_m = res[0].as_f64() as f32;
         ln_m + exponent as f32 * LN2
     }
 

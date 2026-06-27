@@ -10,7 +10,6 @@ use crate::app::types::Mode;
 
 pub enum ModeCommand {
     PowerToggle,
-    SetStandBy,
     SetRx,
     PttFrontPress,
     PttFrontRelease,
@@ -94,7 +93,7 @@ pub async fn mode_arbiter_task() {
             ModeCommand::VoxDeactivate => vox_active = false,
             ModeCommand::CwKeyDown => cw_key_active = true,
             ModeCommand::CwKeyUp => cw_key_active = false,
-            ModeCommand::PowerToggle | ModeCommand::SetStandBy | ModeCommand::SetRx => {}
+            ModeCommand::PowerToggle | ModeCommand::SetRx => {}
         }
 
         let any_tx =
@@ -108,7 +107,6 @@ pub async fn mode_arbiter_task() {
                     Mode::StandBy
                 }
             }
-            ModeCommand::SetStandBy => Mode::StandBy,
             ModeCommand::SetRx => {
                 if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
                     Mode::Rx

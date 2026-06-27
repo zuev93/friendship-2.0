@@ -1,11 +1,11 @@
-use embassy_executor::{SendSpawner, Spawner};
+use embassy_executor::SendSpawner;
 use embassy_stm32::exti::{self, Channel, ExtiInput};
-use embassy_stm32::gpio::{ExtiPin, Level, Output, Pin, Pull, Speed};
-use embassy_stm32::interrupt::typelevel::{self, Binding};
+use embassy_stm32::gpio::{ExtiPin, Pin, Pull};
+use embassy_stm32::interrupt::typelevel::Binding;
 use embassy_stm32::peripherals as stm_peripherals;
 
 use common::PlatformMutex;
-use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin, SubBlockInstance};
+use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin};
 use embassy_stm32::spi::{self, MisoPin, MosiPin, RxDma, SckPin as SpiSckPin, TxDma};
 use embassy_stm32::Peri;
 use embassy_sync::mutex::Mutex;
@@ -91,6 +91,6 @@ impl FrontPanelSubsystem {
         spawner.spawn(power_menu_sender_task(bus).unwrap());
         spawner.spawn(cursor_task().unwrap());
         spawner.spawn(crash_info_sender_task(bus).unwrap());
-        // audio_tasks::create_tasks(spawner, audio).await;
+        audio_tasks::create_tasks(spawner, audio).await;
     }
 }

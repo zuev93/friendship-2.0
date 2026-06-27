@@ -1,4 +1,4 @@
-use common::spi_protocol::{Packet, PacketSerializable, PacketType, PACKET_SIZE};
+use common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use embassy_stm32::{
     gpio::{Level, Output, Pin, Speed},
     interrupt,

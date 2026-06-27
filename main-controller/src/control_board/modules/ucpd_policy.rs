@@ -129,7 +129,7 @@ impl device_policy_manager::DevicePolicyManager for TransceiverPolicyManager {
                 }
             }
             PowerSource::EprRequest(epr) => {
-                let obj_pos = epr.object_position() as usize;
+                let _obj_pos = epr.object_position() as usize;
                 let current_ma = ((epr.rdo >> 10) & 0x3FF) as u32 * 10;
 
                 let voltage_mv = match &epr.pdo {
