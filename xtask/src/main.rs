@@ -51,18 +51,6 @@ fn project_root() -> PathBuf {
 }
 
 fn clean_generated() {
-    let docs = project_root().join("docs");
-    if let Ok(entries) = std::fs::read_dir(&docs) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with("screen-") && name.ends_with(".png") {
-                    let _ = std::fs::remove_file(&path);
-                    eprintln!("Cleaned: {}", path.display());
-                }
-            }
-        }
-    }
     let test_output = project_root().join("main-controller/test-output");
     if test_output.exists() {
         let _ = std::fs::remove_dir_all(&test_output);
@@ -103,7 +91,7 @@ fn run_tests() -> bool {
     ) {
         return false;
     }
-    run(
+    if !run(
         "cargo",
         &[
             "test",
@@ -116,6 +104,21 @@ fn run_tests() -> bool {
             "dsp_features",
             "--",
             "--nocapture",
+        ],
+    ) {
+        return false;
+    }
+    run(
+        "cargo",
+        &[
+            "test",
+            "--target",
+            host_target(),
+            "-p",
+            "druzhba-main-controller",
+            "--no-default-features",
+            "--test",
+            "hf_amp_safety",
         ],
     )
 }

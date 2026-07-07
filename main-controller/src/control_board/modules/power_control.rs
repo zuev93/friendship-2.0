@@ -5,7 +5,7 @@ use embassy_time::Timer;
 use crate::{
     app::types::Mode,
     control_board::{
-        events::{EmergencyReason, PdContract, PowerTelemetry, RAIL_50V_READY},
+        events::{EmergencyReason, PdContract, PowerTelemetry, RAIL_13V8_READY},
         types::{ControlBoardI2C, ControlBoardI2cMutex},
     },
     i2c_map::I2cAddress,
@@ -71,19 +71,19 @@ impl PowerControl {
             Mode::StandBy => {
                 self.pin_pa_enabled.set_low();
                 self.disable_3v3_rail();
-                RAIL_50V_READY.sender().send(false);
+                RAIL_13V8_READY.sender().send(false);
             }
             Mode::WarmUp => {
                 self.pin_pa_enabled.set_low();
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
-                RAIL_50V_READY.sender().send(false);
+                RAIL_13V8_READY.sender().send(false);
             }
             Mode::Rx => {
                 if prev == Mode::Tx {
                     self.pin_pa_enabled.set_low();
-                    RAIL_50V_READY.sender().send(false);
+                    RAIL_13V8_READY.sender().send(false);
                 }
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
@@ -95,7 +95,7 @@ impl PowerControl {
                     self.pin_3v3_enabled.set_high();
                 }
                 Timer::after_millis(50).await;
-                RAIL_50V_READY.sender().send(true);
+                RAIL_13V8_READY.sender().send(true);
             }
         }
 

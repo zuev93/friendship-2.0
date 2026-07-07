@@ -6,6 +6,8 @@ pub enum EmergencyReason {
     VbusOvercurrent,
     PaOvercurrent,
     Thermal,
+    VswrCritical,
+    VbusUndervoltage,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,5 +57,5 @@ pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 3> = Watch::new();
 pub static PA_CURRENT_REQUEST: Watch<PlatformMutex, (), 2> = Watch::new();
 pub static PA_CURRENT_READING: Watch<PlatformMutex, i32, 2> = Watch::new();
 pub static PA_FAST_MODE: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static RAIL_50V_READY: Watch<PlatformMutex, bool, 2> = Watch::new();
+pub static RAIL_13V8_READY: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static EMERGENCY_SHUTDOWN: Watch<PlatformMutex, EmergencyReason, 2> = Watch::new();

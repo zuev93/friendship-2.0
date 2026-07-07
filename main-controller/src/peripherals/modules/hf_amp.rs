@@ -1,17 +1,17 @@
 use embassy_time::{Duration, Instant, Timer};
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
-use crate::app::events::{MODE, TX_THERMAL_CONSTRAINT};
-use crate::app::types::{Mode, PaTemperatures};
+use crate::app::events::{ALC_CONSTRAINT, COUPLER_METRICS, MODE, TX_THERMAL_CONSTRAINT};
+use crate::app::types::{CouplerMetrics, Mode, PaTemperatures};
 use crate::control_board::events::{
     PdContract, PowerTelemetry, PA_CURRENT_READING, PA_CURRENT_REQUEST, PA_FAST_MODE,
-    POWER_TELEMETRY, PD_CONTRACT, RAIL_50V_READY,
+    POWER_TELEMETRY, PD_CONTRACT, RAIL_13V8_READY,
 };
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
-use common::drivers::mcp4725::MCP4725;
+use common::drivers::mcp4728::{Channel, MCP4728};
 
 const FINAL_TARGET_IDQ_MA: i32 = 150;
 const FINAL_TOLERANCE_MA: i32 = 20;
@@ -35,7 +35,13 @@ const ADC_MAX: f32 = 2048.0;
 
 const CALIBRATION_TEMP_DRIFT_C: i16 = 15;
 
-const RAIL_50V_TIMEOUT: Duration = Duration::from_millis(500);
+const TX_RELAY_DAC_CODE: u16 = 4095;
+
+const VBUS_UNDERVOLTAGE_MV: u32 = 4500;
+const PA_OVERCURRENT_TX_MA: i32 = 4000;
+const VSWR_SHUTDOWN: f32 = 4.0;
+
+const RAIL_13V8_TIMEOUT: Duration = Duration::from_millis(500);
 
 struct CalibrationState {
     driver_dac_code: u16,
@@ -64,6 +70,9 @@ pub enum HfAmpError {
     Calibration,
     RailNotReady,
     IdqVerification,
+    VswrCritical,
+    VbusUndervoltage,
+    PaOvercurrent,
 }
 
 impl From<&'static str> for HfAmpError {
@@ -74,14 +83,15 @@ impl From<&'static str> for HfAmpError {
 
 #[druzhba_macros::module(task_id = TaskId::HfAmpControl, error = HfAmpError, skip_spawnable)]
 pub struct HfAmp {
-    driver_dac: MCP4725<PeripheralsI2C>,
-    final_dac: MCP4725<PeripheralsI2C>,
+    dac: MCP4728<PeripheralsI2C>,
     adc: ADS1015<PeripheralsI2C>,
     adc_initialized: bool,
     cal: CalibrationState,
     budget_cp: i32,
     thermal_cp: i32,
+    alc_cp: i32,
     last_contract: PdContract,
+    tx_entered: bool,
     cordic: &'static CordicMutex,
     
     #[dep(MODE)]
@@ -95,72 +105,143 @@ pub struct HfAmp {
     
     #[dep(TX_THERMAL_CONSTRAINT)]
     thermal_constraint: i32,
+    
+    #[dep(ALC_CONSTRAINT)]
+    alc_constraint: i32,
+    
+    #[dep(COUPLER_METRICS)]
+    coupler_metrics: CouplerMetrics,
 }
 
 impl HfAmp {
     pub fn new(
         i2c: PeripheralsI2cMutex,
-        driver_dac_addr: I2cAddress,
-        final_dac_addr: I2cAddress,
+        dac_addr: I2cAddress,
         adc_addr: I2cAddress,
         cordic: &'static CordicMutex,
     ) -> Self {
         Self {
-            driver_dac: MCP4725::new(driver_dac_addr.into(), i2c),
-            final_dac: MCP4725::new(final_dac_addr.into(), i2c),
+            dac: MCP4728::new(dac_addr.into(), i2c),
             adc: ADS1015::new(adc_addr.into(), i2c),
             adc_initialized: false,
             mode: Mode::StandBy,
             cal: CalibrationState::new(),
             budget_cp: 10000,
             thermal_cp: 10000,
+            alc_cp: 10000,
             last_contract: PdContract::default(),
+            tx_entered: false,
             cordic,
             power_telemetry: PowerTelemetry::default(),
             pd_contract: PdContract::default(),
             thermal_constraint: 10000,
+            alc_constraint: 10000,
+            coupler_metrics: CouplerMetrics { forward_w: 0.0, reflected_w: 0.0, vswr: 1.0 },
         }
     }
 
     async fn update(&mut self) -> Result<(), HfAmpError> {
         self.budget_cp = self.power_telemetry.power_budget(&self.pd_contract);
-        self.last_contract = self.pd_contract;
         self.thermal_cp = self.thermal_constraint;
+        self.alc_cp = self.alc_constraint;
         
         match self.mode {
             Mode::StandBy => {
-                self.driver_dac
-                    .write_eeprom_power_down()
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
-                self.final_dac
-                    .write_eeprom_power_down()
+                self.tx_entered = false;
+                self.dac
+                    .fast_write([0, 0, 0, 0])
                     .await
                     .map_err(|_| HfAmpError::DacWrite)?;
                 Ok(())
             }
             Mode::Booting | Mode::WarmUp | Mode::Rx => {
-                self.driver_dac
-                    .set_raw(0)
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
-                self.final_dac
-                    .set_raw(0)
+                self.tx_entered = false;
+                self.dac
+                    .fast_write([0, 0, 0, 0])
                     .await
                     .map_err(|_| HfAmpError::DacWrite)?;
                 Ok(())
             }
-            Mode::Tx => self.enter_tx().await,
+            Mode::Tx => self.handle_tx().await,
         }
     }
 
+    async fn handle_tx(&mut self) -> Result<(), HfAmpError> {
+        if !self.tx_entered {
+            self.enter_tx().await?;
+            self.tx_entered = true;
+            self.last_contract = self.pd_contract;
+            return Ok(());
+        }
+        
+        if let Err(e) = self.check_safety() {
+            self.emergency_off().await;
+            let reason = match e {
+                HfAmpError::VswrCritical => EmergencyReason::VswrCritical,
+                HfAmpError::VbusUndervoltage => EmergencyReason::VbusUndervoltage,
+                HfAmpError::PaOvercurrent => EmergencyReason::PaOvercurrent,
+                _ => return Err(e),
+            };
+            EMERGENCY_SHUTDOWN.sender().send(reason);
+            return Err(e);
+        }
+        
+        if self.pd_contract != self.last_contract {
+            self.last_contract = self.pd_contract;
+        }
+        
+        self.update_idq().await
+    }
+
+    fn check_safety(&self) -> Result<(), HfAmpError> {
+        if self.coupler_metrics.vswr >= VSWR_SHUTDOWN {
+            return Err(HfAmpError::VswrCritical);
+        }
+        
+        if self.power_telemetry.vbus_voltage_mv > 0
+            && self.power_telemetry.vbus_voltage_mv < VBUS_UNDERVOLTAGE_MV
+        {
+            return Err(HfAmpError::VbusUndervoltage);
+        }
+        
+        if self.power_telemetry.pa_current_ma > PA_OVERCURRENT_TX_MA {
+            return Err(HfAmpError::PaOvercurrent);
+        }
+        
+        Ok(())
+    }
+
+    pub fn check_safety_during_tx(&self) -> Option<EmergencyReason> {
+        if self.coupler_metrics.vswr >= VSWR_SHUTDOWN {
+            return Some(EmergencyReason::VswrCritical);
+        }
+        
+        if self.power_telemetry.vbus_voltage_mv > 0
+            && self.power_telemetry.vbus_voltage_mv < VBUS_UNDERVOLTAGE_MV
+        {
+            return Some(EmergencyReason::VbusUndervoltage);
+        }
+        
+        if self.power_telemetry.pa_current_ma > PA_OVERCURRENT_TX_MA {
+            return Some(EmergencyReason::PaOvercurrent);
+        }
+        
+        None
+    }
+
     async fn enter_tx(&mut self) -> Result<(), HfAmpError> {
-        let mut rail_rcv = RAIL_50V_READY.receiver().unwrap();
-        match embassy_time::with_timeout(RAIL_50V_TIMEOUT, rail_rcv.changed()).await {
+        let mut rail_rcv = RAIL_13V8_READY.receiver().unwrap();
+        match embassy_time::with_timeout(RAIL_13V8_TIMEOUT, rail_rcv.changed()).await {
             Ok(true) => {}
             Ok(false) => return Err(HfAmpError::RailNotReady),
             Err(_) => return Err(HfAmpError::RailNotReady),
         }
+
+        self.dac
+            .single_write(Channel::D, TX_RELAY_DAC_CODE)
+            .await
+            .map_err(|_| HfAmpError::DacWrite)?;
+        Timer::after_millis(10).await;
 
         if self.needs_calibration() {
             self.calibrate().await?;
@@ -174,12 +255,8 @@ impl HfAmp {
         PA_CURRENT_REQUEST.sender().send(());
         let total_idq = pa_reading_rcv.changed().await;
         if total_idq < 50 || total_idq > 500 {
-            self.driver_dac
-                .set_raw(0)
-                .await
-                .map_err(|_| HfAmpError::DacWrite)?;
-            self.final_dac
-                .set_raw(0)
+            self.dac
+                .fast_write([0, 0, 0, 0])
                 .await
                 .map_err(|_| HfAmpError::DacWrite)?;
             self.cal.valid = false;
@@ -200,12 +277,16 @@ impl HfAmp {
     }
 
     async fn calibrate(&mut self) -> Result<(), HfAmpError> {
-        self.driver_dac
-            .set_raw(0)
+        self.dac
+            .single_write(Channel::A, 0)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
-        self.final_dac
-            .set_raw(0)
+        self.dac
+            .single_write(Channel::B, 0)
+            .await
+            .map_err(|_| HfAmpError::DacWrite)?;
+        self.dac
+            .single_write(Channel::C, 0)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
         Timer::after_millis(10).await;
@@ -217,8 +298,8 @@ impl HfAmp {
             .ramp_calibrate_stage(false, FINAL_TARGET_IDQ_MA, FINAL_TOLERANCE_MA)
             .await?;
 
-        self.final_dac
-            .set_raw(0)
+        self.dac
+            .single_write(Channel::A, 0)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
         Timer::after_millis(5).await;
@@ -227,12 +308,12 @@ impl HfAmp {
             .ramp_calibrate_stage(true, DRIVER_TARGET_IDQ_MA, DRIVER_TOLERANCE_MA)
             .await?;
 
-        self.driver_dac
-            .set_raw(driver_code)
+        self.dac
+            .single_write(Channel::B, driver_code)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
-        self.final_dac
-            .set_raw(final_code)
+        self.dac
+            .single_write(Channel::A, final_code)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
 
@@ -261,35 +342,22 @@ impl HfAmp {
         let mut dac_code: u16 = 0;
         let mut step = DAC_COARSE_STEP;
         let mut overshot = false;
+        let channel = if is_driver { Channel::B } else { Channel::A };
 
         loop {
             dac_code = dac_code.saturating_add(step);
             if dac_code > 4095 {
-                if is_driver {
-                    self.driver_dac
-                        .set_raw(0)
-                        .await
-                        .map_err(|_| HfAmpError::DacWrite)?;
-                } else {
-                    self.final_dac
-                        .set_raw(0)
-                        .await
-                        .map_err(|_| HfAmpError::DacWrite)?;
-                }
+                self.dac
+                    .single_write(channel, 0)
+                    .await
+                    .map_err(|_| HfAmpError::DacWrite)?;
                 return Err(HfAmpError::Calibration);
             }
 
-            if is_driver {
-                self.driver_dac
-                    .set_raw(dac_code)
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
-            } else {
-                self.final_dac
-                    .set_raw(dac_code)
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
-            }
+            self.dac
+                .single_write(channel, dac_code)
+                .await
+                .map_err(|_| HfAmpError::DacWrite)?;
 
             Timer::after_millis(5).await;
 
@@ -317,7 +385,7 @@ impl HfAmp {
     }
 
     fn idq_scale(&self) -> u16 {
-        let constraint = self.budget_cp.min(self.thermal_cp);
+        let constraint = self.budget_cp.min(self.thermal_cp).min(self.alc_cp);
         if constraint >= 0 {
             10000
         } else {
@@ -334,12 +402,12 @@ impl HfAmp {
         let driver_bias = (scale * self.cal.driver_dac_code as u32 / 10000) as u16;
         let final_bias = (scale * self.cal.final_dac_code as u32 / 10000) as u16;
 
-        self.driver_dac
-            .set_raw(driver_bias)
+        self.dac
+            .single_write(Channel::B, driver_bias)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
-        self.final_dac
-            .set_raw(final_bias)
+        self.dac
+            .single_write(Channel::A, final_bias)
             .await
             .map_err(|_| HfAmpError::DacWrite)?;
 
@@ -402,9 +470,9 @@ impl HfAmp {
     }
 
     pub async fn emergency_off(&mut self) {
-        let _ = self.driver_dac.set_raw(0).await;
-        let _ = self.final_dac.set_raw(0).await;
+        let _ = self.dac.fast_write([0, 0, 0, 0]).await;
         self.cal.valid = false;
+        self.tx_entered = false;
         self.mode = Mode::StandBy;
     }
 
@@ -448,7 +516,8 @@ impl Spawnable for HfAmp {
 async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
     loop {
         Timer::after(THERMAL_SAMPLE_PERIOD).await;
-        match mutex.lock().await.read_temperatures().await {
+        let mut hf = mutex.lock().await;
+        match hf.read_temperatures().await {
             Ok(temps) => {
                 if HfAmp::is_thermal_emergency(&temps) {
                     EMERGENCY_SHUTDOWN.sender().send(EmergencyReason::Thermal);
@@ -459,6 +528,12 @@ async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
                 PA_TEMPERATURES.sender().send(temps);
             }
             Err(e) => defmt::error!("HfAmp thermal read error: {}", e),
+        }
+        
+        if hf.mode == Mode::Tx {
+            if let Some(reason) = hf.check_safety_during_tx() {
+                EMERGENCY_SHUTDOWN.sender().send(reason);
+            }
         }
     }
 }
@@ -479,6 +554,12 @@ async fn hf_amp_emergency_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
             }
             EmergencyReason::Thermal => {
                 defmt::error!("HfAmp: emergency off - thermal");
+            }
+            EmergencyReason::VswrCritical => {
+                defmt::error!("HfAmp: emergency off - VSWR critical");
+            }
+            EmergencyReason::VbusUndervoltage => {
+                defmt::error!("HfAmp: emergency off - VBUS undervoltage");
             }
         }
     }

@@ -138,6 +138,12 @@ S-meter with classic scale (S1-S9, +20/+40/+60), gradient bar (green below S9, y
 
 Title bar, scrollable item list (max 8 visible), blue highlight on selected item. Submenu items marked with `>`. Currently: Radio Info (frequency, mode, band) and Hardware (FW version) submenus.
 
+**Power Submenu**
+
+<img src="docs/screen-menu-power.png" width="480" alt="Power Submenu">
+
+PD profile, VBUS, PA, and 3.3V rail telemetry.
+
 **Fatal Error** (shown on all 3 displays simultaneously)
 
 <img src="docs/screen-fatal.png" width="480" alt="Fatal Error Screen">

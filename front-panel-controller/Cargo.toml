@@ -6,33 +6,42 @@ edition = "2021"
 
 [features]
 default = ["target"]
-target = []
+target = [
+    "dep:embassy-executor",
+    "dep:embassy-stm32",
+    "dep:cortex-m",
+    "dep:cortex-m-rt",
+    "dep:defmt-rtt",
+    "dep:panic-probe",
+    "embassy-executor/platform-cortex-m",
+    "embassy-executor/defmt",
+    "embassy-time/defmt",
+    "embassy-sync/defmt",
+    "embassy-stm32/defmt",
+]
 
 [dependencies]
 druzhba-common = { path = "../common" }
 
-# panic-halt = { workspace = true, optional = true }
-# panic-semihosting = { workspace = true }
-
-embassy-executor = { workspace = true}
+# Embassy async runtime
+embassy-executor = { workspace = true, optional = true }
 embassy-time = { workspace = true }
 embassy-sync = { workspace = true }
 embassy-futures = { workspace = true }
-
-embassy-stm32 = { workspace = true, features = [
-    "time-driver-tim5"
-    ] }
+embassy-stm32 = { workspace = true, features = ["stm32h563vi", "time-driver-tim5"], optional = true }
 
 embedded-hal = { workspace = true }
 embedded-hal-async = { workspace = true }
 embedded-hal-bus = { workspace = true }
 
-cortex-m = { workspace = true }
-cortex-m-rt = { workspace = true }
+# Core (optional, ARM-only)
+cortex-m = { workspace = true, optional = true }
+cortex-m-rt = { workspace = true, optional = true }
 
-defmt = { workspace = true}
-defmt-rtt = { workspace = true }
-panic-probe = { workspace = true, features = ["print-defmt"]}
+# Logging/panic (optional, ARM-only backend)
+defmt = { workspace = true }
+defmt-rtt = { workspace = true, optional = true }
+panic-probe = { workspace = true, optional = true }
 
 ufmt = { workspace = true }
 heapless = { workspace = true }

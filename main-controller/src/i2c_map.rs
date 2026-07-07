@@ -46,8 +46,7 @@ pub struct PeripheralI2cMap {
     pub bpf_pca_gpio: I2cAddress,
     pub lpf_gpio: I2cAddress,
     pub lpf_ads1015: I2cAddress,
-    pub hf_amp_driver_dac: I2cAddress,
-    pub hf_amp_final_dac: I2cAddress,
+    pub hf_amp_mcp4728: I2cAddress,
     pub hf_amp_adc: I2cAddress,
 }
 
@@ -58,8 +57,7 @@ impl PeripheralI2cMap {
             bpf_pca_gpio: I2cAddress::new(0x23),
             lpf_gpio: I2cAddress::new(0x20),
             lpf_ads1015: I2cAddress::new(0x48),
-            hf_amp_driver_dac: I2cAddress::new(0x60),
-            hf_amp_final_dac: I2cAddress::new(0x61),
+            hf_amp_mcp4728: I2cAddress::new(0x60),
             hf_amp_adc: I2cAddress::new(0x49),
         }
     }

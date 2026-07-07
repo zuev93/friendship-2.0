@@ -82,6 +82,12 @@ async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) 
                                 EmergencyReason::Thermal => {
                                     error("Emergency: thermal shutdown").await;
                                 }
+                                EmergencyReason::VswrCritical => {
+                                    error("Emergency: VSWR critical").await;
+                                }
+                                EmergencyReason::VbusUndervoltage => {
+                                    error("Emergency: VBUS undervoltage").await;
+                                }
                             }
                         }
                         POWER_TELEMETRY.sender().send(telemetry);

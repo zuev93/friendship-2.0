@@ -8,7 +8,7 @@ use druzhba_common::protocol_types::{
 use druzhba_front_panel_controller::state::input::{
     FatalError, IfGainMode, Mode, RadioState, RfGainMode, TransmitMode, WaterfallLineData,
 };
-use druzhba_front_panel_controller::state::menu::{MenuItemView, MenuScreen};
+use druzhba_front_panel_controller::state::menu_model::{MenuState, build_power_screen, build_screen};
 use druzhba_front_panel_controller::ui::error_screen;
 use druzhba_front_panel_controller::ui::main_screen;
 use druzhba_front_panel_controller::ui::menu_screen;
@@ -228,23 +228,10 @@ fn test_spectrum_screen() {
 #[test]
 fn test_menu_screen() {
     let mut fb = Framebuffer::new();
-    let mut items = heapless::Vec::<MenuItemView, 16>::new();
-    let _ = items.push(MenuItemView {
-        label: "Radio Info",
-        value: heapless::String::new(),
-        is_submenu: true,
-    });
-    let _ = items.push(MenuItemView {
-        label: "Hardware",
-        value: heapless::String::new(),
-        is_submenu: true,
-    });
-    let screen = MenuScreen {
-        title: "Menu",
-        items,
-        cursor: 0,
-        active: true,
-    };
+    let mut state = MenuState::new();
+    state.active = true;
+    state.cursor = 0;
+    let screen = build_screen(&state, 0);
     menu_screen::render(&mut fb, &screen);
     save_png(&fb, "screen-menu.png");
 }
@@ -266,33 +253,11 @@ fn test_menu_power_submenu() {
         rail_3v3_current_ma: 100,
         rail_3v3_power_mw: 330,
     };
-    let mut items = heapless::Vec::<MenuItemView, 16>::new();
-    let _ = items.push(MenuItemView {
-        label: "PD Profile",
-        value: heapless::String::try_from("5.0V 3.00A 15.0W").unwrap(),
-        is_submenu: false,
-    });
-    let _ = items.push(MenuItemView {
-        label: "VBUS",
-        value: heapless::String::try_from("12.0V 1.20A 14.4W").unwrap(),
-        is_submenu: false,
-    });
-    let _ = items.push(MenuItemView {
-        label: "PA",
-        value: heapless::String::try_from("12.0V 0.50A 6.0W").unwrap(),
-        is_submenu: false,
-    });
-    let _ = items.push(MenuItemView {
-        label: "3V3 Rail",
-        value: heapless::String::try_from("3.3V 0.10A 0.3W").unwrap(),
-        is_submenu: false,
-    });
-    let screen = MenuScreen {
-        title: "Power Info",
-        items,
-        cursor: 0,
-        active: true,
-    };
+    let mut state = MenuState::new();
+    state.active = true;
+    let _ = state.path.push(1);
+    state.cursor = 0;
+    let screen = build_power_screen(&state, power_data);
     menu_screen::render(&mut fb, &screen);
     save_png(&fb, "screen-menu-power.png");
 }

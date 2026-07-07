@@ -14,20 +14,18 @@ defmt-rtt = "1.1"
 panic-probe = { version = "1.0", features = ["print-defmt"] }
 
 # Embassy async runtime
-embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt", "platform-cortex-m", "executor-thread", "executor-interrupt"] }
-embassy-time = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt", "defmt-timestamp-uptime", "tick-hz-1_000_000"] }
-embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt"] }
+embassy-executor = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["executor-thread", "executor-interrupt"] }
+embassy-time = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["tick-hz-1_000_000"] }
+embassy-sync = { git = "https://github.com/embassy-rs/embassy", branch="main" }
 embassy-futures = { git = "https://github.com/embassy-rs/embassy", branch="main" }
-embassy-net-driver = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt"] }
-embassy-usb = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt", "max-interface-count-8"] }
+embassy-net-driver = { git = "https://github.com/embassy-rs/embassy", branch="main" }
+embassy-usb = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["max-interface-count-8"] }
 embassy-stm32 = { git = "https://github.com/embassy-rs/embassy", branch="main", features = [
-    "stm32h563vi",
-    "defmt",
     "exti",
     "unstable-pac",
     "memory-x",
 ] }
-embassy-embedded-hal = { git = "https://github.com/embassy-rs/embassy", branch="main", features = ["defmt"] }
+embassy-embedded-hal = { git = "https://github.com/embassy-rs/embassy", branch="main" }
 
 # HAL traits
 embedded-hal = "1.0"
