@@ -4,8 +4,9 @@ use embassy_futures::join::join;
 use embassy_futures::select::{select, Either};
 
 use crate::app::events::{
-    FRONT_PANEL_READY, MAIN_BOARD_READY, MODE, MODE_CMD, PERIPHERALS_READY, POWER_READY,
+    FRONT_PANEL_READY, MODE, MODE_CMD, POWER_READY,
 };
+use crate::hardware::HARDWARE_READY;
 use crate::app::types::Mode;
 
 pub enum ModeCommand {
@@ -60,7 +61,7 @@ pub async fn mode_arbiter_task() {
             Mode::WarmUp => {
                 match select(
                     MODE_CMD.wait(),
-                    join(MAIN_BOARD_READY.wait(), PERIPHERALS_READY.wait()),
+                    HARDWARE_READY.wait(),
                 )
                 .await
                 {
@@ -68,7 +69,10 @@ pub async fn mode_arbiter_task() {
                         MODE_CMD.reset();
                         c
                     }
-                    Either::Second(_) => ModeCommand::SetRx, // Hardware ready, transition to RX
+                    Either::Second(_) => {
+                        defmt::debug!("Hardware ready - transitioning to RX");
+                        ModeCommand::SetRx
+                    }
                 }
             }
             _ => {

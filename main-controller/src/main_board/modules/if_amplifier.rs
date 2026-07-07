@@ -8,7 +8,7 @@ use crate::app::events::{
 use crate::app::types::{IfGain, IfGainMode, Mode, RfPowerPercent};
 use crate::control_board::events::{PdContract, PowerTelemetry, PD_CONTRACT, POWER_TELEMETRY};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::events::{CURRENT_RSSI1, CURRENT_RSSI2, IF_AMPLIFIER_READY};
+use crate::main_board::events::{CURRENT_RSSI1, CURRENT_RSSI2};
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use crate::runtime_stats::TaskId;
 use common::drivers::mcp4728::{Channel, MCP4728};

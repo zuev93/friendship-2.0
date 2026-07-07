@@ -46,7 +46,7 @@ pub async fn encoder_task() {
             }
             EncoderFunction::Vfo => {
                 SCAN_CMD.signal(ScanCommand::Stop);
-                let delta = event.delta as i32 * 1000;
+                let delta = event.delta as i32 * 500_000; // TEMP debug: 500 kHz step for LPF testing
                 FREQUENCY_CMD.signal(FrequencyCommand::Delta(delta));
             }
             EncoderFunction::Volume => {

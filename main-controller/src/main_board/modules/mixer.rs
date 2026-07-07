@@ -1,7 +1,7 @@
 use crate::app::events::{CLARIFIER_MODE, CLARIFIER_VALUE, FILTER, FREQUENCY, MODE, TRANSMIT_MODE};
 use crate::app::types::{ClarifierMode, ClarifierValue, FilterType, Mode, TransmitMode};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::events::MIXER_READY;
+
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
 use crate::runtime_stats::TaskId;
 use common::drivers::si5351::{ClkOutput, PllSource, Si5351, Si5351Error};

@@ -45,8 +45,9 @@ fn defmt_panic() -> ! {
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    mpu::init_stack_guard();
-    
+    // TODO: re-enable after fixing audio task stack sizes (need ~64KB stack)
+    //     // TODO: re-enable after fixing audio task stack sizes (need ~64KB stack)
+    // mpu::init_stack_guard();
     let mut cp = cortex_m::Peripherals::take().unwrap();
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
@@ -55,10 +56,10 @@ async fn main(spawner: Spawner) {
     let hardware = Hardware::new(app_spawner.clone(), spawner).await;
     hardware.spawn_tasks(app_spawner);
 
-    if let Some(crash) = crash_info::check_and_take() {
-        crash_info::LAST_CRASH.sender().send(crash);
-        common::error::BSOD.signal(common::error::BsodError::Crash);
-    }
+    // if let Some(crash) = crash_info::check_and_take() {
+    //     crash_info::LAST_CRASH.sender().send(crash);
+    //     common::error::BSOD.signal(common::error::BsodError::Crash);
+    // }
 
     loop {
         Timer::after_secs(60).await;

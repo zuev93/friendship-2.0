@@ -101,7 +101,5 @@ pub static DISPLAY_FPS: Watch<PlatformMutex, DisplayFps, 2> = Watch::new();
 
 pub static POWER_READY: Signal<PlatformMutex, ()> = Signal::new();
 pub static FRONT_PANEL_READY: Signal<PlatformMutex, ()> = Signal::new();
-pub static MAIN_BOARD_READY: Signal<PlatformMutex, ()> = Signal::new();
-pub static PERIPHERALS_READY: Signal<PlatformMutex, ()> = Signal::new();
 
 pub static MODE_CMD: Signal<PlatformMutex, ModeCommand> = Signal::new();

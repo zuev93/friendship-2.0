@@ -1,22 +1,21 @@
 use embassy_executor::SendSpawner;
 use embassy_stm32::exti;
 use embassy_stm32::{
-    bind_interrupts, dma,
-    i2c,
+    bind_interrupts, dma, i2c,
     interrupt::{self, typelevel as irq_types, InterruptExt, Priority},
-    peripherals as stm_peripherals,
-    ucpd, usb, Config as StmConfig,
+    peripherals as stm_peripherals, ucpd, usb, Config as StmConfig,
 };
 
 use embassy_stm32::rcc::{
-    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource, Sysclk, VoltageScale,
+    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
+    Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
-    app::events::{FRONT_PANEL_READY, PERIPHERALS_READY},
+    app::events::FRONT_PANEL_READY,
     app::{cordic_math, AppSubsystem},
     control_board::control_board_subsystem::ControlBoardSybstem,
     front_panel::FrontPanelSubsystem,
@@ -84,7 +83,6 @@ pub enum HardwareError {}
 pub struct Hardware {
     #[submodule]
     pub main_board: MainBoard,
-
     #[submodule]
     pub peripherals: Peripherals,
 }
@@ -203,7 +201,6 @@ impl Hardware {
         );
 
         main_board.init_audio_sai(spawner.clone());
-        MainBoard::spawn_ready_task(spawner.clone());
 
         FrontPanelSubsystem::init_subsystem(
             spawner.clone(),
@@ -253,8 +250,7 @@ impl Hardware {
             I2C2_BUS.init(Mutex::new(i2c2))
         };
 
-        let peripherals = Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
-        PERIPHERALS_READY.signal(());
+        let peripherals: Peripherals = Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
 
         Hardware {
             main_board,

@@ -17,6 +17,9 @@ const VBUS_MAX_CURRENT_MA: u32 = 5000;
 const PA_MAX_CURRENT_MA: u32 = 5000;
 const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
 
+const RAIL_3V3_ENABLE_MV: u32 = 2700;
+const RAIL_3V3_DISABLE_MV: u32 = 2500;
+
 pub struct PowerControl {
     pin_pa_enabled: Output<'static>,
     pin_3v3_enabled: Output<'static>,
@@ -24,6 +27,7 @@ pub struct PowerControl {
     ina_pa: Ina228<ControlBoardI2C>,
     ina_3v3: Ina228<ControlBoardI2C>,
     mode: Mode,
+    rail_3v3_enabled: bool,
 }
 
 impl PowerControl {
@@ -39,6 +43,7 @@ impl PowerControl {
             pin_pa_enabled: Output::new(pin_pa_enabled, Level::Low, Speed::Medium),
             pin_3v3_enabled: Output::new(pin_3v3_enabled, Level::Low, Speed::Medium),
             mode: Mode::Booting,
+            rail_3v3_enabled: false,
             ina_vbus: Ina228::new(
                 ina228_vbus_addr.into(),
                 SHUNT_MOHM,
@@ -65,12 +70,14 @@ impl PowerControl {
             }
             Mode::StandBy => {
                 self.pin_pa_enabled.set_low();
-                self.pin_3v3_enabled.set_low();
+                self.disable_3v3_rail();
                 RAIL_50V_READY.sender().send(false);
             }
             Mode::WarmUp => {
                 self.pin_pa_enabled.set_low();
-                self.pin_3v3_enabled.set_high();
+                if self.rail_3v3_enabled {
+                    self.pin_3v3_enabled.set_high();
+                }
                 RAIL_50V_READY.sender().send(false);
             }
             Mode::Rx => {
@@ -78,17 +85,41 @@ impl PowerControl {
                     self.pin_pa_enabled.set_low();
                     RAIL_50V_READY.sender().send(false);
                 }
-                self.pin_3v3_enabled.set_high();
+                if self.rail_3v3_enabled {
+                    self.pin_3v3_enabled.set_high();
+                }
             }
             Mode::Tx => {
                 self.pin_pa_enabled.set_high();
-                self.pin_3v3_enabled.set_high();
+                if self.rail_3v3_enabled {
+                    self.pin_3v3_enabled.set_high();
+                }
                 Timer::after_millis(50).await;
                 RAIL_50V_READY.sender().send(true);
             }
         }
 
         Ok(())
+    }
+
+    pub async fn update_3v3_rail(&mut self, voltage_mv: u32) {
+        if self.rail_3v3_enabled && voltage_mv < RAIL_3V3_DISABLE_MV {
+            self.disable_3v3_rail();
+        } else if !self.rail_3v3_enabled && voltage_mv >= RAIL_3V3_ENABLE_MV {
+            self.enable_3v3_rail();
+        }
+    }
+
+    fn enable_3v3_rail(&mut self) {
+        self.rail_3v3_enabled = true;
+        if self.mode != Mode::StandBy && self.mode != Mode::Booting {
+            self.pin_3v3_enabled.set_high();
+        }
+    }
+
+    fn disable_3v3_rail(&mut self) {
+        self.rail_3v3_enabled = false;
+        self.pin_3v3_enabled.set_low();
     }
 
     pub async fn read_pa_current_ma(&mut self) -> Result<i32, &'static str> {

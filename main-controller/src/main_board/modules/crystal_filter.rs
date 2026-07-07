@@ -1,7 +1,7 @@
 use crate::app::events::{MODE, NB_ACTIVE, NB_ENABLED, NB_LEVEL};
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::events::{CRYSTAL_FILTER_READY, CURRENT_RSSI1};
+use crate::main_board::events::CURRENT_RSSI1;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use crate::runtime_stats::TaskId;
 use common::drivers::mcp4725::MCP4725;

@@ -10,14 +10,12 @@ pub enum PeripheralsError {}
 
 #[druzhba_macros::module(error = PeripheralsError)]
 pub struct Peripherals {
-    #[submodule]
-    pub bpf: Bpf,
-
+    // #[submodule]
+    // pub bpf: Bpf,
     #[submodule]
     pub lpf: Lpf,
-
-    #[submodule]
-    pub hf_amp: HfAmp,
+    // #[submodule]
+    // pub hf_amp: HfAmp,
 }
 
 impl Peripherals {
@@ -27,15 +25,15 @@ impl Peripherals {
         cordic: &'static CordicMutex,
     ) -> Self {
         Self {
-            bpf: Bpf::new(i2c_mutex, i2c_map.bpf_tca_gpio, i2c_map.bpf_pca_gpio),
+            // bpf: Bpf::new(i2c_mutex, i2c_map.bpf_tca_gpio, i2c_map.bpf_pca_gpio),
             lpf: Lpf::new(i2c_mutex, i2c_map.lpf_gpio, i2c_map.lpf_ads1015, cordic),
-            hf_amp: HfAmp::new(
-                i2c_mutex,
-                i2c_map.hf_amp_driver_dac,
-                i2c_map.hf_amp_final_dac,
-                i2c_map.hf_amp_adc,
-                cordic,
-            ),
+            // hf_amp: HfAmp::new(
+            //     i2c_mutex,
+            //     i2c_map.hf_amp_driver_dac,
+            //     i2c_map.hf_amp_final_dac,
+            //     i2c_map.hf_amp_adc,
+            //     cordic,
+            // ),
         }
     }
 }

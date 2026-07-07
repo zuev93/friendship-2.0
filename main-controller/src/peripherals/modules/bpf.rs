@@ -312,7 +312,7 @@ impl Bpf {
     ) -> (u8, u8, u8) {
         match driver {
             FilterDriver::Tca { port, pin } => {
-                let (p0, p1) = self.tca.set_pin_value(port0, port1, *port, *pin, state);
+                let (p0, p1) = self.tca.calc_pin_value(port0, port1, *port, *pin, state);
                 (p0, p1, pca_port)
             }
             FilterDriver::Pca { pin } => {

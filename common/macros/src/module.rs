@@ -11,6 +11,7 @@ struct ModuleAttr {
 
 struct Dependency {
     field_name: Ident,
+    field_type: syn::Type,
     watch_path: Path,
 }
 
@@ -60,6 +61,7 @@ fn parse_dependencies(fields: &Fields) -> syn::Result<Vec<Dependency>> {
 
                     deps.push(Dependency {
                         field_name: field.ident.clone().unwrap(),
+                        field_type: field.ty.clone(),
                         watch_path,
                     });
                 }
@@ -70,14 +72,26 @@ fn parse_dependencies(fields: &Fields) -> syn::Result<Vec<Dependency>> {
     Ok(deps)
 }
 
-fn parse_submodules(fields: &Fields) -> syn::Result<Vec<Ident>> {
+struct Submodule {
+    field_name: Ident,
+    type_path: Path,
+}
+
+fn parse_submodules(fields: &Fields) -> syn::Result<Vec<Submodule>> {
     let mut submodules = Vec::new();
 
     if let Fields::Named(ref named) = fields {
         for field in &named.named {
             for attr in &field.attrs {
                 if attr.path().is_ident("submodule") {
-                    submodules.push(field.ident.clone().unwrap());
+                    let type_path = match &field.ty {
+                        syn::Type::Path(tp) => tp.path.clone(),
+                        _ => return Err(syn::Error::new_spanned(field, "submodule field must have a path type")),
+                    };
+                    submodules.push(Submodule {
+                        field_name: field.ident.clone().unwrap(),
+                        type_path,
+                    });
                 }
             }
         }
@@ -112,6 +126,10 @@ fn to_snake_case(s: &str) -> String {
     result
 }
 
+fn to_screaming_snake_case(s: &str) -> String {
+    to_snake_case(s).to_uppercase()
+}
+
 fn either_variants(n: usize) -> Vec<Ident> {
     let names = match n {
         1 => vec!["First"],
@@ -137,11 +155,29 @@ fn either_type(n: usize) -> TokenStream2 {
     }
 }
 
-fn generate_select_block(deps: &[Dependency], receiver_names: &[Ident]) -> TokenStream2 {
-    let n = deps.len();
+struct SelectParts {
+    enum_def: TokenStream2,
+    wait_expr: TokenStream2,
+    apply_block: TokenStream2,
+}
 
-    if n <= 6 {
-        let select_fn = if n <= 2 {
+fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_names: &[Ident]) -> SelectParts {
+    let n = deps.len();
+    let enum_name = format_ident!("{}DepChange", struct_name);
+    
+    let field_names: Vec<&Ident> = deps.iter().map(|d| &d.field_name).collect();
+    let field_types: Vec<&syn::Type> = deps.iter().map(|d| &d.field_type).collect();
+    
+    let enum_def = quote! {
+        enum #enum_name {
+            #(#field_names(#field_types)),*
+        }
+    };
+
+    let (wait_expr, apply_block) = if n <= 6 {
+        let select_fn = if n == 1 {
+            quote! { core::future::ready }
+        } else if n == 2 {
             quote! { embassy_futures::select::select }
         } else {
             let name = format_ident!("select{}", n);
@@ -150,29 +186,46 @@ fn generate_select_block(deps: &[Dependency], receiver_names: &[Ident]) -> Token
 
         let et = either_type(n);
         let variants = either_variants(n);
-        let field_names: Vec<&Ident> = deps.iter().map(|d| &d.field_name).collect();
 
-        let match_arms: Vec<_> = variants
+        let wait_arms: Vec<_> = variants
             .iter()
             .zip(field_names.iter())
-            .map(|(variant, field)| {
+            .zip(receiver_names.iter())
+            .map(|((_, field), rcv)| {
                 quote! {
-                    #et::#variant(val) => {
-                        module.#field = val;
-                    }
+                    async { #enum_name::#field(#rcv.changed().await) }
                 }
             })
             .collect();
 
-        quote! {
-            match #select_fn(
-                #(
-                    #receiver_names.changed()
-                ),*
-            ).await {
-                #(#match_arms)*
+        let wait_expr = if n == 1 {
+            quote! { #(#wait_arms)*.await }
+        } else {
+            quote! {
+                match #select_fn(
+                    #(#wait_arms),*
+                ).await {
+                    #(#et::#variants(val) => val,)*
+                }
             }
-        }
+        };
+
+        let apply_arms: Vec<_> = field_names
+            .iter()
+            .map(|field| {
+                quote! {
+                    #enum_name::#field(val) => { module.#field = val; }
+                }
+            })
+            .collect();
+
+        let apply_block = quote! {
+            match pending {
+                #(#apply_arms)*
+            }
+        };
+
+        (wait_expr, apply_block)
     } else {
         let first6_deps = &deps[0..6];
         let first6_rcv = &receiver_names[0..6];
@@ -180,84 +233,106 @@ fn generate_select_block(deps: &[Dependency], receiver_names: &[Ident]) -> Token
         let rest_rcv = &receiver_names[6..];
         let rest_n = rest_deps.len();
 
+        let first6_fields: Vec<&Ident> = first6_deps.iter().map(|d| &d.field_name).collect();
+        let rest_fields: Vec<&Ident> = rest_deps.iter().map(|d| &d.field_name).collect();
+
+        let inner_a_arms: Vec<_> = first6_fields
+            .iter()
+            .zip(first6_rcv.iter())
+            .map(|(field, rcv)| {
+                quote! {
+                    async { #enum_name::#field(#rcv.changed().await) }
+                }
+            })
+            .collect();
+
+        let inner_b_arms: Vec<_> = rest_fields
+            .iter()
+            .zip(rest_rcv.iter())
+            .map(|(field, rcv)| {
+                quote! {
+                    async { #enum_name::#field(#rcv.changed().await) }
+                }
+            })
+            .collect();
+
         let inner_a = quote! {
             embassy_futures::select::select6(
-                #(#first6_rcv.changed()),*
+                #(#inner_a_arms),*
             )
         };
 
         let inner_b = if rest_n == 1 {
-            let r = &rest_rcv[0];
-            quote! { #r.changed() }
+            quote! { #(#inner_b_arms)* }
         } else {
             let name = format_ident!("select{}", rest_n);
             quote! {
                 embassy_futures::select::#name(
-                    #(#rest_rcv.changed()),*
+                    #(#inner_b_arms),*
                 )
             }
         };
 
         let et6 = quote! { embassy_futures::select::Either6 };
         let variants6 = either_variants(6);
-        let first6_fields: Vec<&Ident> = first6_deps.iter().map(|d| &d.field_name).collect();
 
-        let inner_a_arms: Vec<_> = variants6
+        let flatten_a: Vec<_> = variants6
             .iter()
-            .zip(first6_fields.iter())
-            .map(|(variant, field)| {
+            .map(|variant| {
                 quote! {
-                    #et6::#variant(val) => {
-                        module.#field = val;
-                    }
+                    #et6::#variant(val) => val
                 }
             })
             .collect();
 
-        let inner_b_arms = if rest_n == 1 {
-            let field = &rest_deps[0].field_name;
-            quote! {
-                val => {
-                    module.#field = val;
+        let et_rest = either_type(rest_n);
+        let variants_rest = either_variants(rest_n);
+
+        let flatten_b: Vec<_> = variants_rest
+            .iter()
+            .map(|variant| {
+                quote! {
+                    #et_rest::#variant(val) => val
                 }
-            }
-        } else {
-            let et_rest = either_type(rest_n);
-            let variants_rest = either_variants(rest_n);
-            let rest_fields: Vec<&Ident> = rest_deps.iter().map(|d| &d.field_name).collect();
+            })
+            .collect();
 
-            let arms: Vec<_> = variants_rest
-                .iter()
-                .zip(rest_fields.iter())
-                .map(|(variant, field)| {
-                    quote! {
-                        #et_rest::#variant(val) => {
-                            module.#field = val;
-                        }
-                    }
-                })
-                .collect();
-
-            quote! {
-                match inner_b {
-                    #(#arms)*
-                }
-            }
-        };
-
-        quote! {
+        let wait_expr = quote! {
             match embassy_futures::select::select(
                 #inner_a,
                 #inner_b,
             ).await {
                 embassy_futures::select::Either::First(inner_a) => match inner_a {
-                    #(#inner_a_arms)*
+                    #(#flatten_a,)*
                 },
-                embassy_futures::select::Either::Second(inner_b) => {
-                    #inner_b_arms
+                embassy_futures::select::Either::Second(inner_b) => match inner_b {
+                    #(#flatten_b,)*
                 }
             }
-        }
+        };
+
+        let apply_arms: Vec<_> = field_names
+            .iter()
+            .map(|field| {
+                quote! {
+                    #enum_name::#field(val) => { module.#field = val; }
+                }
+            })
+            .collect();
+
+        let apply_block = quote! {
+            match pending {
+                #(#apply_arms)*
+            }
+        };
+
+        (wait_expr, apply_block)
+    };
+
+    SelectParts {
+        enum_def,
+        wait_expr,
+        apply_block,
     }
 }
 
@@ -300,9 +375,14 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
 
         let watch_paths: Vec<Path> = deps.iter().map(|d| d.watch_path.clone()).collect();
 
-        let select_block = generate_select_block(&deps, &receiver_names);
+        let select_parts = generate_select_parts(&struct_name, &deps, &receiver_names);
+        let enum_def = &select_parts.enum_def;
+        let wait_expr = &select_parts.wait_expr;
+        let apply_block = &select_parts.apply_block;
 
         quote! {
+            #enum_def
+
             impl #struct_name {
                 pub fn spawn_primary_task(
                     mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>,
@@ -322,12 +402,12 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                 )*
 
                 loop {
-                    {
-                        let mut module = mutex.lock().await;
-                        #select_block
-                        if let Err(e) = common::module::Module::update(&mut *module).await {
-                            defmt::error!("Module update error: {}", e);
-                        }
+                    let pending = #wait_expr;
+
+                    let mut module = mutex.lock().await;
+                    #apply_block
+                    if let Err(e) = common::module::Module::update(&mut *module).await {
+                        defmt::error!("Module update error: {}", e);
                     }
                 }
             }
@@ -358,18 +438,75 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     };
 
+    let ready_name = format_ident!("{}_READY", to_screaming_snake_case(&struct_name.to_string()));
+    let ready_task_name = format_ident!("{}_ready_task", to_snake_case(&struct_name.to_string()));
+
+    let ready_signal_and_methods = quote! {
+        pub static #ready_name: embassy_sync::signal::Signal<common::PlatformMutex, ()> = embassy_sync::signal::Signal::new();
+
+        impl #struct_name {
+            pub fn signal_ready() {
+                #ready_name.signal(());
+            }
+
+            pub async fn wait_ready() {
+                #ready_name.wait().await;
+            }
+        }
+    };
+
+    let ready_task_and_spawn = if has_submodules {
+        let sub_waits: Vec<_> = submodules
+            .iter()
+            .map(|sub| {
+                let ty = &sub.type_path;
+                quote! { #ty::wait_ready() }
+            })
+            .collect();
+
+        let n = sub_waits.len();
+        let join_call = if n == 1 {
+            let w = &sub_waits[0];
+            quote! { #w }
+        } else if n == 2 {
+            let w0 = &sub_waits[0];
+            let w1 = &sub_waits[1];
+            quote! { embassy_futures::join::join(#w0, #w1) }
+        } else {
+            let name = format_ident!("join{}", n);
+            quote! { embassy_futures::join::#name(#(#sub_waits),*) }
+        };
+
+        quote! {
+            #[embassy_executor::task]
+            async fn #ready_task_name() {
+                #join_call.await;
+                #struct_name::signal_ready();
+            }
+        }
+    } else {
+        quote! {}
+    };
+
     let spawnable_impl = if skip_spawnable {
         quote! {}
     } else if has_deps {
         let submodule_spawns: Vec<_> = submodules
             .iter()
             .map(|sub| {
+                let field = &sub.field_name;
                 quote! {
                     use common::module::Spawnable;
-                    module.#sub.spawn_tasks(spawner);
+                    module.#field.spawn_tasks(spawner);
                 }
             })
             .collect();
+
+        let ready_task_spawn = if has_submodules {
+            quote! { spawner.spawn(#ready_task_name().unwrap()); }
+        } else {
+            quote! {}
+        };
 
         quote! {
             impl common::module::Spawnable for #struct_name {
@@ -381,6 +518,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     let mut module = mutex.try_lock().unwrap();
                     Self::spawn_primary_task(mutex, spawner);
                     #(#submodule_spawns)*
+                    #ready_task_spawn
                 }
             }
         }
@@ -388,8 +526,9 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         let submodule_spawns: Vec<_> = submodules
             .iter()
             .map(|sub| {
+                let field = &sub.field_name;
                 quote! {
-                    self.#sub.spawn_tasks(spawner);
+                    self.#field.spawn_tasks(spawner);
                 }
             })
             .collect();
@@ -398,6 +537,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             impl common::module::Spawnable for #struct_name {
                 fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
                     #(#submodule_spawns)*
+                    spawner.spawn(#ready_task_name().unwrap());
                 }
             }
         }
@@ -410,12 +550,145 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     let expanded = quote! {
         #input_stripped
 
+        #ready_signal_and_methods
+
         #module_impl
 
         #task_and_spawn_primary
+
+        #ready_task_and_spawn
 
         #spawnable_impl
     };
 
     TokenStream::from(expanded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syn::parse_quote;
+
+    fn make_dep(field: &str, ty: syn::Type) -> Dependency {
+        Dependency {
+            field_name: format_ident!("{}", field),
+            field_type: ty,
+            watch_path: parse_quote!(TEST_PATH),
+        }
+    }
+
+    #[test]
+    fn test_single_dep_generates_correct_enum() {
+        let deps = vec![make_dep("mode", parse_quote!(Mode))];
+        let receivers = vec![format_ident!("mode_rcv")];
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let enum_str = parts.enum_def.to_string();
+
+        assert!(enum_str.contains("TestModuleDepChange"), "enum name should be TestModuleDepChange");
+        assert!(enum_str.contains("mode"), "enum should have mode variant");
+        assert!(enum_str.contains("Mode"), "enum variant should wrap Mode type");
+    }
+
+    #[test]
+    fn test_two_deps_generates_select() {
+        let deps = vec![
+            make_dep("mode", parse_quote!(Mode)),
+            make_dep("frequency", parse_quote!(u32)),
+        ];
+        let receivers = vec![format_ident!("mode_rcv"), format_ident!("freq_rcv")];
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let wait_str = parts.wait_expr.to_string();
+
+        assert!(wait_str.contains("select"), "should use select for 2 deps");
+        assert!(wait_str.contains("mode_rcv"), "should reference mode_rcv");
+        assert!(wait_str.contains("freq_rcv"), "should reference freq_rcv");
+        assert!(wait_str.contains("changed"), "should call changed()");
+    }
+
+    #[test]
+    fn test_six_deps_uses_select6() {
+        let deps = vec![
+            make_dep("a", parse_quote!(u8)),
+            make_dep("b", parse_quote!(u8)),
+            make_dep("c", parse_quote!(u8)),
+            make_dep("d", parse_quote!(u8)),
+            make_dep("e", parse_quote!(u8)),
+            make_dep("f", parse_quote!(u8)),
+        ];
+        let receivers: Vec<Ident> = deps.iter().map(|d| format_ident!("{}_rcv", d.field_name)).collect();
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let wait_str = parts.wait_expr.to_string();
+
+        assert!(wait_str.contains("select6"), "should use select6 for 6 deps");
+    }
+
+    #[test]
+    fn test_seven_deps_uses_nested_select() {
+        let deps = vec![
+            make_dep("a", parse_quote!(u8)),
+            make_dep("b", parse_quote!(u8)),
+            make_dep("c", parse_quote!(u8)),
+            make_dep("d", parse_quote!(u8)),
+            make_dep("e", parse_quote!(u8)),
+            make_dep("f", parse_quote!(u8)),
+            make_dep("g", parse_quote!(u8)),
+        ];
+        let receivers: Vec<Ident> = deps.iter().map(|d| format_ident!("{}_rcv", d.field_name)).collect();
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let wait_str = parts.wait_expr.to_string();
+
+        assert!(wait_str.contains("select6"), "should use select6 for first 6");
+        assert!(wait_str.contains("Either"), "should use Either for nesting");
+    }
+
+    #[test]
+    fn test_apply_block_assigns_to_module_fields() {
+        let deps = vec![
+            make_dep("mode", parse_quote!(Mode)),
+            make_dep("frequency", parse_quote!(u32)),
+        ];
+        let receivers = vec![format_ident!("mode_rcv"), format_ident!("freq_rcv")];
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let apply_str = parts.apply_block.to_string();
+
+        assert!(apply_str.contains("pending"), "should match on pending");
+        assert!(apply_str.contains("module"), "should assign to module");
+        assert!(apply_str.contains("mode"), "should handle mode variant");
+        assert!(apply_str.contains("frequency"), "should handle frequency variant");
+    }
+
+    #[test]
+    fn test_mutex_not_in_wait_expression() {
+        let deps = vec![make_dep("mode", parse_quote!(Mode))];
+        let receivers = vec![format_ident!("mode_rcv")];
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let wait_str = parts.wait_expr.to_string();
+
+        assert!(!wait_str.contains("mutex"), "wait expression should not reference mutex");
+        assert!(!wait_str.contains("lock"), "wait expression should not lock mutex");
+    }
+
+    #[test]
+    fn test_mutex_in_apply_block() {
+        let deps = vec![make_dep("mode", parse_quote!(Mode))];
+        let receivers = vec![format_ident!("mode_rcv")];
+        let struct_name = format_ident!("TestModule");
+
+        let parts = generate_select_parts(&struct_name, &deps, &receivers);
+        let apply_str = parts.apply_block.to_string();
+
+        assert!(apply_str.contains("module"), "apply block should reference module (from mutex)");
+    }
 }

@@ -68,6 +68,7 @@ async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) 
                 let mut pc = mutex.lock().await;
                 match pc.read_power_telemetry().await {
                     Ok(telemetry) => {
+                        pc.update_3v3_rail(telemetry.rail_3v3_voltage_mv).await;
                         if let Some(reason) = pc.check_limits(&telemetry, &last_contract) {
                             pc.emergency_shutdown();
                             EMERGENCY_SHUTDOWN.sender().send(reason);

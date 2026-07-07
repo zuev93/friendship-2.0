@@ -65,9 +65,9 @@ where
         }
     }
 
-    /// Set a specific pin value in port values
+    /// Calcs a specific pin value in port values
     /// Returns updated (port0, port1) values
-    pub fn set_pin_value(
+    pub fn calc_pin_value(
         &self,
         port0: u8,
         port1: u8,

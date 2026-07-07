@@ -9,6 +9,9 @@ use crate::app::{
     types::{Band, Frequency, SweepRequest},
 };
 
+const MIN_FREQ: Frequency = 0;
+const MAX_FREQ: Frequency = 50_000_000;
+
 pub enum BandCommand {
     Up,
     Down,
@@ -31,7 +34,6 @@ pub async fn frequency_arbiter_task() {
     let mut user_freq = current_frequency;
     let mut sweep_active = false;
 
-    let mut last_signaled_band = current_band;
     let mut sweep_request_rcv = SWEEP_REQUEST.receiver().unwrap();
 
     loop {
@@ -45,32 +47,22 @@ pub async fn frequency_arbiter_task() {
             Either3::First(cmd) => {
                 match cmd {
                     FrequencyCommand::Delta(delta) => {
-                        current_frequency = current_frequency.saturating_add_signed(delta);
-
-                        if current_frequency > current_band.upper_frequency() {
-                            current_band = current_band.next();
-                            current_frequency = current_band.lower_frequency();
-                        } else if current_frequency < current_band.lower_frequency() {
-                            current_band = current_band.prev();
-                            current_frequency = current_band.upper_frequency();
-                        }
+                        current_frequency = current_frequency
+                            .saturating_add_signed(delta)
+                            .max(MIN_FREQ)
+                            .min(MAX_FREQ);
                     }
                     FrequencyCommand::SetAbsolute(freq) => {
-                        current_frequency = freq;
-                        let target_band = find_band_for_frequency(freq);
-                        if let Some(band) = target_band {
-                            current_band = band;
-                        } else {
-                            current_frequency = current_frequency
-                                .max(current_band.lower_frequency())
-                                .min(current_band.upper_frequency());
-                        }
+                        current_frequency = freq.max(MIN_FREQ).min(MAX_FREQ);
                     }
                 }
 
-                if current_band != last_signaled_band {
-                    BAND.sender().send(current_band);
-                    last_signaled_band = current_band;
+                let target_band = find_band_for_frequency(current_frequency);
+                if let Some(band) = target_band {
+                    if band != current_band {
+                        current_band = band;
+                        BAND.sender().send(current_band);
+                    }
                 }
 
                 user_freq = current_frequency;
@@ -92,11 +84,7 @@ pub async fn frequency_arbiter_task() {
                     }
                 }
 
-                if current_band != last_signaled_band {
-                    BAND.sender().send(current_band);
-                    last_signaled_band = current_band;
-                }
-
+                BAND.sender().send(current_band);
                 user_freq = current_frequency;
                 FREQUENCY.sender().send(current_frequency);
             }

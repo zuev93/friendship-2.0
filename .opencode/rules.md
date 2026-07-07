@@ -40,6 +40,7 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 9. Write clean, working code following instructions exactly.
 10. **NEVER modify pin assignments without asking the user first**.
 11. Never use `let _` on `Result` - this silently ignores errors. Always handle `Result` explicitly via `match`, `if let Err(...)`, or `unwrap` with meaningful context.
+12. Never define free functions outside `impl` blocks. All functions must belong to a type (struct/enum). Use `fn name()` or `fn name(&self)` inside `impl`.
 
 ## Build Commands (CRITICAL)
 **User uses `cargo run -p druzhba-front-panel-controller` from workspace root for flashing and debugging.**

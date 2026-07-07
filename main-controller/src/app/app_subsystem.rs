@@ -40,17 +40,17 @@ impl AppSubsystem {
     pub fn init_subsystem(
         spawner: SendSpawner,
         cordic: &'static CordicMutex,
-        fmac_peri: Peri<'static, FMAC>,
+        _fmac_peri: Peri<'static, FMAC>,
     ) {
         static TONE_GENERATOR: StaticCell<Mutex<PlatformMutex, ToneGenerator>> = StaticCell::new();
         let mutex = TONE_GENERATOR.init(Mutex::new(ToneGenerator::new(cordic)));
 
         scheduler_monitor_task::spawn_tasks(spawner);
         spawner.spawn(stats_task().unwrap());
-        spawner.spawn(alc_task().unwrap());
+        // spawner.spawn(alc_task().unwrap());
         spawner.spawn(buttons_task().unwrap());
         spawner.spawn(encoder_task().unwrap());
-        spawner.spawn(sweep_scheduler_task().unwrap());
+        // spawner.spawn(sweep_scheduler_task().unwrap());
 
         spawner.spawn(mode_arbiter_task().unwrap());
         spawner.spawn(tone_arbiter_task().unwrap());
@@ -60,34 +60,35 @@ impl AppSubsystem {
         spawner.spawn(if_gain_mode_arbiter_task().unwrap());
         spawner.spawn(rf_gain_mode_arbiter_task().unwrap());
         spawner.spawn(clarifier_mode_arbiter_task().unwrap());
-        spawner.spawn(nb_arbiter_task().unwrap());
-        spawner.spawn(nr_arbiter_task().unwrap());
-        spawner.spawn(anf_arbiter_task().unwrap());
-        spawner.spawn(dsp_filter_arbiter_task().unwrap());
-        spawner.spawn(cw_peak_arbiter_task().unwrap());
-        spawner.spawn(audio_agc_arbiter_task().unwrap());
-        spawner.spawn(dsp_bandwidth_arbiter_task().unwrap());
-        spawner.spawn(dsp_shift_arbiter_task().unwrap());
-        spawner.spawn(cw_peak_width_arbiter_task().unwrap());
-        spawner.spawn(cw_pitch_arbiter_task().unwrap());
-        spawner.spawn(tx_eq_arbiter_task().unwrap());
-        spawner.spawn(rx_eq_arbiter_task().unwrap());
-        spawner.spawn(compression_arbiter_task().unwrap());
-        spawner.spawn(vox_arbiter_task().unwrap());
-        spawner.spawn(scan_arbiter_task().unwrap());
-        spawner.spawn(cw_keyer_arbiter_task().unwrap());
+        // spawner.spawn(nb_arbiter_task().unwrap());
+        // spawner.spawn(nr_arbiter_task().unwrap());
+        // spawner.spawn(anf_arbiter_task().unwrap());
+        // spawner.spawn(dsp_filter_arbiter_task().unwrap());
+        // spawner.spawn(cw_peak_arbiter_task().unwrap());
+        // spawner.spawn(audio_agc_arbiter_task().unwrap());
+        // spawner.spawn(dsp_bandwidth_arbiter_task().unwrap());
+        // spawner.spawn(dsp_shift_arbiter_task().unwrap());
+        // spawner.spawn(cw_peak_width_arbiter_task().unwrap());
+        // spawner.spawn(cw_pitch_arbiter_task().unwrap());
+        // spawner.spawn(tx_eq_arbiter_task().unwrap());
+        // spawner.spawn(rx_eq_arbiter_task().unwrap());
+        // spawner.spawn(compression_arbiter_task().unwrap());
+        // spawner.spawn(vox_arbiter_task().unwrap());
+        // spawner.spawn(scan_arbiter_task().unwrap());
+        // spawner.spawn(cw_keyer_arbiter_task().unwrap());
 
-        spawner.spawn(scan_task().unwrap());
-        spawner.spawn(volume_arbiter_task().unwrap());
-        spawner.spawn(microphone_arbiter_task().unwrap());
-        spawner.spawn(rf_power_arbiter_task().unwrap());
-        spawner.spawn(if_gain_arbiter_task().unwrap());
-        spawner.spawn(clarifier_value_arbiter_task().unwrap());
-        spawner.spawn(squelch_arbiter_task().unwrap());
-        spawner.spawn(nb_level_arbiter_task().unwrap());
-        spawner.spawn(nr_level_arbiter_task().unwrap());
+        // spawner.spawn(scan_task().unwrap());
+        // spawner.spawn(volume_arbiter_task().unwrap());
+        // spawner.spawn(microphone_arbiter_task().unwrap());
+        // spawner.spawn(rf_power_arbiter_task().unwrap());
+        // spawner.spawn(if_gain_arbiter_task().unwrap());
+        // spawner.spawn(clarifier_value_arbiter_task().unwrap());
+        // spawner.spawn(squelch_arbiter_task().unwrap());
+        // spawner.spawn(nb_level_arbiter_task().unwrap());
+        // spawner.spawn(nr_level_arbiter_task().unwrap());
 
-        tone_task::spawn(spawner, mutex);
-        audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
+        // tone_task::spawn(spawner, mutex);
+        // TODO: re-enable after fixing audio task stack overflow (~33KB needed, default 4KB)
+        // audio_task::spawn_tasks(spawner, mutex, cordic, fmac_peri);
     }
 }

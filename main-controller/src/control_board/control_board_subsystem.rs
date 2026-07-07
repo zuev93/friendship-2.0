@@ -119,12 +119,12 @@ impl ControlBoardSybstem {
             i2c_map.ina228_pa,
             i2c_map.ina228_3v3,
         );
-        let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
+        // let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
 
-        let fan = Fan::new(fan_tim, fan_pin);
+        // let fan = Fan::new(fan_tim, fan_pin);
 
         power_tasks::create_tasks(spawner, power_control);
-        audio_tasks::create_tasks(spawner, audio).await;
+        // audio_tasks::create_tasks(spawner, audio).await;
         ucpd_task::create_task(
             spawner,
             ucpd_peri,
@@ -134,18 +134,18 @@ impl ControlBoardSybstem {
             ucpd_tx_dma,
         );
 
-        fan_task::create_task(spawner, fan);
+        // fan_task::create_task(spawner, fan);
 
-        let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
-        watchdog_task::create_task(spawner, watchdog);
+        // let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
+        // watchdog_task::create_task(spawner, watchdog);
 
-        let paddle = CwPaddle::new(dit_pin, dah_pin);
-        cw_keyer_task::create_task(spawner, paddle);
+        // let paddle = CwPaddle::new(dit_pin, dah_pin);
+        // cw_keyer_task::create_task(spawner, paddle);
 
-        let ptt = PttButton::new(ptt_pin);
-        ptt_task::create_task(spawner, ptt);
+        // let ptt = PttButton::new(ptt_pin);
+        // ptt_task::create_task(spawner, ptt);
 
-        let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
-        usb_tasks::create_tasks(usb_spawner, usb);
+        // let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
+        // usb_tasks::create_tasks(usb_spawner, usb);
     }
 }

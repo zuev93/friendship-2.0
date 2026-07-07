@@ -70,11 +70,11 @@ impl FrontPanelSubsystem {
         );
         let bus = SPI_LINK.init(Mutex::new(control_bus_instance));
 
-        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
-        let audio = Audio::new(
-            bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b, sai_dma_a,
-            irqs,
-        );
+        // let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
+        // let audio = Audio::new(
+        //     bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b, sai_dma_a,
+        //     irqs,
+        // );
         let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Down, irqs);
         spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
 
@@ -91,6 +91,6 @@ impl FrontPanelSubsystem {
         spawner.spawn(power_menu_sender_task(bus).unwrap());
         spawner.spawn(cursor_task().unwrap());
         spawner.spawn(crash_info_sender_task(bus).unwrap());
-        audio_tasks::create_tasks(spawner, audio).await;
+        // audio_tasks::create_tasks(spawner, audio).await;
     }
 }
