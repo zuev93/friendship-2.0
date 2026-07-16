@@ -155,43 +155,47 @@ impl HfAmp {
     async fn init(&mut self) -> Result<(), HfAmpError> {
         common::log_info!(mod: "HfAmp", "I2C probe start");
 
-        self.adc.init().await.map_err(|_| {
-            common::log_error!(mod: "HfAmp", "ADS1015 init failed");
-            HfAmpError::AdcRead
-        })?;
+        let result = async {
+            self.adc.init().await.map_err(|_| {
+                common::log_error!(mod: "HfAmp", "ADS1015 init failed");
+                HfAmpError::AdcRead
+            })?;
 
-        let driver_raw = self.adc.read_ain0().await.map_err(|_| {
-            common::log_error!(mod: "HfAmp", "ADS1015 AIN0 read failed");
-            HfAmpError::AdcRead
-        })?;
-        let final_raw = self.adc.read_ain1().await.map_err(|_| {
-            common::log_error!(mod: "HfAmp", "ADS1015 AIN1 read failed");
-            HfAmpError::AdcRead
-        })?;
+            let driver_raw = self.adc.read_ain0().await.map_err(|_| {
+                common::log_error!(mod: "HfAmp", "ADS1015 AIN0 read failed");
+                HfAmpError::AdcRead
+            })?;
+            let final_raw = self.adc.read_ain1().await.map_err(|_| {
+                common::log_error!(mod: "HfAmp", "ADS1015 AIN1 read failed");
+                HfAmpError::AdcRead
+            })?;
 
-        self.dac.fast_write([0, 0, 0, 0]).await.map_err(|_| {
-            common::log_error!(mod: "HfAmp", "MCP4728 write failed");
-            HfAmpError::DacWrite
-        })?;
+            self.dac.fast_write([0, 0, 0, 0]).await.map_err(|_| {
+                common::log_error!(mod: "HfAmp", "MCP4728 write failed");
+                HfAmpError::DacWrite
+            })?;
 
-        let (driver_c, driver_v, driver_r) =
-            Self::raw_to_celsius_detail(driver_raw, self.cordic);
-        let (final_c, final_v, final_r) = Self::raw_to_celsius_detail(final_raw, self.cordic);
-        common::log_info!(
-            mod: "HfAmp",
-            "I2C OK DAC+ADC driver={}C ({}mV {}ohm) final={}C ({}mV {}ohm) raw={}/{}",
-            driver_c,
-            (driver_v * 1000.0) as i32,
-            driver_r as i32,
-            final_c,
-            (final_v * 1000.0) as i32,
-            final_r as i32,
-            driver_raw,
-            final_raw
-        );
+            let (driver_c, driver_v, driver_r) =
+                Self::raw_to_celsius_detail(driver_raw, self.cordic);
+            let (final_c, final_v, final_r) = Self::raw_to_celsius_detail(final_raw, self.cordic);
+            common::log_info!(
+                mod: "HfAmp",
+                "I2C OK DAC+ADC driver={}C ({}mV {}ohm) final={}C ({}mV {}ohm) raw={}/{}",
+                driver_c,
+                (driver_v * 1000.0) as i32,
+                driver_r as i32,
+                final_c,
+                (final_v * 1000.0) as i32,
+                final_r as i32,
+                driver_raw,
+                final_raw
+            );
+            Ok(())
+        }
+        .await;
 
         Self::signal_ready();
-        Ok(())
+        result
     }
 
     async fn update(&mut self, change: HfAmpDepChange) -> Result<(), HfAmpError> {

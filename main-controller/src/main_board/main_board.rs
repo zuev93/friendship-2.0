@@ -46,6 +46,10 @@ impl MainBoard {
         MAIN_BOARD_READY.signal(());
     }
 
+    pub fn reset_ready() {
+        MAIN_BOARD_READY.reset();
+    }
+
     pub async fn wait_ready() {
         MAIN_BOARD_READY.wait().await;
     }
@@ -112,6 +116,25 @@ impl common::module::Module for MainBoard {
 
 impl common::module::Spawnable for MainBoard {
     fn spawn_tasks(self, spawner: SendSpawner) {
-        Self::signal_ready();
+        spawner.spawn(main_board_ready_task().unwrap());
+    }
+}
+
+#[cfg(target_os = "none")]
+#[embassy_executor::task]
+async fn main_board_ready_task() {
+    use crate::app::events::MODE;
+    use crate::app::types::Mode;
+
+    let mut mode_rx = MODE.receiver().unwrap();
+    let mut prev = Mode::Booting;
+    loop {
+        let mode = mode_rx.changed().await;
+        if matches!(mode, Mode::WarmUp)
+            && matches!(prev, Mode::StandBy | Mode::Booting)
+        {
+            MainBoard::signal_ready();
+        }
+        prev = mode;
     }
 }

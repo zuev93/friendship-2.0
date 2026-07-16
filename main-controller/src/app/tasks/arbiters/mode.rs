@@ -11,8 +11,6 @@ use embassy_futures::select::{select, Either};
 use crate::app::events::{
     FRONT_PANEL_READY, MODE, MODE_CMD, POWER_READY,
 };
-#[cfg(target_os = "none")]
-use crate::hardware::HARDWARE_READY;
 use crate::app::types::Mode;
 
 pub enum ModeCommand {
@@ -68,7 +66,7 @@ pub async fn mode_arbiter_task() {
             Mode::WarmUp => {
                 match select(
                     MODE_CMD.wait(),
-                    HARDWARE_READY.wait(),
+                    crate::hardware::Hardware::wait_ready(),
                 )
                 .await
                 {
@@ -77,7 +75,7 @@ pub async fn mode_arbiter_task() {
                         c
                     }
                     Either::Second(_) => {
-                        common::log_debug!(mod: "Mode", "Hardware ready - transitioning to RX");
+                        common::log_info!(mod: "Mode", "Hardware ready - transitioning to RX");
                         ModeCommand::SetRx
                     }
                 }
@@ -113,6 +111,11 @@ pub async fn mode_arbiter_task() {
         let new_mode = match cmd {
             ModeCommand::PowerToggle => {
                 if mode == Mode::StandBy {
+                    crate::hardware::Hardware::reset_ready();
+                    crate::main_board::MainBoard::reset_ready();
+                    crate::peripherals::Peripherals::reset_ready();
+                    crate::peripherals::modules::lpf::Lpf::reset_ready();
+                    crate::peripherals::modules::hf_amp::HfAmp::reset_ready();
                     Mode::WarmUp
                 } else {
                     Mode::StandBy

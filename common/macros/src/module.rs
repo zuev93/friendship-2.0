@@ -498,6 +498,10 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                 #ready_name.signal(());
             }
 
+            pub fn reset_ready() {
+                #ready_name.reset();
+            }
+
             pub async fn wait_ready() {
                 #ready_name.wait().await;
             }
@@ -530,8 +534,10 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             #[cfg(target_os = "none")]
             #[embassy_executor::task]
             async fn #ready_task_name() {
-                #join_call.await;
-                <#struct_name #type_generics>::signal_ready();
+                loop {
+                    #join_call.await;
+                    <#struct_name #type_generics>::signal_ready();
+                }
             }
         }
     } else {

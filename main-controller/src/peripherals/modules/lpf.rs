@@ -226,23 +226,28 @@ impl Lpf {
     }
 
     async fn initialize(&mut self) -> Result<(), LpfError> {
-        embassy_time::Timer::after_millis(15).await;
-        self.gpio.init().await.map_err(LpfError::GpioInit)?;
-        self.adc.init().await.map_err(LpfError::AdcRead)?;
+        let result = async {
+            embassy_time::Timer::after_millis(15).await;
+            self.gpio.init().await.map_err(LpfError::GpioInit)?;
+            self.adc.init().await.map_err(LpfError::AdcRead)?;
 
-        self.gpio
-            .set_port_direction(TcaPort::Port0, 0x00)
-            .await
-            .map_err(LpfError::GpioWrite)?;
-        self.gpio
-            .set_port_direction(TcaPort::Port1, 0x00)
-            .await
-            .map_err(LpfError::GpioWrite)?;
+            self.gpio
+                .set_port_direction(TcaPort::Port0, 0x00)
+                .await
+                .map_err(LpfError::GpioWrite)?;
+            self.gpio
+                .set_port_direction(TcaPort::Port1, 0x00)
+                .await
+                .map_err(LpfError::GpioWrite)?;
 
-        self.last_port0 = 0xFF;
-        self.last_port1 = 0xFF;
+            self.last_port0 = 0xFF;
+            self.last_port1 = 0xFF;
+            Ok(())
+        }
+        .await;
+
         Self::signal_ready();
-        Ok(())
+        result
     }
 
     async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), LpfError> {
