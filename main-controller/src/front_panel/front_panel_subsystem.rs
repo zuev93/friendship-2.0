@@ -76,6 +76,8 @@ impl FrontPanelSubsystem {
         //     irqs,
         // );
         let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Down, irqs);
+        common::log::init_source(common::log::Source::Main);
+        crate::log_task::load_and_spawn(spawner, bus).await;
         spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
 
         spawner.spawn(mode_led_task(bus).unwrap());

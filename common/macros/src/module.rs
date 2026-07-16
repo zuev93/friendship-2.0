@@ -408,8 +408,8 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
 
                     let mut module = mutex.lock().await;
                     #apply_block
-                    if let Err(e) = common::module::Module::update(&mut *module).await {
-                        defmt::error!("Module update error: {}", e);
+                    if let Err(_e) = common::module::Module::update(&mut *module).await {
+                        common::log_error!(mod: "Mod", "update error");
                     }
                 }
             }

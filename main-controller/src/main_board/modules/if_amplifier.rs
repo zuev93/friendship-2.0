@@ -273,7 +273,7 @@ mod firmware {
                 let rssi_data = match mutex.lock().await.read_rssi().await {
                     Ok(data) => data,
                     Err(e) => {
-                        defmt::error!("RSSI read error: {}", e);
+                        common::log_error!(mod: "IfAmp", "RSSI read error");
                         continue;
                     }
                 };

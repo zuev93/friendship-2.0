@@ -6,7 +6,7 @@ pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMu
 #[cfg(not(target_os = "none"))]
 pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 
-#[cfg(all(not(target_arch = "arm"), not(test)))]
+#[cfg(not(target_os = "none"))]
 mod host_stubs {
     #[export_name = "_defmt_panic"]
     fn defmt_panic() -> ! {
@@ -27,6 +27,17 @@ mod host_stubs {
 
     #[export_name = "_defmt_timestamp"]
     fn defmt_timestamp(_fmt: defmt::Formatter<'_>, _timestamp: u64) {}
+
+    #[export_name = "__pender"]
+    fn pender(_arg: *mut core::ffi::c_void) {}
+
+    #[export_name = "_embassy_time_now"]
+    fn embassy_time_now() -> u64 {
+        0
+    }
+
+    #[export_name = "_embassy_time_schedule_wake"]
+    fn embassy_time_schedule_wake(_at: u64, _ctx: *mut u8) {}
 
     #[export_name = "__DEFMT_MARKER_TRACE_START"]
     static DEFMT_MARKER_TRACE_START: u32 = 0;
@@ -52,6 +63,7 @@ mod host_stubs {
 
 pub mod drivers;
 pub mod error;
+pub mod log;
 pub mod module;
 pub mod protocol_types;
 pub mod spi_protocol;

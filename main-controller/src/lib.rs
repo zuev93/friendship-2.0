@@ -97,7 +97,10 @@ pub mod front_panel;
 mod fault_handler;
 #[cfg(target_os = "none")]
 pub mod mpu;
+#[cfg(target_os = "none")]
+pub mod log_task;
 
+pub mod log_store;
 pub mod control_board;
 pub mod peripherals;
 pub mod main_board;

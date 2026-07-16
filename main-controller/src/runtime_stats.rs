@@ -108,6 +108,7 @@ pub enum TaskId {
     AgcModeLed,
 
     StatsTask,
+    LogTask,
     Watchdog,
 
     COUNT,

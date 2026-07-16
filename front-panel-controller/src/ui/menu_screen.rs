@@ -6,13 +6,40 @@ use embedded_graphics::{
     text::Text,
 };
 
-use crate::state::menu::MenuScreen;
-use crate::ui::{BLACK, BLUE, DARK_GRAY, DIM_WHITE, GRAY, WHITE};
+use crate::state::menu::{MenuItemTone, MenuScreen};
+use crate::ui::{BLACK, BLUE, DARK_GRAY, DIM_WHITE, GRAY, ORANGE, RED, WHITE, YELLOW};
 
 const TITLE_HEIGHT: i32 = 14;
 const ITEM_HEIGHT: i32 = 14;
 const DISPLAY_WIDTH: u32 = 240;
 const DISPLAY_HEIGHT: u32 = 135;
+
+fn tone_color(tone: MenuItemTone, selected: bool) -> Rgb565 {
+    match tone {
+        MenuItemTone::Normal => {
+            if selected {
+                WHITE
+            } else {
+                DIM_WHITE
+            }
+        }
+        MenuItemTone::Warn => {
+            if selected {
+                YELLOW
+            } else {
+                ORANGE
+            }
+        }
+        MenuItemTone::Error => RED,
+        MenuItemTone::Bsod => {
+            if selected {
+                WHITE
+            } else {
+                Rgb565::new(31, 20, 20)
+            }
+        }
+    }
+}
 
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, screen: &MenuScreen) {
     let _ = Rectangle::new(Point::zero(), Size::new(DISPLAY_WIDTH, DISPLAY_HEIGHT))
@@ -31,8 +58,6 @@ pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, screen: &MenuScreen)
         .draw(target)
         .ok();
 
-    let normal_style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-    let selected_style = MonoTextStyle::new(&FONT_6X10, WHITE);
     let value_style = MonoTextStyle::new(&FONT_6X10, GRAY);
 
     let max_visible = ((DISPLAY_HEIGHT as i32 - TITLE_HEIGHT) / ITEM_HEIGHT) as u8;
@@ -53,8 +78,9 @@ pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, screen: &MenuScreen)
         }
 
         let y = TITLE_HEIGHT + row * ITEM_HEIGHT;
+        let selected = idx == screen.cursor;
 
-        if idx == screen.cursor {
+        if selected {
             let _ = Rectangle::new(
                 Point::new(0, y),
                 Size::new(DISPLAY_WIDTH, ITEM_HEIGHT as u32),
@@ -63,29 +89,41 @@ pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, screen: &MenuScreen)
             .draw(target);
         }
 
-        let style = if idx == screen.cursor {
-            selected_style
-        } else {
-            normal_style
-        };
+        let style = MonoTextStyle::new(&FONT_6X10, tone_color(item.tone, selected));
 
-        Text::new(item.label, Point::new(4, y + 10), style)
-            .draw(target)
-            .ok();
-
-        if item.is_submenu {
-            Text::new(">", Point::new(232, y + 10), style)
+        if item.label.is_empty() && !item.value.is_empty() {
+            Text::new(&item.value, Point::new(4, y + 10), style)
                 .draw(target)
                 .ok();
-        } else if !item.value.is_empty() {
-            let val_width = item.value.len() as i32 * 6;
-            Text::new(
-                &item.value,
-                Point::new(DISPLAY_WIDTH as i32 - val_width - 4, y + 10),
-                value_style,
-            )
-            .draw(target)
-            .ok();
+        } else {
+            Text::new(item.label, Point::new(4, y + 10), style)
+                .draw(target)
+                .ok();
+
+            if item.is_submenu {
+                Text::new(">", Point::new(232, y + 10), style)
+                    .draw(target)
+                    .ok();
+            } else if !item.value.is_empty() {
+                let val_width = item.value.len() as i32 * 6;
+                let val_color = if item.tone == MenuItemTone::Normal {
+                    GRAY
+                } else {
+                    tone_color(item.tone, selected)
+                };
+                let val_style = MonoTextStyle::new(&FONT_6X10, val_color);
+                Text::new(
+                    &item.value,
+                    Point::new(DISPLAY_WIDTH as i32 - val_width - 4, y + 10),
+                    if item.tone == MenuItemTone::Normal {
+                        value_style
+                    } else {
+                        val_style
+                    },
+                )
+                .draw(target)
+                .ok();
+            }
         }
     }
 }

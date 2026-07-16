@@ -23,7 +23,8 @@ fn defmt_panic() -> ! {
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
-    defmt::info!("HELLO WORLD - STARTING");
+    druzhba_common::log::init_source(druzhba_common::log::Source::Front);
+    druzhba_common::log_info!(mod: "Boot", "HELLO WORLD - STARTING");
 
     let input_state = INPUT_STATE.init(InputState::new());
 

@@ -15,7 +15,7 @@ use crate::{
     control_board::modules::power_control::PowerControl,
     runtime_stats::TaskId,
 };
-use common::error::{error, BsodError, BSOD};
+use common::error::BsodError;
 use druzhba_macros::instrumented;
 
 const TELEMETRY_PERIOD: Duration = Duration::from_millis(50);
@@ -35,10 +35,10 @@ async fn power_control_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) 
     let mut mode_rcv = MODE.receiver().unwrap();
     loop {
         let mode = mode_rcv.changed().await;
-        if let Err(e) = mutex.lock().await.set_mode(mode).await {
-            error(e).await;
+        if let Err(_e) = mutex.lock().await.set_mode(mode).await {
+            common::log_error!(mod: "Power", "set_mode failed");
             if mode == Mode::Booting {
-                BSOD.signal(BsodError::PowerInitFailed);
+                common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
             }
         } else if mode == Mode::Booting {
             POWER_READY.signal(());
@@ -74,33 +74,35 @@ async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) 
                             EMERGENCY_SHUTDOWN.sender().send(reason);
                             match reason {
                                 EmergencyReason::VbusOvercurrent => {
-                                    error("Emergency: VBUS overcurrent").await;
+                                    common::log_error!(mod: "Power", "Emergency: VBUS overcurrent");
                                 }
                                 EmergencyReason::PaOvercurrent => {
-                                    error("Emergency: PA overcurrent outside TX").await;
+                                    common::log_error!(mod: "Power", "Emergency: PA overcurrent outside TX");
                                 }
                                 EmergencyReason::Thermal => {
-                                    error("Emergency: thermal shutdown").await;
+                                    common::log_error!(mod: "Power", "Emergency: thermal shutdown");
                                 }
                                 EmergencyReason::VswrCritical => {
-                                    error("Emergency: VSWR critical").await;
+                                    common::log_error!(mod: "Power", "Emergency: VSWR critical");
                                 }
                                 EmergencyReason::VbusUndervoltage => {
-                                    error("Emergency: VBUS undervoltage").await;
+                                    common::log_error!(mod: "Power", "Emergency: VBUS undervoltage");
                                 }
                             }
                         }
                         POWER_TELEMETRY.sender().send(telemetry);
                     }
-                    Err(e) => error(e).await,
+                    Err(_e) => {
+                        common::log_error!(mod: "Power", "telemetry read failed");
+                    }
                 }
             }
             Either4::Second(_) => {
                 let mut pc = mutex.lock().await;
                 match pc.read_pa_current_ma().await {
                     Ok(current) => PA_CURRENT_READING.sender().send(current),
-                    Err(e) => {
-                        error(e).await;
+                    Err(_e) => {
+                        common::log_error!(mod: "Power", "PA current read failed");
                         PA_CURRENT_READING.sender().send(0);
                     }
                 }
@@ -112,8 +114,8 @@ async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) 
                 } else {
                     pc.set_pa_normal_mode().await
                 };
-                if let Err(e) = result {
-                    error(e).await;
+                if let Err(_e) = result {
+                    common::log_error!(mod: "Power", "PA mode set failed");
                 }
             }
             Either4::Fourth(contract) => {

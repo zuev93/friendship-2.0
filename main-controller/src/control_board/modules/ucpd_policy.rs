@@ -184,7 +184,7 @@ impl device_policy_manager::DevicePolicyManager for TransceiverPolicyManager {
     }
 
     async fn epr_mode_entry_failed(&mut self, _reason: DataEnterFailed) {
-        defmt::error!("[UCPD] EPR mode entry failed");
+        common::log_error!(mod: "UCPD", "EPR mode entry failed");
         self.epr_entry_requested = false;
     }
 }

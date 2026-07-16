@@ -20,7 +20,7 @@ impl Driver for UcpdSinkDriver<'_> {
         let result = self.pd_phy.receive(buffer).await;
         
         if let Err(ucpd::RxError::HardReset) = &result {
-            defmt::error!("[UCPD] Hard reset detected");
+            common::log_error!(mod: "UCPD", "Hard reset detected");
         }
         
         result.map_err(|err| match err {

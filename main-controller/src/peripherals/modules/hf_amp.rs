@@ -1,4 +1,4 @@
-use common::error::error;
+
 use embassy_time::Duration;
 use embassy_time::{Instant, Timer};
 
@@ -533,7 +533,7 @@ mod firmware {
                         .send(HfAmp::compute_thermal_constraint(&temps));
                     PA_TEMPERATURES.sender().send(temps);
                 }
-                Err(e) => defmt::error!("HfAmp thermal read error: {}", e),
+                Err(_e) => common::log_error!(mod: "HfAmp", "thermal read error"),
             }
 
             if hf.mode == Mode::Tx {
@@ -553,19 +553,19 @@ mod firmware {
             mutex.lock().await.emergency_off().await;
             match reason {
                 EmergencyReason::VbusOvercurrent => {
-                    error("HfAmp: emergency off - VBUS overcurrent");
+                    common::log_error!(mod: "HfAmp", "emergency off - VBUS overcurrent");
                 }
                 EmergencyReason::PaOvercurrent => {
-                    error("HfAmp: emergency off - PA overcurrent");
+                    common::log_error!(mod: "HfAmp", "emergency off - PA overcurrent");
                 }
                 EmergencyReason::Thermal => {
-                    error("HfAmp: emergency off - thermal");
+                    common::log_error!(mod: "HfAmp", "emergency off - thermal");
                 }
                 EmergencyReason::VswrCritical => {
-                    error("HfAmp: emergency off - VSWR critical");
+                    common::log_error!(mod: "HfAmp", "emergency off - VSWR critical");
                 }
                 EmergencyReason::VbusUndervoltage => {
-                    error("HfAmp: emergency off - VBUS undervoltage");
+                    common::log_error!(mod: "HfAmp", "emergency off - VBUS undervoltage");
                 }
             }
         }

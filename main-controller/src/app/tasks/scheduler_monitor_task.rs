@@ -20,13 +20,12 @@ pub async fn monitor_task() {
             0
         };
 
-        defmt::info!(
-            "CPU: {}.{:02}% (period {}ms, busy={}, total={})",
+        common::log_info!(
+            mod: "Mon",
+            "CPU: {}.{:02}% (period {}ms)",
             load_pct / 100,
             load_pct % 100,
-            elapsed_us / 1000,
-            busy_cycles,
-            total_cycles
+            elapsed_us / 1000
         );
     }
 }

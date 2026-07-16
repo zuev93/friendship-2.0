@@ -163,7 +163,7 @@ mod firmware {
                         NB_ACTIVE.sender().send(!active);
                     }
                     Err(e) => {
-                        defmt::error!("NB activity read error: {}", e);
+                        common::log_error!(mod: "Xtal", "NB activity read error");
                     }
                 }
             }

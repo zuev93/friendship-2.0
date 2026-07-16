@@ -1,4 +1,4 @@
-﻿use crate::consts::AUDIO_BUFFER_SIZE;
+use crate::consts::AUDIO_BUFFER_SIZE;
 use crate::cordic_math::{with_cordic, CordicMutex};
 
 const FFT_N: usize = AUDIO_BUFFER_SIZE;

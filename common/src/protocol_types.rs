@@ -1,3 +1,5 @@
+use crate::error::BsodError;
+use crate::log::{LogRecord, Severity, Source, MODULE_LEN, TEXT_LEN};
 use crate::spi_protocol::{PacketSerializable, PacketType, PACKET_SIZE};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -719,5 +721,93 @@ impl PacketSerializable for PowerMenuData {
             rail_3v3_current_ma,
             rail_3v3_power_mw,
         })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LogEvent {
+    pub record: LogRecord,
+}
+
+impl From<LogRecord> for LogEvent {
+    fn from(record: LogRecord) -> Self {
+        Self { record }
+    }
+}
+
+impl PacketSerializable for LogEvent {
+    const PACKET_TYPE: PacketType = PacketType::LogEvent;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = self.record.severity as u8;
+        payload[1] = self.record.source as u8;
+        payload[2..2 + MODULE_LEN].copy_from_slice(&self.record.module);
+        let up = self.record.uptime_secs.to_be_bytes();
+        payload[10] = up[0];
+        payload[11] = up[1];
+        payload[12] = up[2];
+        payload[13] = up[3];
+        payload[14..14 + TEXT_LEN].copy_from_slice(&self.record.text);
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 14 + TEXT_LEN {
+            return None;
+        }
+        let severity = Severity::from_u8(payload[0])?;
+        let source = Source::from_u8(payload[1])?;
+        let mut module = [0u8; MODULE_LEN];
+        module.copy_from_slice(&payload[2..2 + MODULE_LEN]);
+        let uptime_secs =
+            u32::from_be_bytes([payload[10], payload[11], payload[12], payload[13]]);
+        let mut text = [0u8; TEXT_LEN];
+        text.copy_from_slice(&payload[14..14 + TEXT_LEN]);
+        Some(Self {
+            record: LogRecord {
+                severity,
+                source,
+                module,
+                uptime_secs,
+                text,
+            },
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BsodEvent {
+    pub error: BsodError,
+    pub module: [u8; MODULE_LEN],
+}
+
+impl PacketSerializable for BsodEvent {
+    const PACKET_TYPE: PacketType = PacketType::BsodEvent;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = match self.error {
+            BsodError::FrontPanelInitFailed => 0,
+            BsodError::DisplayInitFailed => 1,
+            BsodError::MainBoardInitFailed => 2,
+            BsodError::PowerInitFailed => 3,
+            BsodError::Crash => 4,
+        };
+        payload[1..1 + MODULE_LEN].copy_from_slice(&self.module);
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 1 + MODULE_LEN {
+            return None;
+        }
+        let error = match payload[0] {
+            0 => BsodError::FrontPanelInitFailed,
+            1 => BsodError::DisplayInitFailed,
+            2 => BsodError::MainBoardInitFailed,
+            3 => BsodError::PowerInitFailed,
+            4 => BsodError::Crash,
+            _ => return None,
+        };
+        let mut module = [0u8; MODULE_LEN];
+        module.copy_from_slice(&payload[1..1 + MODULE_LEN]);
+        Some(Self { error, module })
     }
 }

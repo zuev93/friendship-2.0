@@ -1,6 +1,5 @@
 use crate::hardware::{BUSY_CYCLES, CPU_MHZ};
 use core::sync::atomic::Ordering;
-use druzhba_common::error::error;
 use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
@@ -22,16 +21,15 @@ pub async fn monitor_task() {
         };
 
         if load_pct / 100 > 90 {
-            error("CPU load is more than 90%").await;
+            druzhba_common::log_error!(mod: "Mon", "CPU load > 90%");
         }
 
-        defmt::info!(
-            "CPU: {}.{:02}% (period {}ms, busy={}, total={})",
+        druzhba_common::log_info!(
+            mod: "Mon",
+            "CPU: {}.{:02}% (period {}ms)",
             load_pct / 100,
             load_pct % 100,
-            elapsed_us / 1000,
-            busy_cycles,
-            total_cycles
+            elapsed_us / 1000
         );
     }
 }

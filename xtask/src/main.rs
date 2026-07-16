@@ -66,6 +66,19 @@ fn run_tests() -> bool {
             "--target",
             host_target(),
             "-p",
+            "druzhba-common",
+            "--lib",
+        ],
+    ) {
+        return false;
+    }
+    if !run(
+        "cargo",
+        &[
+            "test",
+            "--target",
+            host_target(),
+            "-p",
             "druzhba-front-panel-controller",
             "--no-default-features",
             "--test",

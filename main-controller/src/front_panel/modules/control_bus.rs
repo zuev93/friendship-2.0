@@ -73,7 +73,8 @@ impl ControlBus {
         match result {
             Ok(()) => Ok(rx_packet),
             Err(e) => {
-                defmt::error!("SPI error: {:?}", e);
+                common::log_error!(mod: "SPI", "bus error");
+                let _ = e;
                 Err(())
             }
         }

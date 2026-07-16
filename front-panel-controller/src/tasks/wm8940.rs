@@ -1,5 +1,4 @@
 use druzhba_common::drivers::wm8940::{Register, Wm8940};
-use druzhba_common::error::error;
 use embassy_executor::SendSpawner;
 use embassy_stm32::i2c::{self, I2c};
 use embassy_stm32::mode;
@@ -34,9 +33,8 @@ async fn wm8940_task(
                         Ok(_) => {
                             is_initialized = true;
                         }
-                        Err(e) => {
-                            defmt::error!("WM8940: init failed: {:?}", e);
-                            error("WM8940: init failed").await;
+                        Err(_e) => {
+                            druzhba_common::log_error!(mod: "WM8940", "init failed");
                             continue;
                         }
                     }
@@ -45,33 +43,29 @@ async fn wm8940_task(
                 let config = wm8940_signal.wait().await;
 
                 if config.enable {
-                    if let Err(e) = wm8940
+                    if let Err(_e) = wm8940
                         .set_volume(Register::DacVolume, config.dac_volume)
                         .await
                     {
-                        defmt::error!("WM8940: dac_volume failed: {:?}", e);
-                        error("WM8940: dac_volume failed").await
+                        druzhba_common::log_error!(mod: "WM8940", "dac_volume failed");
                     }
-                    if let Err(e) = wm8940
+                    if let Err(_e) = wm8940
                         .set_volume(Register::AdcVolume, config.adc_volume)
                         .await
                     {
-                        defmt::error!("WM8940: adc_volume failed: {:?}", e);
-                        error("WM8940: adc_volume failed").await;
+                        druzhba_common::log_error!(mod: "WM8940", "adc_volume failed");
                     }
                 } else {
-                    defmt::info!("WM8940: powering down");
-                    if let Err(e) = wm8940.power_down().await {
-                        defmt::error!("WM8940: power_down failed: {:?}", e);
-                        error("WM8940: power_down failed").await;
+                    druzhba_common::log_info!(mod: "WM8940", "powering down");
+                    if let Err(_e) = wm8940.power_down().await {
+                        druzhba_common::log_error!(mod: "WM8940", "power_down failed");
                     }
                 }
             }
             Mode::StandBy | Mode::Booting => {
                 if is_initialized {
-                    if let Err(e) = wm8940.power_down().await {
-                        defmt::error!("WM8940: power_down failed: {:?}", e);
-                        error("WM8940: power_down failed").await;
+                    if let Err(_e) = wm8940.power_down().await {
+                        druzhba_common::log_error!(mod: "WM8940", "power_down failed");
                     }
                     is_initialized = false;
                 }

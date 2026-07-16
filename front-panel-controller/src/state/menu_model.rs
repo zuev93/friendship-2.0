@@ -133,7 +133,7 @@ pub fn is_power_submenu(path: &heapless::Vec<u8, 4>) -> bool {
     path.len() == 1 && path[0] == 1
 }
 
-pub fn format_power_line(data: &PowerMenuData, kind: PowerLineKind) -> String<16> {
+pub fn format_power_line(data: &PowerMenuData, kind: PowerLineKind) -> String<40> {
     let (voltage_mv, current_ma, power_mw) = match kind {
         PowerLineKind::PdProfile => (data.pd_voltage_mv, data.pd_current_ma, data.pd_power_mw),
         PowerLineKind::Vbus => (
@@ -157,7 +157,7 @@ pub fn format_power_line(data: &PowerMenuData, kind: PowerLineKind) -> String<16
     let current_a = current_ma as f32 / 1000.0;
     let power_w = power_mw as f32 / 1000.0;
 
-    let mut s = String::new();
+    let mut s: String<40> = String::new();
     let _ = write!(s, "{:.1}V {:.2}A {:.1}W", voltage_v, current_a, power_w);
     s
 }
@@ -172,11 +172,7 @@ pub fn build_power_screen(state: &MenuState, data: PowerMenuData) -> MenuScreen 
             MenuItemKind::PowerLine(kind) => format_power_line(&data, *kind),
             _ => String::new(),
         };
-        let _ = views.push(MenuItemView {
-            label: item.label,
-            value,
-            is_submenu: false,
-        });
+        let _ = views.push(MenuItemView::normal(item.label, value, false));
     }
 
     MenuScreen {
@@ -204,10 +200,15 @@ pub fn build_screen(state: &MenuState, error_count: u32) -> MenuScreen {
             }
             MenuItemKind::PowerLine(_) => String::new(),
         };
+        let tone = match &item.kind {
+            MenuItemKind::ErrorLog if error_count > 0 => super::menu::MenuItemTone::Error,
+            _ => super::menu::MenuItemTone::Normal,
+        };
         let _ = views.push(MenuItemView {
             label: item.label,
             value,
             is_submenu,
+            tone,
         });
     }
 
@@ -219,20 +220,36 @@ pub fn build_screen(state: &MenuState, error_count: u32) -> MenuScreen {
     }
 }
 
-pub fn build_error_log_screen(state: &MenuState, entries: &[&'static str]) -> MenuScreen {
+pub fn build_error_log_screen(
+    state: &MenuState,
+    entries: &[druzhba_common::log::LogRecord],
+) -> MenuScreen {
+    use super::menu::MenuItemTone;
+    use druzhba_common::log::Severity;
+
     let mut views = heapless::Vec::new();
     if entries.is_empty() {
-        let _ = views.push(MenuItemView {
-            label: "No errors",
-            value: String::new(),
-            is_submenu: false,
-        });
+        let _ = views.push(MenuItemView::normal("No errors", String::new(), false));
     } else {
         for entry in entries.iter().rev() {
+            let mut line: String<64> = String::new();
+            entry.format_line(&mut line);
+            let mut value: String<40> = String::new();
+            let bytes = line.as_bytes();
+            let n = bytes.len().min(40);
+            for &b in &bytes[..n] {
+                let _ = value.push(b as char);
+            }
+            let tone = match entry.severity {
+                Severity::Warn => MenuItemTone::Warn,
+                Severity::Error => MenuItemTone::Error,
+                Severity::Bsod => MenuItemTone::Bsod,
+            };
             let _ = views.push(MenuItemView {
-                label: entry,
-                value: String::new(),
+                label: "",
+                value,
                 is_submenu: false,
+                tone,
             });
         }
     }

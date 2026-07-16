@@ -77,7 +77,7 @@ pub async fn mode_arbiter_task() {
                         c
                     }
                     Either::Second(_) => {
-                        defmt::debug!("Hardware ready - transitioning to RX");
+                        common::log_debug!(mod: "Mode", "Hardware ready - transitioning to RX");
                         ModeCommand::SetRx
                     }
                 }

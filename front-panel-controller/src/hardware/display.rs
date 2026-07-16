@@ -1,6 +1,6 @@
 use druzhba_common::{
     drivers::st7789::{Rotation, ST7789},
-    error, PlatformMutex,
+    PlatformMutex,
 };
 use embassy_stm32::{
     gpio::{Level, Output, OutputType, Pin, Speed},
@@ -177,7 +177,7 @@ impl Displays {
                     1 => "Display 2 init failed",
                     _ => "Display 3 init failed",
                 };
-                error::error(msg).await;
+                druzhba_common::log_error!(mod: "Disp", "{}", msg);
             }
         }
 

@@ -170,7 +170,7 @@ impl Lpf {
 
         if port0 != self.last_port0 || port1 != self.last_port1 {
             self.write_ports(port0, port1).await?;
-            defmt::debug!("Writing ports freq {} {} {}", port0, port1, self.frequency);
+            common::log_debug!(mod: "Lpf", "Writing ports freq {} {} {}", port0, port1, self.frequency);
             self.last_port0 = port0;
             self.last_port1 = port1;
         }
@@ -180,7 +180,7 @@ impl Lpf {
     pub async fn read_coupler_metrics(
         &mut self,
     ) -> Result<crate::app::types::CouplerMetrics, LpfError> {
-        defmt::debug!("LPF reading coupler...");
+        common::log_debug!(mod: "Lpf", "reading coupler...");
         let forward_raw = self.adc.read_ain0().await.map_err(LpfError::AdcRead)?;
         let reflected_raw = self.adc.read_ain1().await.map_err(LpfError::AdcRead)?;
 
@@ -190,24 +190,27 @@ impl Lpf {
         let forward_v = forward_raw_corrected as f32 * ADC_V_PER_COUNT;
         let reflected_v = reflected_raw_corrected as f32 * ADC_V_PER_COUNT;
 
-        defmt::debug!(
-            "LPF reading coupler voltages: forward={=f32}V reflected={=f32}V",
+        common::log_debug!(
+            mod: "Lpf",
+            "coupler voltages: forward={}V reflected={}V",
             forward_v,
             reflected_v
         );
         let forward_dbm = Self::ad8310_voltage_to_dbm(forward_v) + COUPLER_DB;
         let reflected_dbm = Self::ad8310_voltage_to_dbm(reflected_v) + COUPLER_DB;
 
-        defmt::debug!(
-            "LPF reading coupler dBm: forward={=f32}dBm reflected={=f32}dBm",
+        common::log_debug!(
+            mod: "Lpf",
+            "coupler dBm: forward={} reflected={}",
             forward_dbm,
             reflected_dbm
         );
         let forward_w = self.dbm_to_watts(forward_dbm);
         let reflected_w = self.dbm_to_watts(reflected_dbm);
 
-        defmt::debug!(
-            "LPF reading coupler W: forward={=f32}W reflected={=f32}W",
+        common::log_debug!(
+            mod: "Lpf",
+            "coupler W: forward={} reflected={}",
             forward_w,
             reflected_w
         );
@@ -222,16 +225,11 @@ impl Lpf {
             (1.0 + gamma) / (1.0 - gamma)
         };
 
-        defmt::debug!(
-            "LPF coupler: fwd_raw={} refl_raw={} fwd_raw_corrected={} refl_raw_corrected={} fwd_v={=f32}V refl_v={=f32}V fwd_dBm={=f32} refl_dBm={=f32} fwd_W={=f32} refl_W={=f32} VSWR={=f32}",
+        common::log_debug!(
+            mod: "Lpf",
+            "coupler: fwd_raw={} refl_raw={} fwd_W={} refl_W={} VSWR={}",
             forward_raw,
             reflected_raw,
-            forward_raw_corrected,
-            reflected_raw_corrected,
-            forward_v,
-            reflected_v,
-            forward_dbm,
-            reflected_dbm,
             forward_w,
             reflected_w,
             vswr
@@ -245,7 +243,7 @@ impl Lpf {
     }
 
     async fn initialize(&mut self) -> Result<(), LpfError> {
-        defmt::debug!("Init");
+        common::log_debug!(mod: "Lpf", "Init");
         embassy_time::Timer::after_millis(15).await;
         self.gpio.init().await.map_err(LpfError::GpioInit)?;
         self.adc.init().await.map_err(LpfError::AdcRead)?;
@@ -393,15 +391,16 @@ mod firmware {
             }
             match mutex.lock().await.read_coupler_metrics().await {
                 Ok(metrics) => {
-                    defmt::info!(
-                        "LPF coupler OK: fwd={=f32}W refl={=f32}W vswr={=f32}",
+                    common::log_info!(
+                        mod: "Lpf",
+                        "coupler OK: fwd={}W refl={}W vswr={}",
                         metrics.forward_w,
                         metrics.reflected_w,
                         metrics.vswr
                     );
                     COUPLER_METRICS.sender().send(metrics);
                 }
-                Err(e) => defmt::error!("LPF coupler read error: {}", e),
+                Err(_e) => common::log_error!(mod: "Lpf", "coupler read error"),
             }
         }
     }

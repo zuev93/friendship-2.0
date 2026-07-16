@@ -8,7 +8,9 @@ use druzhba_common::protocol_types::{
 use druzhba_front_panel_controller::state::input::{
     FatalError, IfGainMode, Mode, RadioState, RfGainMode, TransmitMode, WaterfallLineData,
 };
-use druzhba_front_panel_controller::state::menu_model::{MenuState, build_power_screen, build_screen};
+use druzhba_front_panel_controller::state::menu_model::{
+    MenuState, build_error_log_screen, build_power_screen, build_screen,
+};
 use druzhba_front_panel_controller::ui::error_screen;
 use druzhba_front_panel_controller::ui::main_screen;
 use druzhba_front_panel_controller::ui::menu_screen;
@@ -234,6 +236,37 @@ fn test_menu_screen() {
     let screen = build_screen(&state, 0);
     menu_screen::render(&mut fb, &screen);
     save_png(&fb, "screen-menu.png");
+}
+
+#[test]
+fn test_menu_error_log_entry() {
+    let mut fb = Framebuffer::new();
+    let mut state = MenuState::new();
+    state.active = true;
+    state.cursor = 3;
+    let screen = build_screen(&state, 3);
+    menu_screen::render(&mut fb, &screen);
+    save_png(&fb, "screen-menu-error-entry.png");
+}
+
+#[test]
+fn test_error_log_screen() {
+    let mut fb = Framebuffer::new();
+    let mut state = MenuState::new();
+    state.active = true;
+    state.in_error_log = true;
+    state.cursor = 0;
+
+    use druzhba_common::log::{LogRecord, Severity, Source};
+    let entries = [
+        LogRecord::new(Severity::Error, Source::Main, "Mixer", 12, "CRC mismatch"),
+        LogRecord::new(Severity::Warn, Source::Front, "SPI", 3, "CRC error"),
+        LogRecord::new(Severity::Bsod, Source::Main, "Power", 90, "PowerInitFailed"),
+    ];
+
+    let screen = build_error_log_screen(&state, &entries);
+    menu_screen::render(&mut fb, &screen);
+    save_png(&fb, "screen-error-log.png");
 }
 
 #[test]

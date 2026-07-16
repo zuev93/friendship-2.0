@@ -25,7 +25,7 @@ async fn audio_panel_sai_rx_task(sai_rx: &'static mut SaiRx) {
         loop {
             let result = sai_rx.read(&mut buffer).await;
             if let Err(_) = result {
-                defmt::error!("Failed to read audio panel SAI stream");
+                common::log_error!(mod: "Audio", "Failed to read audio panel SAI stream");
                 continue;
             }
             AUDIO_RX_BUFFER.sender().send(buffer);
@@ -42,7 +42,7 @@ async fn audio_panel_sai_tx_task(sai_tx: &'static mut SaiTx) {
         let buffer = tx_rcv.changed().await;
         let result = sai_tx.write(&buffer).await;
         if let Err(_) = result {
-            defmt::error!("Failed to write audio panel SAI stream");
+            common::log_error!(mod: "Audio", "Failed to write audio panel SAI stream");
             continue;
         }
     }

@@ -6,7 +6,7 @@ use embassy_time::{Duration, Timer};
 
 use crate::app::events::MODE;
 use crate::runtime_stats::TaskId;
-use common::error::{BSOD, ERROR_MESSAGES};
+use common::log::{BSOD, LOG_NOTIFY};
 use common::protocol_types::Mode;
 use druzhba_macros::instrumented;
 
@@ -38,7 +38,7 @@ async fn status_led_task(mut led: Output<'static>) {
                 match select4(
                     Timer::after(SLOW_BLINK),
                     BSOD.wait(),
-                    ERROR_MESSAGES.receive(),
+                    LOG_NOTIFY.wait(),
                     mode_rcv.changed(),
                 )
                 .await
@@ -70,7 +70,7 @@ async fn status_led_task(mut led: Output<'static>) {
             LedState::Normal => {
                 match embassy_futures::select::select3(
                     BSOD.wait(),
-                    ERROR_MESSAGES.receive(),
+                    LOG_NOTIFY.wait(),
                     mode_rcv.changed(),
                 )
                 .await

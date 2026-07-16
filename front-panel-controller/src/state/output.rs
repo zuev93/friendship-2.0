@@ -2,7 +2,8 @@ use druzhba_common::PlatformMutex;
 use embassy_sync::channel::Channel;
 
 pub use druzhba_common::protocol_types::{
-    ButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection, EncoderEvent, HeadphonesEvent,
+    BsodEvent, ButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection, EncoderEvent,
+    HeadphonesEvent, LogEvent,
 };
 
 pub const OUTPUT_EVENTS_QUEUE_SIZE: usize = 32;
@@ -13,6 +14,8 @@ pub enum OutputEvent {
     Encoder(EncoderEvent),
     Headphones(HeadphonesEvent),
     DisplayFps(DisplayFpsEvent),
+    Log(LogEvent),
+    Bsod(BsodEvent),
 }
 
 pub static OUTPUT_EVENTS: Channel<PlatformMutex, OutputEvent, OUTPUT_EVENTS_QUEUE_SIZE> =

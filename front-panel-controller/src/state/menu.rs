@@ -7,11 +7,31 @@ pub use druzhba_common::protocol_types::MenuCommand;
 
 pub static MENU_EVENTS: Channel<PlatformMutex, MenuCommand, 8> = Channel::new();
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MenuItemTone {
+    Normal,
+    Warn,
+    Error,
+    Bsod,
+}
+
 #[derive(Clone)]
 pub struct MenuItemView {
     pub label: &'static str,
-    pub value: String<16>,
+    pub value: String<40>,
     pub is_submenu: bool,
+    pub tone: MenuItemTone,
+}
+
+impl MenuItemView {
+    pub fn normal(label: &'static str, value: String<40>, is_submenu: bool) -> Self {
+        Self {
+            label,
+            value,
+            is_submenu,
+            tone: MenuItemTone::Normal,
+        }
+    }
 }
 
 pub struct MenuScreen {

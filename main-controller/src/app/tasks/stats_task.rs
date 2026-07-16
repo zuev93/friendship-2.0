@@ -20,13 +20,15 @@ pub async fn stats_task() {
         tick_count += 1;
         if tick_count % 5 == 0 {
             if let Some(telemetry) = power_rx.try_changed() {
-                defmt::info!(
+                common::log_info!(
+                    mod: "Stats",
                     "3V3: {}mV {}mA {}mW",
                     telemetry.rail_3v3_voltage_mv,
                     telemetry.rail_3v3_current_ma,
                     telemetry.rail_3v3_power_mw
                 );
             }
+            common::log::set_uptime_secs(runtime_stats::UPTIME_SECS.load(Ordering::Relaxed));
         }
     }
 }

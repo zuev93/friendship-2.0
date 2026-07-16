@@ -97,7 +97,13 @@ async fn menu_task(
 
                 if changed {
                     if state.in_error_log {
-                        let mut entries = [""; 16];
+                        let mut entries = [druzhba_common::log::LogRecord::new(
+                            druzhba_common::log::Severity::Warn,
+                            druzhba_common::log::Source::Front,
+                            "",
+                            0,
+                            "",
+                        ); 16];
                         let count = error_log.recent(&mut entries).await;
                         menu_screen_signal
                             .sender()

@@ -144,6 +144,18 @@ Title bar, scrollable item list (max 8 visible), blue highlight on selected item
 
 PD profile, VBUS, PA, and 3.3V rail telemetry.
 
+**Menu → Error Log entry** (count shown; red when non-zero)
+
+<img src="docs/screen-menu-error-entry.png" width="480" alt="Menu with Error Log selected">
+
+Open menu, highlight **Error Log**, press Ok.
+
+**Error Log** (list of warn/error/bsod lines, colored by severity)
+
+<img src="docs/screen-error-log.png" width="480" alt="Error Log Screen">
+
+Persistent warn/error/bsod history from main and front controllers. Lines: source (M/F), module, uptime, message. Severity via color (warn/error/bsod). Survives reboot via main flash store; pushed to front over SPI.
+
 **Fatal Error** (shown on all 3 displays simultaneously)
 
 <img src="docs/screen-fatal.png" width="480" alt="Fatal Error Screen">

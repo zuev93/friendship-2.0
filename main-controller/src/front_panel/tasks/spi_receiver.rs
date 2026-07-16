@@ -14,8 +14,8 @@ use druzhba_macros::instrumented;
 use crate::app::events::DISPLAY_FPS;
 use crate::app::types::DisplayFps;
 use common::protocol_types::{
-    ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
-    EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,
+    BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
+    EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent, LogEvent,
 };
 use common::spi_protocol::{PacketSerializable, PacketType};
 
@@ -39,6 +39,24 @@ pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
         Some(PacketType::DisplayFpsEvent) => {
             if let Some(event) = DisplayFpsEvent::deserialize(packet) {
                 DISPLAY_FPS.sender().send(DisplayFps::new(event.fps));
+            }
+        }
+        Some(PacketType::LogEvent) => {
+            if let Some(event) = LogEvent::deserialize(packet) {
+                crate::log_task::handle_incoming(event.record).await;
+            }
+        }
+        Some(PacketType::BsodEvent) => {
+            if let Some(event) = BsodEvent::deserialize(packet) {
+                let module = core::str::from_utf8(
+                    &event.module[..event
+                        .module
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(event.module.len())],
+                )
+                .unwrap_or("Front");
+                common::log::emit_bsod(module, event.error);
             }
         }
         _ => {}

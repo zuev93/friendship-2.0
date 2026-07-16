@@ -1,4 +1,4 @@
-use common::error::error;
+
 use embassy_executor::SendSpawner;
 use static_cell::StaticCell;
 
@@ -32,8 +32,8 @@ async fn audio_panel_i2s_speakers_task(audio: &'static Audio) {
             Ok(_) => spk_rcv.get().await,
             Err(_) => [0u16; AUDIO_BUFFER_SIZE],
         };
-        if let Err(e) = audio.write(&buffer).await {
-            error(e).await;
+        if let Err(_e) = audio.write(&buffer).await {
+            common::log_error!(mod: "Audio", "speakers write failed");
         }
     }
 }
@@ -44,8 +44,8 @@ async fn control_task(audio: &'static Audio) {
     let mut mode_rcv = MODE.receiver().unwrap();
     loop {
         let mode = mode_rcv.changed().await;
-        if let Err(e) = audio.set_mode(mode).await {
-            error(e).await;
+        if let Err(_e) = audio.set_mode(mode).await {
+            common::log_error!(mod: "Audio", "set_mode failed");
         }
     }
 }

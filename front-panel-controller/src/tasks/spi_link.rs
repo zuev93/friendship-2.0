@@ -1,6 +1,7 @@
-use druzhba_common::error;
+use druzhba_common::log::Source;
 use druzhba_common::protocol_types::{
-    LedCommand, MenuCommand, PowerMenuData, RadioStateCommand, WaterfallLineCommand, Wm8940Command,
+    BsodEvent, CrashInfoCommand, LedCommand, LogEvent, MenuCommand, PowerMenuData,
+    RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use druzhba_common::PlatformMutex;
@@ -61,9 +62,9 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
 
         if let Err(e) = spi.transfer(&mut rx_packet.data, &tx_data).await {
             if e == embassy_stm32::spi::Error::Crc {
-                defmt::warn!("SPI CRC error");
+                druzhba_common::log_warn!(mod: "SPI", "CRC error");
             } else {
-                error::error("SPI transfer failed").await;
+                druzhba_common::log_error!(mod: "SPI", "transfer failed");
             }
             continue;
         }
@@ -122,6 +123,16 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
         let _ = MENU_EVENTS.try_send(cmd);
     } else if let Some(data) = PowerMenuData::deserialize(packet) {
         input_state.power_menu_data.sender().send(data);
+    } else if let Some(event) = LogEvent::deserialize(packet) {
+        if event.record.source == Source::Main {
+            input_state.error_log.push(event.record).await;
+        }
+    } else if let Some(event) = BsodEvent::deserialize(packet) {
+        let _ = event;
+    } else if let Some(cmd) = CrashInfoCommand::deserialize(packet) {
+        input_state
+            .fatal
+            .signal(druzhba_front_panel_controller::state::input::FatalError::Crash(cmd));
     }
 }
 
@@ -135,5 +146,7 @@ fn serialize_event(
         OutputEvent::Encoder(enc) => enc.serialize(packet),
         OutputEvent::Headphones(hp) => hp.serialize(packet),
         OutputEvent::DisplayFps(fps) => fps.serialize(packet),
+        OutputEvent::Log(log) => log.serialize(packet),
+        OutputEvent::Bsod(bsod) => bsod.serialize(packet),
     }
 }

@@ -1,4 +1,4 @@
-use common::error::error;
+
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select3, Either3};
 use embassy_stm32::peripherals as stm_peripherals;
@@ -34,7 +34,7 @@ async fn audio_panel_sai_mic_task(sai_rx: &'static mut SaiRx) {
         loop {
             let result = sai_rx.read(&mut buffer).await;
             if let Err(_) = result {
-                error("Failed to read audio panel SAI stream").await;
+                common::log_error!(mod: "Audio", "Failed to read audio panel SAI stream");
                 continue;
             }
             AUDIO_MIC_BUFFER.sender().send(buffer);
@@ -50,7 +50,7 @@ async fn audio_panel_sai_headphones_task(sai_tx: &'static mut SaiTx) {
         let buffer = hp_rcv.changed().await;
         let result = sai_tx.write(&buffer).await;
         if let Err(_) = result {
-            error("Failed to write audio panel SAI stream").await;
+            common::log_error!(mod: "Audio", "Failed to write audio panel SAI stream");
             continue;
         }
     }
@@ -65,20 +65,20 @@ async fn control_task(audio: &'static mut Audio) {
     loop {
         match select3(mode_rcv.changed(), volume_rcv.changed(), mic_rcv.changed()).await {
             Either3::First(mode) => {
-                if let Err(e) = audio.set_mode(mode).await {
-                    error(e).await;
+                if let Err(_e) = audio.set_mode(mode).await {
+                    common::log_error!(mod: "Audio", "set_mode failed");
                 }
             }
             Either3::Second(volume) => {
                 let percent = (volume.raw().max(0) as u32 * 100 / 1000) as u8;
                 if let Err(_) = audio.set_volume(percent).await {
-                    error("Failed to set audio volume").await;
+                    common::log_error!(mod: "Audio", "Failed to set audio volume");
                 }
             }
             Either3::Third(mic) => {
                 let percent = (mic.raw().max(0) as u32 * 100 / 1000) as u8;
                 if let Err(_) = audio.set_mic_gain(percent).await {
-                    error("Failed to set mic gain").await;
+                    common::log_error!(mod: "Audio", "Failed to set mic gain");
                 }
             }
         }
