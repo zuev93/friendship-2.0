@@ -23,7 +23,7 @@ async fn render_meter_task(
 ) {
     let mut peak_dbm: i8 = -120;
     let mut rx = radio_state_signal.receiver().unwrap();
-    
+
     loop {
         let state = rx.changed().await;
 

@@ -28,9 +28,7 @@ const BAR_WIDTH: u32 = 170;
 const BAR_HEIGHT: u32 = 14;
 
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState, peak_dbm: i8) {
-    let _ = Rectangle::new(Point::zero(), Size::new(240, 135))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
+    let _ = target.clear(BLACK);
 
     draw_status_bar(target, state);
     draw_scale(target);

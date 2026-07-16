@@ -25,9 +25,7 @@ const DBM_MAX: i8 = -13;
 const ACCUMULATOR_MAX: i16 = 1000;
 
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState, error_count: u32) {
-    let _ = Rectangle::new(Point::zero(), Size::new(240, 135))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
+    let _ = target.clear(BLACK);
 
     draw_status_bar(target, state, error_count);
     draw_frequency(target, state.frequency);

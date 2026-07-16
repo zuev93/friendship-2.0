@@ -42,9 +42,7 @@ fn tone_color(tone: MenuItemTone, selected: bool) -> Rgb565 {
 }
 
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, screen: &MenuScreen) {
-    let _ = Rectangle::new(Point::zero(), Size::new(DISPLAY_WIDTH, DISPLAY_HEIGHT))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
+    let _ = target.clear(BLACK);
 
     let _ = Rectangle::new(
         Point::new(0, 0),

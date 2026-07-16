@@ -2,7 +2,6 @@ use embedded_graphics::{
     mono_font::{ascii::FONT_6X10, MonoTextStyle},
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{PrimitiveStyle, Rectangle},
     text::Text,
 };
 
@@ -13,9 +12,7 @@ use crate::state::input::FatalError;
 use crate::ui::{BLACK, RED, WHITE};
 
 pub fn render_fatal(target: &mut impl DrawTarget<Color = Rgb565>, error: &FatalError) {
-    let _ = Rectangle::new(Point::zero(), Size::new(240, 135))
-        .into_styled(PrimitiveStyle::with_fill(RED))
-        .draw(target);
+    let _ = target.clear(RED);
 
     let title_style = MonoTextStyle::new(&FONT_6X10, WHITE);
     let detail_style = MonoTextStyle::new(&FONT_6X10, BLACK);

@@ -99,9 +99,7 @@ pub fn render(
     buf: &WaterfallDisplayBuffer,
     stale: bool,
 ) {
-    let _ = Rectangle::new(Point::zero(), Size::new(240, 135))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
+    let _ = target.clear(BLACK);
 
     draw_status_bar(target, buf, stale);
     draw_spectrum(target, buf);

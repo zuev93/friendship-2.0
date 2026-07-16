@@ -50,7 +50,7 @@ dsp-fixedpoint = "0.1"
 [profile.dev]
 panic = "abort"
 lto = false
-opt-level = 0
+opt-level = 1
 debug = true
 
 [profile.test]
