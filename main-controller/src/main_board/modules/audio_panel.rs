@@ -148,17 +148,23 @@ impl AudioPanel {
         }
     }
 
-    async fn update(&mut self) -> Result<(), AudioPanelError> {
+    async fn update(&mut self, change: AudioPanelDepChange) -> Result<(), AudioPanelError> {
+        if let AudioPanelDepChange::mode { from, to } = change {
+            if matches!(from, Mode::Booting | Mode::StandBy)
+                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
+            {
+                self.init().await?;
+                self.set_hpf(false).await?;
+            }
+        }
+
         match self.mode {
             Mode::Rx => {
                 self.set_mute(false).await?;
                 self.set_signal_detector_to_adc().await
             }
             Mode::Tx => self.set_signal_detector_to_dac().await,
-            Mode::WarmUp => {
-                self.init().await?;
-                self.set_hpf(false).await
-            }
+            Mode::WarmUp => Ok(()),
             Mode::Booting | Mode::StandBy => self.set_mute(true).await,
         }?;
 

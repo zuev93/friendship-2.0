@@ -53,17 +53,22 @@ impl Mixer {
         }
     }
 
-    async fn update(&mut self) -> Result<(), MixerError> {
-        match self.mode {
-            Mode::WarmUp => {
+    async fn update(&mut self, change: MixerDepChange) -> Result<(), MixerError> {
+        if let MixerDepChange::mode { from, to } = change {
+            if matches!(from, Mode::Booting | Mode::StandBy)
+                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
+            {
                 self.si5351.init().await.map_err(MixerError::Init)?;
                 MIXER_READY.signal(());
             }
+        }
+
+        match self.mode {
             Mode::Rx | Mode::Tx => {
                 self.update_vfo().await?;
                 self.update_bfo().await?;
             }
-            Mode::Booting | Mode::StandBy => {}
+            Mode::WarmUp | Mode::Booting | Mode::StandBy => {}
         }
         Ok(())
     }

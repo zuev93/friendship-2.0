@@ -5,8 +5,12 @@ use embassy_executor::SendSpawner;
 
 pub trait Module: Sized + Send + 'static {
     type Error: Debug + defmt::Format + Send;
+    type Change: Send;
 
-    fn update(&mut self) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn update(
+        &mut self,
+        change: Self::Change,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 pub trait Spawnable: Module {

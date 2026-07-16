@@ -52,10 +52,10 @@ impl Default for PdContract {
     }
 }
 
-pub static POWER_TELEMETRY: Watch<PlatformMutex, PowerTelemetry, 2> = Watch::new();
-pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 3> = Watch::new();
+pub static POWER_TELEMETRY: Watch<PlatformMutex, PowerTelemetry, 6> = Watch::new();
+pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 6> = Watch::new();
 pub static PA_CURRENT_REQUEST: Watch<PlatformMutex, (), 2> = Watch::new();
 pub static PA_CURRENT_READING: Watch<PlatformMutex, i32, 2> = Watch::new();
 pub static PA_FAST_MODE: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static RAIL_13V8_READY: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static EMERGENCY_SHUTDOWN: Watch<PlatformMutex, EmergencyReason, 2> = Watch::new();
+pub static EMERGENCY_SHUTDOWN: Watch<PlatformMutex, EmergencyReason, 4> = Watch::new();

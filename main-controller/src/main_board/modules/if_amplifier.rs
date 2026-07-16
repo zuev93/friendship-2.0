@@ -125,13 +125,17 @@ impl IfAmplifier {
         })
     }
 
-    async fn update(&mut self) -> Result<(), IfAmplifierError> {
+    async fn update(&mut self, change: IfAmplifierDepChange) -> Result<(), IfAmplifierError> {
         self.desired_manual_gain =
             ((self.if_gain.raw().max(0) as u32 * DAC_MAX as u32) / 1000) as i16;
         self.budget_cp = self.power_telemetry.power_budget(&self.last_contract);
 
-        if self.mode == Mode::WarmUp {
-            self.init().await?;
+        if let IfAmplifierDepChange::mode { from, to } = change {
+            if matches!(from, Mode::Booting | Mode::StandBy)
+                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
+            {
+                self.init().await?;
+            }
         }
         self.update_outputs().await
     }

@@ -100,8 +100,12 @@ impl MainBoard {
 
 impl common::module::Module for MainBoard {
     type Error = MainBoardError;
+    type Change = ();
 
-    fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+    fn update(
+        &mut self,
+        _change: Self::Change,
+    ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
         async { Ok(()) }
     }
 }

@@ -75,9 +75,13 @@ impl CrystalFilter {
             .map_err(CrystalFilterError::ReadNbActivity)
     }
 
-    async fn update(&mut self) -> Result<(), CrystalFilterError> {
-        if self.mode == Mode::WarmUp {
-            self.init().await?;
+    async fn update(&mut self, change: CrystalFilterDepChange) -> Result<(), CrystalFilterError> {
+        if let CrystalFilterDepChange::mode { from, to } = change {
+            if matches!(from, Mode::Booting | Mode::StandBy)
+                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
+            {
+                self.init().await?;
+            }
         }
         if self.mode == Mode::StandBy || self.mode == Mode::Booting {
             return Ok(());

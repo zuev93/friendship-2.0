@@ -169,8 +169,9 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
     let field_types: Vec<&syn::Type> = deps.iter().map(|d| &d.field_type).collect();
     
     let enum_def = quote! {
-        enum #enum_name {
-            #(#field_names(#field_types)),*
+        #[allow(non_camel_case_types, dead_code)]
+        pub enum #enum_name {
+            #(#field_names { from: #field_types, to: #field_types }),*
         }
     };
 
@@ -193,7 +194,10 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
             .zip(receiver_names.iter())
             .map(|((_, field), rcv)| {
                 quote! {
-                    async { #enum_name::#field(#rcv.changed().await) }
+                    async {
+                        let to = #rcv.changed().await;
+                        #enum_name::#field { from: to, to }
+                    }
                 }
             })
             .collect();
@@ -214,7 +218,11 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
             .iter()
             .map(|field| {
                 quote! {
-                    #enum_name::#field(val) => { module.#field = val; }
+                    #enum_name::#field { to, .. } => {
+                        let from = module.#field;
+                        module.#field = to;
+                        #enum_name::#field { from, to }
+                    }
                 }
             })
             .collect();
@@ -241,7 +249,10 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
             .zip(first6_rcv.iter())
             .map(|(field, rcv)| {
                 quote! {
-                    async { #enum_name::#field(#rcv.changed().await) }
+                    async {
+                        let to = #rcv.changed().await;
+                        #enum_name::#field { from: to, to }
+                    }
                 }
             })
             .collect();
@@ -251,7 +262,10 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
             .zip(rest_rcv.iter())
             .map(|(field, rcv)| {
                 quote! {
-                    async { #enum_name::#field(#rcv.changed().await) }
+                    async {
+                        let to = #rcv.changed().await;
+                        #enum_name::#field { from: to, to }
+                    }
                 }
             })
             .collect();
@@ -315,7 +329,11 @@ fn generate_select_parts(struct_name: &Ident, deps: &[Dependency], receiver_name
             .iter()
             .map(|field| {
                 quote! {
-                    #enum_name::#field(val) => { module.#field = val; }
+                    #enum_name::#field { to, .. } => {
+                        let from = module.#field;
+                        module.#field = to;
+                        #enum_name::#field { from, to }
+                    }
                 }
             })
             .collect();
@@ -407,9 +425,9 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     let pending = #wait_expr;
 
                     let mut module = mutex.lock().await;
-                    #apply_block
-                    if let Err(_e) = common::module::Module::update(&mut *module).await {
-                        common::log_error!(mod: "Mod", "update error");
+                    let change = #apply_block;
+                    if let Err(e) = common::module::Module::update(&mut *module, change).await {
+                        common::log_error!(mod: "Mod", "update error: {:?}", e);
                     }
                 }
             }
@@ -430,15 +448,26 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         quote! {}
     };
 
+    let change_ty = if has_deps {
+        let enum_name = format_ident!("{}DepChange", struct_name);
+        quote! { #enum_name }
+    } else {
+        quote! { () }
+    };
+
     let module_impl = if has_generics {
         quote! {}
     } else if has_deps {
         quote! {
             impl common::module::Module for #struct_name {
                 type Error = #error;
+                type Change = #change_ty;
 
-                fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
-                    Self::update(self)
+                fn update(
+                    &mut self,
+                    change: Self::Change,
+                ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+                    Self::update(self, change)
                 }
             }
         }
@@ -446,8 +475,12 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         quote! {
             impl common::module::Module for #struct_name {
                 type Error = #error;
+                type Change = ();
 
-                fn update(&mut self) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+                fn update(
+                    &mut self,
+                    _change: Self::Change,
+                ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
                     async { Ok(()) }
                 }
             }
@@ -674,16 +707,20 @@ mod tests {
             make_dep("mode", parse_quote!(Mode)),
             make_dep("frequency", parse_quote!(u32)),
         ];
-        let receivers = vec![format_ident!("mode_rcv"), format_ident!("freq_rcv")];
+        let receivers: Vec<Ident> = deps.iter().map(|d| format_ident!("{}_rcv", d.field_name)).collect();
         let struct_name = format_ident!("TestModule");
 
         let parts = generate_select_parts(&struct_name, &deps, &receivers);
         let apply_str = parts.apply_block.to_string();
+        let enum_str = parts.enum_def.to_string();
 
         assert!(apply_str.contains("pending"), "should match on pending");
         assert!(apply_str.contains("module"), "should assign to module");
         assert!(apply_str.contains("mode"), "should handle mode variant");
         assert!(apply_str.contains("frequency"), "should handle frequency variant");
+        assert!(apply_str.contains("from"), "should capture previous value");
+        assert!(enum_str.contains("from"), "enum should carry from");
+        assert!(enum_str.contains("to"), "enum should carry to");
     }
 
     #[test]

@@ -3,7 +3,8 @@ use embassy_time::Duration;
 use embassy_time::{Instant, Timer};
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
-use crate::app::events::{ALC_CONSTRAINT, COUPLER_METRICS, MODE, TX_THERMAL_CONSTRAINT};
+use crate::app::events::{ALC_CONSTRAINT, COUPLER_METRICS, MODE, MODE_CMD, TX_THERMAL_CONSTRAINT};
+use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::types::PaTemperatures;
 use crate::app::types::{CouplerMetrics, Mode};
 use crate::control_board::events::{
@@ -66,7 +67,7 @@ impl CalibrationState {
     }
 }
 
-#[derive(Debug, defmt::Format)]
+#[derive(Debug, Clone, Copy, defmt::Format)]
 pub enum HfAmpError {
     DacWrite,
     AdcRead,
@@ -88,13 +89,13 @@ impl From<&'static str> for HfAmpError {
 pub struct HfAmp {
     dac: MCP4728<PeripheralsI2C>,
     adc: ADS1015<PeripheralsI2C>,
-    adc_initialized: bool,
     cal: CalibrationState,
     budget_cp: i32,
     thermal_cp: i32,
     alc_cp: i32,
     last_contract: PdContract,
     tx_entered: bool,
+    tx_faulted: bool,
     cordic: &'static CordicMutex,
 
     #[dep(MODE)]
@@ -126,7 +127,6 @@ impl HfAmp {
         Self {
             dac: MCP4728::new(dac_addr.into(), i2c),
             adc: ADS1015::new(adc_addr.into(), i2c),
-            adc_initialized: false,
             mode: Mode::StandBy,
             cal: CalibrationState::new(),
             budget_cp: 10000,
@@ -134,6 +134,7 @@ impl HfAmp {
             alc_cp: 10000,
             last_contract: PdContract::default(),
             tx_entered: false,
+            tx_faulted: false,
             cordic,
             power_telemetry: PowerTelemetry::default(),
             pd_contract: PdContract::default(),
@@ -147,57 +148,145 @@ impl HfAmp {
         }
     }
 
-    async fn update(&mut self) -> Result<(), HfAmpError> {
+    fn is_off(mode: Mode) -> bool {
+        matches!(mode, Mode::Booting | Mode::StandBy)
+    }
+
+    async fn init(&mut self) -> Result<(), HfAmpError> {
+        common::log_info!(mod: "HfAmp", "I2C probe start");
+
+        self.adc.init().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 init failed");
+            HfAmpError::AdcRead
+        })?;
+
+        let driver_raw = self.adc.read_ain0().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 AIN0 read failed");
+            HfAmpError::AdcRead
+        })?;
+        let final_raw = self.adc.read_ain1().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 AIN1 read failed");
+            HfAmpError::AdcRead
+        })?;
+
+        self.dac.fast_write([0, 0, 0, 0]).await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "MCP4728 write failed");
+            HfAmpError::DacWrite
+        })?;
+
+        let (driver_c, driver_v, driver_r) =
+            Self::raw_to_celsius_detail(driver_raw, self.cordic);
+        let (final_c, final_v, final_r) = Self::raw_to_celsius_detail(final_raw, self.cordic);
+        common::log_info!(
+            mod: "HfAmp",
+            "I2C OK DAC+ADC driver={}C ({}mV {}ohm) final={}C ({}mV {}ohm) raw={}/{}",
+            driver_c,
+            (driver_v * 1000.0) as i32,
+            driver_r as i32,
+            final_c,
+            (final_v * 1000.0) as i32,
+            final_r as i32,
+            driver_raw,
+            final_raw
+        );
+
+        Self::signal_ready();
+        Ok(())
+    }
+
+    async fn update(&mut self, change: HfAmpDepChange) -> Result<(), HfAmpError> {
         self.budget_cp = self.power_telemetry.power_budget(&self.pd_contract);
         self.thermal_cp = self.thermal_constraint;
         self.alc_cp = self.alc_constraint;
 
-        match self.mode {
-            Mode::StandBy => {
+        if let HfAmpDepChange::mode { from, to } = change {
+            if Self::is_off(from) && !Self::is_off(to) {
+                self.init().await?;
+            }
+            if matches!(from, Mode::Tx) && !matches!(to, Mode::Tx) {
                 self.tx_entered = false;
-                self.dac
-                    .fast_write([0, 0, 0, 0])
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
+                self.tx_faulted = false;
+                let _ = self.dac.fast_write([0, 0, 0, 0]).await;
+            }
+        }
+
+        match self.mode {
+            Mode::StandBy | Mode::Booting => {
+                self.tx_entered = false;
+                self.tx_faulted = false;
                 Ok(())
             }
-            Mode::Booting | Mode::WarmUp | Mode::Rx => {
-                self.tx_entered = false;
-                self.dac
-                    .fast_write([0, 0, 0, 0])
-                    .await
-                    .map_err(|_| HfAmpError::DacWrite)?;
+            Mode::WarmUp | Mode::Rx => {
+                self.tx_faulted = false;
                 Ok(())
             }
             Mode::Tx => self.handle_tx().await,
         }
     }
 
+    async fn abort_tx(&mut self, err: HfAmpError) {
+        let _ = self.dac.fast_write([0, 0, 0, 0]).await;
+        self.tx_entered = false;
+        self.tx_faulted = true;
+        self.cal.valid = false;
+        common::log_error!(mod: "HfAmp", "TX abort: {:?}", err);
+        MODE_CMD.signal(ModeCommand::SetRx);
+    }
+
     async fn handle_tx(&mut self) -> Result<(), HfAmpError> {
-        if !self.tx_entered {
-            self.enter_tx().await?;
-            self.tx_entered = true;
-            self.last_contract = self.pd_contract;
+        if self.tx_faulted {
             return Ok(());
         }
 
-        if let Err(e) = self.check_safety() {
-            self.emergency_off().await;
-            let reason = match e {
-                HfAmpError::VswrCritical => EmergencyReason::VswrCritical,
-                HfAmpError::VbusUndervoltage => EmergencyReason::VbusUndervoltage,
-                HfAmpError::PaOvercurrent => EmergencyReason::PaOvercurrent,
-                _ => return Err(e),
-            };
-            EMERGENCY_SHUTDOWN.sender().send(reason);
-            return Err(e);
+        if !self.tx_entered {
+            match self.enter_tx().await {
+                Ok(()) => {
+                    self.tx_entered = true;
+                    self.last_contract = self.pd_contract;
+                    Ok(())
+                }
+                Err(e) => {
+                    self.abort_tx(e).await;
+                    Err(e)
+                }
+            }
+        } else {
+            match self.check_safety() {
+                Ok(()) => {
+                    if self.pd_contract != self.last_contract {
+                        self.last_contract = self.pd_contract;
+                    }
+                    self.update_idq().await
+                }
+                Err(e) => {
+                    self.emergency_off().await;
+                    match e {
+                        HfAmpError::VswrCritical => {
+                            EMERGENCY_SHUTDOWN
+                                .sender()
+                                .send(EmergencyReason::VswrCritical);
+                            MODE_CMD.signal(ModeCommand::SetRx);
+                        }
+                        HfAmpError::VbusUndervoltage => {
+                            EMERGENCY_SHUTDOWN
+                                .sender()
+                                .send(EmergencyReason::VbusUndervoltage);
+                            MODE_CMD.signal(ModeCommand::SetRx);
+                        }
+                        HfAmpError::PaOvercurrent => {
+                            EMERGENCY_SHUTDOWN
+                                .sender()
+                                .send(EmergencyReason::PaOvercurrent);
+                            MODE_CMD.signal(ModeCommand::SetRx);
+                        }
+                        other => {
+                            self.abort_tx(other).await;
+                        }
+                    }
+                    Err(e)
+                }
+            }
         }
-
-        if self.pd_contract != self.last_contract {
-            self.last_contract = self.pd_contract;
-        }
-
-        self.update_idq().await
     }
 
     fn check_safety(&self) -> Result<(), HfAmpError> {
@@ -331,10 +420,8 @@ impl HfAmp {
         self.cal.calibrated_at = Some(Instant::now());
         self.cal.valid = true;
 
-        if self.adc_initialized {
-            if let Ok(raw) = self.adc.read_ain0().await {
-                self.cal.calibration_temp = Self::raw_to_celsius_value(raw, self.cordic);
-            }
+        if let Ok(raw) = self.adc.read_ain0().await {
+            self.cal.calibration_temp = Self::raw_to_celsius_value(raw, self.cordic);
         }
 
         Ok(())
@@ -422,11 +509,6 @@ impl HfAmp {
     }
 
     pub async fn read_temperatures(&mut self) -> Result<PaTemperatures, HfAmpError> {
-        if !self.adc_initialized {
-            self.adc.init().await.map_err(|_| HfAmpError::AdcRead)?;
-            self.adc_initialized = true;
-        }
-
         let driver_raw = self
             .adc
             .read_ain0()
@@ -456,21 +538,28 @@ impl HfAmp {
         let _ = self.dac.fast_write([0, 0, 0, 0]).await;
         self.cal.valid = false;
         self.tx_entered = false;
-        self.mode = Mode::StandBy;
+        self.tx_faulted = true;
     }
 
-    fn raw_to_celsius_value(raw: i16, cordic: &'static CordicMutex) -> i16 {
+    fn raw_to_celsius_detail(raw: i16, cordic: &'static CordicMutex) -> (i16, f32, f32) {
         if raw <= 0 {
-            return 150;
+            return (150, 0.0, 0.0);
         }
         let voltage = raw as f32 * ADC_FSR / ADC_MAX;
+        if voltage >= VCC {
+            return (150, voltage, 0.0);
+        }
         let r_ntc = PULL_UP_R * voltage / (VCC - voltage);
         if r_ntc <= 0.0 {
-            return 150;
+            return (150, voltage, r_ntc);
         }
         let ln_r_ratio = with_cordic(cordic, |c| c.lnf(r_ntc / NTC_R0));
         let t_kelvin = 1.0 / (1.0 / NTC_T0 + ln_r_ratio / NTC_B);
-        (t_kelvin - 273.15) as i16
+        ((t_kelvin - 273.15) as i16, voltage, r_ntc)
+    }
+
+    fn raw_to_celsius_value(raw: i16, cordic: &'static CordicMutex) -> i16 {
+        Self::raw_to_celsius_detail(raw, cordic).0
     }
 
     pub fn is_thermal_emergency(temps: &PaTemperatures) -> bool {
@@ -523,6 +612,9 @@ mod firmware {
         loop {
             Timer::after(THERMAL_SAMPLE_PERIOD).await;
             let mut hf = mutex.lock().await;
+            if hf.mode == Mode::StandBy || hf.mode == Mode::Booting {
+                continue;
+            }
             match hf.read_temperatures().await {
                 Ok(temps) => {
                     if HfAmp::is_thermal_emergency(&temps) {
@@ -568,6 +660,7 @@ mod firmware {
                     common::log_error!(mod: "HfAmp", "emergency off - VBUS undervoltage");
                 }
             }
+            MODE_CMD.signal(ModeCommand::SetRx);
         }
     }
 }

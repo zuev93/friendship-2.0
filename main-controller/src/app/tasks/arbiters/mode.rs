@@ -120,6 +120,13 @@ pub async fn mode_arbiter_task() {
             }
             ModeCommand::SetRx => {
                 if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
+                    ptt_front = false;
+                    ptt_rear = false;
+                    ptt_cat = false;
+                    ptt_mic = false;
+                    tone_held = false;
+                    vox_active = false;
+                    cw_key_active = false;
                     Mode::Rx
                 } else {
                     mode

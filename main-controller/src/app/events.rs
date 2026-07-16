@@ -41,15 +41,15 @@ pub static NB_ACTIVE: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static NR_ENABLED: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static NR_LEVEL: Watch<PlatformMutex, NrLevel, 2> = Watch::new();
 
-pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
+pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 4> = Watch::new();
 pub static TRANSMIT_MODE: Watch<PlatformMutex, TransmitMode, 6> = Watch::new();
 pub static RF_GAIN_MODE: Watch<PlatformMutex, RfGainMode, 4> = Watch::new();
 pub static TONE: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub static BUTTON_BEEP: Watch<PlatformMutex, (), 2> = Watch::new();
 
-pub static ALC_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
-pub static COUPLER_METRICS: Watch<PlatformMutex, CouplerMetrics, 2> = Watch::new();
-pub static PA_TEMPERATURES: Watch<PlatformMutex, PaTemperatures, 2> = Watch::new();
+pub static ALC_CONSTRAINT: Watch<PlatformMutex, i32, 4> = Watch::new();
+pub static COUPLER_METRICS: Watch<PlatformMutex, CouplerMetrics, 4> = Watch::new();
+pub static PA_TEMPERATURES: Watch<PlatformMutex, PaTemperatures, 4> = Watch::new();
 
 pub static COMPRESSION: Watch<PlatformMutex, Compression, 2> = Watch::new();
 pub static COMPRESSION_METER: Watch<PlatformMutex, u8, 2> = Watch::new();

@@ -196,19 +196,20 @@ impl CordicMath {
         let bits = x.to_bits();
         let exponent = ((bits >> 23) & 0xFF) as i32 - 127;
         let mantissa_bits = (bits & 0x007F_FFFF) | 0x3F80_0000;
-        let m = f32::from_bits(mantissa_bits);
-        let arg = (m as f64) - 1.0;
-        self.configure(Function::Ln, Scale::Arg1Res1);
+        let m = f32::from_bits(mantissa_bits) as f64;
+        let x_half = m * 0.5;
+        self.configure(Function::Ln, Scale::Arg1o2Res2);
         let mut res = [dsp_fixedpoint::Q32::<31>::new(0); 1];
         let args = [dsp_fixedpoint::Q32::<31>::from_f64(
-            arg.clamp(-0.9999, 0.9999),
+            (x_half * 0.5).clamp(0.0536, 0.4999),
         )];
         self.cordic
             .q1_31(AccessCount::One, AccessCount::One)
             .blocking_calc(&args, &mut res)
             .unwrap();
-        let ln_m = res[0].as_f64() as f32;
-        ln_m + exponent as f32 * LN2
+        let ln_x_half = res[0].as_f64() * 2.0;
+        let ln_m = ln_x_half + LN2 as f64;
+        (ln_m + exponent as f64 * LN2 as f64) as f32
     }
 
     pub fn expf(&mut self, x: f32) -> f32 {

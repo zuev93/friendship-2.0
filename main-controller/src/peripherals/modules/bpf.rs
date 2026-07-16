@@ -246,8 +246,14 @@ impl Bpf {
         }
     }
 
-    async fn update(&mut self) -> Result<(), BpfError> {
-        self.update_state().await.map_err(|_| BpfError::GpioWrite)
+    fn is_off(mode: Mode) -> bool {
+        matches!(mode, Mode::Booting | Mode::StandBy)
+    }
+
+    async fn update(&mut self, change: BpfDepChange) -> Result<(), BpfError> {
+        self.update_state(change)
+            .await
+            .map_err(|_| BpfError::GpioWrite)
     }
 
     async fn initialize(&mut self) -> Result<(), &'static str> {
@@ -322,9 +328,12 @@ impl Bpf {
         }
     }
 
-    pub async fn update_state(&mut self) -> Result<(), &'static str> {
-        match self.mode {
-            Mode::StandBy => {
+    pub async fn update_state(&mut self, change: BpfDepChange) -> Result<(), &'static str> {
+        if let BpfDepChange::mode { from, to } = change {
+            if Self::is_off(from) && !Self::is_off(to) {
+                self.initialize().await?;
+            }
+            if !Self::is_off(from) && Self::is_off(to) {
                 self.write_tca_ports(0x00, 0x00).await?;
                 self.pca
                     .write_port(0x00)
@@ -332,11 +341,10 @@ impl Bpf {
                     .map_err(|_| "Failed to turn off BPF PCA9534")?;
                 return Ok(());
             }
-            Mode::WarmUp => {
-                self.initialize().await?;
-                return Ok(());
-            }
-            _ => {}
+        }
+
+        if Self::is_off(self.mode) || self.frequency == 0 {
+            return Ok(());
         }
 
         let mut tca_port0: u8 = 0;
