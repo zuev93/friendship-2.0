@@ -1,11 +1,14 @@
-use embassy_time::{Duration, Instant, Timer};
+use common::error::error;
+use embassy_time::Duration;
+use embassy_time::{Instant, Timer};
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
 use crate::app::events::{ALC_CONSTRAINT, COUPLER_METRICS, MODE, TX_THERMAL_CONSTRAINT};
-use crate::app::types::{CouplerMetrics, Mode, PaTemperatures};
+use crate::app::types::PaTemperatures;
+use crate::app::types::{CouplerMetrics, Mode};
 use crate::control_board::events::{
-    PdContract, PowerTelemetry, PA_CURRENT_READING, PA_CURRENT_REQUEST, PA_FAST_MODE,
-    POWER_TELEMETRY, PD_CONTRACT, RAIL_13V8_READY,
+    EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PA_CURRENT_READING,
+    PA_CURRENT_REQUEST, PA_FAST_MODE, PD_CONTRACT, POWER_TELEMETRY, RAIL_13V8_READY,
 };
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
@@ -93,22 +96,22 @@ pub struct HfAmp {
     last_contract: PdContract,
     tx_entered: bool,
     cordic: &'static CordicMutex,
-    
+
     #[dep(MODE)]
     mode: Mode,
-    
+
     #[dep(POWER_TELEMETRY)]
     power_telemetry: PowerTelemetry,
-    
+
     #[dep(PD_CONTRACT)]
     pd_contract: PdContract,
-    
+
     #[dep(TX_THERMAL_CONSTRAINT)]
     thermal_constraint: i32,
-    
+
     #[dep(ALC_CONSTRAINT)]
     alc_constraint: i32,
-    
+
     #[dep(COUPLER_METRICS)]
     coupler_metrics: CouplerMetrics,
 }
@@ -136,7 +139,11 @@ impl HfAmp {
             pd_contract: PdContract::default(),
             thermal_constraint: 10000,
             alc_constraint: 10000,
-            coupler_metrics: CouplerMetrics { forward_w: 0.0, reflected_w: 0.0, vswr: 1.0 },
+            coupler_metrics: CouplerMetrics {
+                forward_w: 0.0,
+                reflected_w: 0.0,
+                vswr: 1.0,
+            },
         }
     }
 
@@ -144,7 +151,7 @@ impl HfAmp {
         self.budget_cp = self.power_telemetry.power_budget(&self.pd_contract);
         self.thermal_cp = self.thermal_constraint;
         self.alc_cp = self.alc_constraint;
-        
+
         match self.mode {
             Mode::StandBy => {
                 self.tx_entered = false;
@@ -173,7 +180,7 @@ impl HfAmp {
             self.last_contract = self.pd_contract;
             return Ok(());
         }
-        
+
         if let Err(e) = self.check_safety() {
             self.emergency_off().await;
             let reason = match e {
@@ -185,11 +192,11 @@ impl HfAmp {
             EMERGENCY_SHUTDOWN.sender().send(reason);
             return Err(e);
         }
-        
+
         if self.pd_contract != self.last_contract {
             self.last_contract = self.pd_contract;
         }
-        
+
         self.update_idq().await
     }
 
@@ -197,17 +204,17 @@ impl HfAmp {
         if self.coupler_metrics.vswr >= VSWR_SHUTDOWN {
             return Err(HfAmpError::VswrCritical);
         }
-        
+
         if self.power_telemetry.vbus_voltage_mv > 0
             && self.power_telemetry.vbus_voltage_mv < VBUS_UNDERVOLTAGE_MV
         {
             return Err(HfAmpError::VbusUndervoltage);
         }
-        
+
         if self.power_telemetry.pa_current_ma > PA_OVERCURRENT_TX_MA {
             return Err(HfAmpError::PaOvercurrent);
         }
-        
+
         Ok(())
     }
 
@@ -215,17 +222,17 @@ impl HfAmp {
         if self.coupler_metrics.vswr >= VSWR_SHUTDOWN {
             return Some(EmergencyReason::VswrCritical);
         }
-        
+
         if self.power_telemetry.vbus_voltage_mv > 0
             && self.power_telemetry.vbus_voltage_mv < VBUS_UNDERVOLTAGE_MV
         {
             return Some(EmergencyReason::VbusUndervoltage);
         }
-        
+
         if self.power_telemetry.pa_current_ma > PA_OVERCURRENT_TX_MA {
             return Some(EmergencyReason::PaOvercurrent);
         }
-        
+
         None
     }
 
@@ -326,7 +333,7 @@ impl HfAmp {
 
         if self.adc_initialized {
             if let Ok(raw) = self.adc.read_ain0().await {
-                self.cal.calibration_temp = self.raw_to_celsius(raw);
+                self.cal.calibration_temp = Self::raw_to_celsius_value(raw, self.cordic);
             }
         }
 
@@ -416,10 +423,7 @@ impl HfAmp {
 
     pub async fn read_temperatures(&mut self) -> Result<PaTemperatures, HfAmpError> {
         if !self.adc_initialized {
-            self.adc
-                .init()
-                .await
-                .map_err(|_| HfAmpError::AdcRead)?;
+            self.adc.init().await.map_err(|_| HfAmpError::AdcRead)?;
             self.adc_initialized = true;
         }
 
@@ -434,8 +438,8 @@ impl HfAmp {
             .await
             .map_err(|_| HfAmpError::AdcRead)?;
 
-        let driver_c = self.raw_to_celsius(driver_raw);
-        let final_c = self.raw_to_celsius(final_raw);
+        let driver_c = Self::raw_to_celsius_value(driver_raw, self.cordic);
+        let final_c = Self::raw_to_celsius_value(final_raw, self.cordic);
 
         let worst_c = driver_c.max(final_c);
         if self.cal.valid && self.cal.calibration_temp != 0 {
@@ -446,6 +450,27 @@ impl HfAmp {
         }
 
         Ok(PaTemperatures { driver_c, final_c })
+    }
+
+    pub async fn emergency_off(&mut self) {
+        let _ = self.dac.fast_write([0, 0, 0, 0]).await;
+        self.cal.valid = false;
+        self.tx_entered = false;
+        self.mode = Mode::StandBy;
+    }
+
+    fn raw_to_celsius_value(raw: i16, cordic: &'static CordicMutex) -> i16 {
+        if raw <= 0 {
+            return 150;
+        }
+        let voltage = raw as f32 * ADC_FSR / ADC_MAX;
+        let r_ntc = PULL_UP_R * voltage / (VCC - voltage);
+        if r_ntc <= 0.0 {
+            return 150;
+        }
+        let ln_r_ratio = with_cordic(cordic, |c| c.lnf(r_ntc / NTC_R0));
+        let t_kelvin = 1.0 / (1.0 / NTC_T0 + ln_r_ratio / NTC_B);
+        (t_kelvin - 273.15) as i16
     }
 
     pub fn is_thermal_emergency(temps: &PaTemperatures) -> bool {
@@ -468,98 +493,80 @@ impl HfAmp {
             10000
         }
     }
-
-    pub async fn emergency_off(&mut self) {
-        let _ = self.dac.fast_write([0, 0, 0, 0]).await;
-        self.cal.valid = false;
-        self.tx_entered = false;
-        self.mode = Mode::StandBy;
-    }
-
-    fn raw_to_celsius(&self, raw: i16) -> i16 {
-        if raw <= 0 {
-            return 150;
-        }
-        let voltage = raw as f32 * ADC_FSR / ADC_MAX;
-        let r_ntc = PULL_UP_R * voltage / (VCC - voltage);
-        if r_ntc <= 0.0 {
-            return 150;
-        }
-        let ln_r_ratio = with_cordic(self.cordic, |c| c.lnf(r_ntc / NTC_R0));
-        let t_kelvin = 1.0 / (1.0 / NTC_T0 + ln_r_ratio / NTC_B);
-        (t_kelvin - 273.15) as i16
-    }
 }
 
-use common::module::Spawnable;
-use common::PlatformMutex;
-use embassy_executor::SendSpawner;
-use embassy_sync::mutex::Mutex;
-use static_cell::StaticCell;
-use crate::app::events::PA_TEMPERATURES;
-use crate::control_board::events::{EmergencyReason, EMERGENCY_SHUTDOWN};
+#[cfg(target_os = "none")]
+mod firmware {
+    use super::*;
+    use crate::app::events::PA_TEMPERATURES;
+    use common::module::Spawnable;
+    use common::PlatformMutex;
+    use embassy_executor::SendSpawner;
+    use embassy_sync::mutex::Mutex;
+    use static_cell::StaticCell;
 
-const THERMAL_SAMPLE_PERIOD: Duration = Duration::from_millis(500);
-
-impl Spawnable for HfAmp {
-    fn spawn_tasks(self, spawner: SendSpawner) {
-        static HF_AMP: StaticCell<Mutex<PlatformMutex, HfAmp>> = StaticCell::new();
-        let mutex = HF_AMP.init(Mutex::new(self));
-        Self::spawn_primary_task(mutex, spawner);
-        spawner.spawn(hf_amp_thermal_task(mutex).unwrap());
-        spawner.spawn(hf_amp_emergency_task(mutex).unwrap());
+    impl Spawnable for HfAmp {
+        fn spawn_tasks(self, spawner: SendSpawner) {
+            static HF_AMP: StaticCell<Mutex<PlatformMutex, HfAmp>> = StaticCell::new();
+            let mutex = HF_AMP.init(Mutex::new(self));
+            Self::spawn_primary_task(mutex, spawner);
+            spawner.spawn(hf_amp_thermal_task(mutex).unwrap());
+            spawner.spawn(hf_amp_emergency_task(mutex).unwrap());
+        }
     }
-}
 
-#[druzhba_macros::instrumented(TaskId::HfAmpThermal)]
-#[embassy_executor::task]
-async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
-    loop {
-        Timer::after(THERMAL_SAMPLE_PERIOD).await;
-        let mut hf = mutex.lock().await;
-        match hf.read_temperatures().await {
-            Ok(temps) => {
-                if HfAmp::is_thermal_emergency(&temps) {
-                    EMERGENCY_SHUTDOWN.sender().send(EmergencyReason::Thermal);
+    const THERMAL_SAMPLE_PERIOD: Duration = Duration::from_millis(500);
+
+    #[druzhba_macros::instrumented(TaskId::HfAmpThermal)]
+    #[embassy_executor::task]
+    async fn hf_amp_thermal_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
+        loop {
+            Timer::after(THERMAL_SAMPLE_PERIOD).await;
+            let mut hf = mutex.lock().await;
+            match hf.read_temperatures().await {
+                Ok(temps) => {
+                    if HfAmp::is_thermal_emergency(&temps) {
+                        EMERGENCY_SHUTDOWN.sender().send(EmergencyReason::Thermal);
+                    }
+                    TX_THERMAL_CONSTRAINT
+                        .sender()
+                        .send(HfAmp::compute_thermal_constraint(&temps));
+                    PA_TEMPERATURES.sender().send(temps);
                 }
-                TX_THERMAL_CONSTRAINT
-                    .sender()
-                    .send(HfAmp::compute_thermal_constraint(&temps));
-                PA_TEMPERATURES.sender().send(temps);
+                Err(e) => defmt::error!("HfAmp thermal read error: {}", e),
             }
-            Err(e) => defmt::error!("HfAmp thermal read error: {}", e),
-        }
-        
-        if hf.mode == Mode::Tx {
-            if let Some(reason) = hf.check_safety_during_tx() {
-                EMERGENCY_SHUTDOWN.sender().send(reason);
+
+            if hf.mode == Mode::Tx {
+                if let Some(reason) = hf.check_safety_during_tx() {
+                    EMERGENCY_SHUTDOWN.sender().send(reason);
+                }
             }
         }
     }
-}
 
-#[druzhba_macros::instrumented(TaskId::HfAmpControl)]
-#[embassy_executor::task]
-async fn hf_amp_emergency_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
-    let mut emergency_rcv = EMERGENCY_SHUTDOWN.receiver().unwrap();
-    loop {
-        let reason = emergency_rcv.changed().await;
-        mutex.lock().await.emergency_off().await;
-        match reason {
-            EmergencyReason::VbusOvercurrent => {
-                defmt::error!("HfAmp: emergency off - VBUS overcurrent");
-            }
-            EmergencyReason::PaOvercurrent => {
-                defmt::error!("HfAmp: emergency off - PA overcurrent");
-            }
-            EmergencyReason::Thermal => {
-                defmt::error!("HfAmp: emergency off - thermal");
-            }
-            EmergencyReason::VswrCritical => {
-                defmt::error!("HfAmp: emergency off - VSWR critical");
-            }
-            EmergencyReason::VbusUndervoltage => {
-                defmt::error!("HfAmp: emergency off - VBUS undervoltage");
+    #[druzhba_macros::instrumented(TaskId::HfAmpControl)]
+    #[embassy_executor::task]
+    async fn hf_amp_emergency_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
+        let mut emergency_rcv = EMERGENCY_SHUTDOWN.receiver().unwrap();
+        loop {
+            let reason = emergency_rcv.changed().await;
+            mutex.lock().await.emergency_off().await;
+            match reason {
+                EmergencyReason::VbusOvercurrent => {
+                    error("HfAmp: emergency off - VBUS overcurrent");
+                }
+                EmergencyReason::PaOvercurrent => {
+                    error("HfAmp: emergency off - PA overcurrent");
+                }
+                EmergencyReason::Thermal => {
+                    error("HfAmp: emergency off - thermal");
+                }
+                EmergencyReason::VswrCritical => {
+                    error("HfAmp: emergency off - VSWR critical");
+                }
+                EmergencyReason::VbusUndervoltage => {
+                    error("HfAmp: emergency off - VBUS undervoltage");
+                }
             }
         }
     }

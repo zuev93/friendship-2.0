@@ -11,7 +11,7 @@ pub struct FmacFir {
 }
 
 impl FmacFir {
-    pub fn new() -> Self {
+    pub fn new<T>(_fmac_peri: T) -> Self {
         Self {
             coeffs_q15: [0; FIR_TAPS],
             history: [0; FIR_TAPS],

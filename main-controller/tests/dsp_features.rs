@@ -8,7 +8,7 @@ use druzhba_main_controller::consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE};
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::dsp::types::{AgcPreset, DemodMode, DSP_BLOCK_SIZE};
 use druzhba_main_controller::dsp::DspPipeline;
-use druzhba_main_controller::mixer_types::{Compression, EqGain, NrLevel, Volume};
+use druzhba_main_controller::app::types::{Compression, EqGain, NrLevel, Volume};
 
 fn output_dir(subdir: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -101,7 +101,7 @@ fn tx_modulate(
     mode: DemodMode,
     audio_blocks: &[[u16; AUDIO_BUFFER_SIZE]],
 ) -> Vec<[u32; ADC_BUFFER_SIZE]> {
-    let mut dsp_tx = DspPipeline::new(cordic);
+    let mut dsp_tx = DspPipeline::new(cordic, ());
     dsp_tx.set_demod_mode(mode);
     dsp_tx.set_filter_enabled(true);
     dsp_tx.set_compressor_enabled(false);
@@ -121,7 +121,7 @@ fn rx_process(
     if_buffers: &[[u32; ADC_BUFFER_SIZE]],
     setup: impl FnOnce(&mut DspPipeline),
 ) -> Vec<f32> {
-    let mut dsp_rx = DspPipeline::new(cordic);
+    let mut dsp_rx = DspPipeline::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(AgcPreset::Off);
@@ -141,7 +141,7 @@ fn rx_process_with_agc(
     if_buffers: &[[u32; ADC_BUFFER_SIZE]],
     agc_preset: AgcPreset,
 ) -> Vec<f32> {
-    let mut dsp_rx = DspPipeline::new(cordic);
+    let mut dsp_rx = DspPipeline::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(agc_preset);

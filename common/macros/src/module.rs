@@ -359,11 +359,13 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     let has_submodules = !submodules.is_empty();
 
     let input_stripped = strip_dep_and_submodule_attrs(input);
+    let (impl_generics, type_generics, where_clause) = input_stripped.generics.split_for_impl();
+    let has_generics = !input_stripped.generics.params.is_empty();
 
     let task_id = &attr.task_id;
     let task_name = format_ident!("{}_task", to_snake_case(&struct_name.to_string()));
 
-    let task_and_spawn_primary = if has_deps {
+    let task_and_spawn_primary = if has_deps && !has_generics {
         let task_id = task_id
             .as_ref()
             .expect("task_id is required when module has #[dep] fields");
@@ -383,9 +385,9 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         quote! {
             #enum_def
 
-            impl #struct_name {
+            impl #impl_generics #struct_name #type_generics #where_clause {
                 pub fn spawn_primary_task(
-                    mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>,
+                    mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name #type_generics>,
                     spawner: embassy_executor::SendSpawner,
                 ) {
                     spawner.spawn(#task_name(mutex).unwrap());
@@ -394,9 +396,9 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
 
             #[druzhba_macros::instrumented(#task_id)]
             #[embassy_executor::task]
-            async fn #task_name(
-                mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
-            ) {
+            async fn #task_name #impl_generics (
+                mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name #type_generics>
+            ) #where_clause {
                 #(
                     let mut #receiver_names = #watch_paths.receiver().unwrap();
                 )*
@@ -412,11 +414,25 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                 }
             }
         }
+    } else if has_deps && has_generics {
+        let receiver_names: Vec<Ident> = deps
+            .iter()
+            .map(|d| format_ident!("{}_rcv", d.field_name))
+            .collect();
+
+        let select_parts = generate_select_parts(&struct_name, &deps, &receiver_names);
+        let enum_def = &select_parts.enum_def;
+
+        quote! {
+            #enum_def
+        }
     } else {
         quote! {}
     };
 
-    let module_impl = if has_deps {
+    let module_impl = if has_generics {
+        quote! {}
+    } else if has_deps {
         quote! {
             impl common::module::Module for #struct_name {
                 type Error = #error;
@@ -444,7 +460,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     let ready_signal_and_methods = quote! {
         pub static #ready_name: embassy_sync::signal::Signal<common::PlatformMutex, ()> = embassy_sync::signal::Signal::new();
 
-        impl #struct_name {
+        impl #impl_generics #struct_name #type_generics #where_clause {
             pub fn signal_ready() {
                 #ready_name.signal(());
             }
@@ -460,7 +476,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             .iter()
             .map(|sub| {
                 let ty = &sub.type_path;
-                quote! { #ty::wait_ready() }
+                quote! { <#ty>::wait_ready() }
             })
             .collect();
 
@@ -478,10 +494,11 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         };
 
         quote! {
+            #[cfg(target_os = "none")]
             #[embassy_executor::task]
             async fn #ready_task_name() {
                 #join_call.await;
-                #struct_name::signal_ready();
+                <#struct_name #type_generics>::signal_ready();
             }
         }
     } else {
@@ -509,10 +526,11 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         };
 
         quote! {
-            impl common::module::Spawnable for #struct_name {
+            #[cfg(target_os = "none")]
+            impl #impl_generics common::module::Spawnable for #struct_name #type_generics #where_clause {
                 fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
                     static MODULE: static_cell::StaticCell<
-                        embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name>
+                        embassy_sync::mutex::Mutex<common::PlatformMutex, #struct_name #type_generics>
                     > = static_cell::StaticCell::new();
                     let mutex = MODULE.init(embassy_sync::mutex::Mutex::new(self));
                     let mut module = mutex.try_lock().unwrap();
@@ -534,7 +552,8 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
             .collect();
 
         quote! {
-            impl common::module::Spawnable for #struct_name {
+            #[cfg(target_os = "none")]
+            impl #impl_generics common::module::Spawnable for #struct_name #type_generics #where_clause {
                 fn spawn_tasks(self, spawner: embassy_executor::SendSpawner) {
                     #(#submodule_spawns)*
                     spawner.spawn(#ready_task_name().unwrap());

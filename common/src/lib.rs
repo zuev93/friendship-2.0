@@ -6,23 +6,12 @@ pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMu
 #[cfg(not(target_os = "none"))]
 pub type PlatformMutex = embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 
-#[cfg(not(target_arch = "arm"))]
+#[cfg(all(not(target_arch = "arm"), not(test)))]
 mod host_stubs {
     #[export_name = "_defmt_panic"]
     fn defmt_panic() -> ! {
         panic!("defmt panic")
     }
-
-    #[export_name = "__pender"]
-    fn pender(_arg: *mut core::ffi::c_void) {}
-
-    #[export_name = "_embassy_time_now"]
-    fn embassy_time_now() -> u64 {
-        0
-    }
-
-    #[export_name = "_embassy_time_schedule_wake"]
-    fn embassy_time_schedule_wake(_at: u64, _ctx: *mut u8) {}
 
     #[export_name = "_defmt_acquire"]
     fn defmt_acquire() {}

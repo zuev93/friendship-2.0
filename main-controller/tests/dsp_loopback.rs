@@ -77,7 +77,7 @@ fn tx_then_rx(
     audio_blocks: &[[u16; AUDIO_BUFFER_SIZE]],
     cw_key_down: bool,
 ) -> (Vec<i16>, Vec<i16>) {
-    let mut dsp_tx = DspPipeline::new(cordic);
+    let mut dsp_tx = DspPipeline::new(cordic, ());
     dsp_tx.set_demod_mode(mode);
     dsp_tx.set_filter_enabled(true);
     dsp_tx.set_compressor_enabled(false);
@@ -103,7 +103,7 @@ fn tx_then_rx(
         })
         .collect();
 
-    let mut dsp_rx = DspPipeline::new(cordic);
+    let mut dsp_rx = DspPipeline::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(AgcPreset::Off);

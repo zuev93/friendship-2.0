@@ -1,11 +1,17 @@
+#[cfg(target_os = "none")]
 use crate::runtime_stats::TaskId;
+#[cfg(target_os = "none")]
 use druzhba_macros::instrumented;
+#[cfg(target_os = "none")]
 use embassy_futures::join::join;
+#[cfg(target_os = "none")]
 use embassy_futures::select::{select, Either};
 
+#[cfg(target_os = "none")]
 use crate::app::events::{
     FRONT_PANEL_READY, MODE, MODE_CMD, POWER_READY,
 };
+#[cfg(target_os = "none")]
 use crate::hardware::HARDWARE_READY;
 use crate::app::types::Mode;
 
@@ -28,6 +34,7 @@ pub enum ModeCommand {
     CwKeyUp,
 }
 
+#[cfg(target_os = "none")]
 #[instrumented(TaskId::ModeArbiter)]
 #[embassy_executor::task]
 pub async fn mode_arbiter_task() {

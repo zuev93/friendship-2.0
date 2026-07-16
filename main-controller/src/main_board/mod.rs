@@ -1,7 +1,11 @@
 pub mod events;
-pub mod main_board;
 pub mod modules;
-pub mod tasks;
 pub mod types;
 
+#[cfg(target_os = "none")]
+pub mod main_board;
+#[cfg(target_os = "none")]
+pub mod tasks;
+
+#[cfg(target_os = "none")]
 pub use main_board::MainBoard;

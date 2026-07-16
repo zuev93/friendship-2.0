@@ -1,4 +1,9 @@
-#![cfg_attr(not(test), no_std)]
+#![no_std]
+
+#[cfg(not(target_os = "none"))]
+mod mock_i2c;
+#[cfg(not(target_os = "none"))]
+pub use mock_i2c::{MockI2C, MockI2CError};
 
 #[cfg(all(not(target_arch = "arm"), not(target_os = "none")))]
 mod host_stubs {
@@ -56,20 +61,21 @@ mod host_stubs {
 }
 
 pub mod consts;
+pub mod i2c_map;
 
-#[cfg(feature = "target")]
+#[cfg(target_os = "none")]
 #[path = "app/cordic_math.rs"]
 pub mod cordic_math;
 
-#[cfg(not(feature = "target"))]
+#[cfg(not(target_os = "none"))]
 #[path = "cordic_math_soft.rs"]
 pub mod cordic_math;
 
-#[cfg(feature = "target")]
+#[cfg(target_os = "none")]
 #[path = "app/fmac_fir.rs"]
 pub mod fmac_fir;
 
-#[cfg(not(feature = "target"))]
+#[cfg(not(target_os = "none"))]
 #[path = "fmac_fir_soft.rs"]
 pub mod fmac_fir;
 
@@ -78,17 +84,21 @@ pub mod dsp;
 #[path = "app/tone_generator.rs"]
 pub mod tone_generator;
 
-#[cfg(not(feature = "target"))]
-pub mod mixer_types;
+pub mod app;
+pub use app::audio_mixer;
 
-#[cfg(not(feature = "target"))]
-#[path = "app/spectral_nr.rs"]
-pub mod spectral_nr;
+#[cfg(target_os = "none")]
+pub mod hardware;
+#[cfg(target_os = "none")]
+pub mod crash_info;
+#[cfg(target_os = "none")]
+pub mod front_panel;
+#[cfg(target_os = "none")]
+mod fault_handler;
+#[cfg(target_os = "none")]
+pub mod mpu;
 
-#[cfg(not(feature = "target"))]
-#[path = "app/vox.rs"]
-pub mod vox;
-
-#[cfg(not(feature = "target"))]
-#[path = "app/audio_mixer.rs"]
-pub mod audio_mixer;
+pub mod control_board;
+pub mod peripherals;
+pub mod main_board;
+pub mod runtime_stats;

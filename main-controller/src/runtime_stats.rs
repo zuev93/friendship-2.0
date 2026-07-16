@@ -1,7 +1,13 @@
-use core::cell::RefCell;
 use core::sync::atomic::{AtomicU32, Ordering};
-use cortex_m::interrupt::Mutex as CsMutex;
 
+use core::cell::RefCell;
+
+#[cfg(not(target_os = "none"))]
+pub const CPU_MHZ: u32 = 250;
+
+#[cfg(target_os = "none")]
+use cortex_m::interrupt::Mutex as CsMutex;
+#[cfg(target_os = "none")]
 pub const CPU_MHZ: u32 = 250;
 
 #[repr(usize)]
@@ -136,14 +142,22 @@ impl TaskStats {
     }
 }
 
+#[cfg(target_os = "none")]
 pub static TASK_STATS: CsMutex<RefCell<[TaskStats; TaskId::COUNT as usize]>> =
     CsMutex::new(RefCell::new([TaskStats::new(); TaskId::COUNT as usize]));
 
+#[cfg(target_os = "none")]
 pub fn record(task_id: TaskId, cycles: u32) {
     cortex_m::interrupt::free(|cs| {
         TASK_STATS.borrow(cs).borrow_mut()[task_id as usize].record(cycles);
     });
 }
+
+#[cfg(not(target_os = "none"))]
+pub static TASK_STATS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+#[cfg(not(target_os = "none"))]
+pub fn record(_task_id: TaskId, _cycles: u32) {}
 
 pub static IDLE_CAL: AtomicU32 = AtomicU32::new(1);
 
@@ -175,6 +189,7 @@ impl Clone for RamStats {
 
 impl Copy for RamStats {}
 
+#[cfg(target_os = "none")]
 extern "C" {
     static __sdata: u8;
     static __edata: u8;
@@ -182,6 +197,7 @@ extern "C" {
     static __ebss: u8;
 }
 
+#[cfg(target_os = "none")]
 pub fn ram_stats() -> RamStats {
     let data_bytes = unsafe { &__edata as *const u8 as usize - &__sdata as *const u8 as usize };
     let bss_bytes = unsafe { &__ebss as *const u8 as usize - &__sbss as *const u8 as usize };
@@ -189,6 +205,16 @@ pub fn ram_stats() -> RamStats {
         data_bytes,
         bss_bytes,
         static_used: data_bytes + bss_bytes,
+        total_ram: 640 * 1024,
+    }
+}
+
+#[cfg(not(target_os = "none"))]
+pub fn ram_stats() -> RamStats {
+    RamStats {
+        data_bytes: 0,
+        bss_bytes: 0,
+        static_used: 0,
         total_ram: 640 * 1024,
     }
 }

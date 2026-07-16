@@ -1,16 +1,8 @@
-#[cfg(feature = "target")]
+
 use crate::app::{
     cordic_math::{with_cordic, CordicMath, CordicMutex},
     spectral_nr::SpectralNr,
     types::{Compression, EqGain, NrLevel, Volume},
-    vox::VoxProcessor,
-};
-
-#[cfg(not(feature = "target"))]
-use crate::{
-    cordic_math::{with_cordic, CordicMath, CordicMutex},
-    mixer_types::{Compression, EqGain, NrLevel, Volume},
-    spectral_nr::SpectralNr,
     vox::VoxProcessor,
 };
 

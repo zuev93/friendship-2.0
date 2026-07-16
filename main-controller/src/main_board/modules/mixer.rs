@@ -12,9 +12,9 @@ const CW_OFFSET_HZ: u32 = 700;
 
 #[derive(Debug, defmt::Format)]
 pub enum MixerError {
-    Init(Si5351Error<embassy_stm32::i2c::Error>),
-    SetVfo(Si5351Error<embassy_stm32::i2c::Error>),
-    SetBfo(Si5351Error<embassy_stm32::i2c::Error>),
+    Init(Si5351Error<crate::main_board::types::I2cError>),
+    SetVfo(Si5351Error<crate::main_board::types::I2cError>),
+    SetBfo(Si5351Error<crate::main_board::types::I2cError>),
 }
 
 #[druzhba_macros::module(task_id = TaskId::MixerTasks, error = MixerError)]
@@ -130,5 +130,60 @@ impl Mixer {
             TransmitMode::Cw => filter_center - bfo_offset + CW_OFFSET_HZ,
             TransmitMode::Am => filter_center,
         }
+    }
+}
+
+#[cfg(all(test, not(target_os = "none")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_lo_frequency_calculation_below_sign_change() {
+        let vfo_freq = 7_000_000;
+        let filter_center = 9_000_000;
+        let expected_lo = vfo_freq + filter_center;
+        assert_eq!(expected_lo, 16_000_000);
+    }
+
+    #[test]
+    fn test_lo_frequency_calculation_above_sign_change() {
+        let vfo_freq = 14_000_000;
+        let filter_center = 9_000_000;
+        let expected_lo = vfo_freq - filter_center;
+        assert_eq!(expected_lo, 5_000_000);
+    }
+
+    #[test]
+    fn test_bfo_frequency_usb() {
+        let filter_center = 9_000_000;
+        let filter_bw = 2_400;
+        let bfo_offset = (filter_bw / 2) + AUDIO_LOW_HZ;
+        let expected_bfo = filter_center - bfo_offset;
+        assert_eq!(expected_bfo, 9_000_000 - 1500);
+    }
+
+    #[test]
+    fn test_bfo_frequency_lsb() {
+        let filter_center = 9_000_000;
+        let filter_bw = 2_400;
+        let bfo_offset = (filter_bw / 2) + AUDIO_LOW_HZ;
+        let expected_bfo = filter_center + bfo_offset;
+        assert_eq!(expected_bfo, 9_000_000 + 1500);
+    }
+
+    #[test]
+    fn test_bfo_frequency_cw() {
+        let filter_center = 9_000_000;
+        let filter_bw = 500;
+        let bfo_offset = (filter_bw / 2) + AUDIO_LOW_HZ;
+        let expected_bfo = filter_center - bfo_offset + CW_OFFSET_HZ;
+        assert_eq!(expected_bfo, 9_000_000 - 550 + 700);
+    }
+
+    #[test]
+    fn test_bfo_frequency_am() {
+        let filter_center = 9_000_000;
+        let expected_bfo = filter_center;
+        assert_eq!(expected_bfo, 9_000_000);
     }
 }

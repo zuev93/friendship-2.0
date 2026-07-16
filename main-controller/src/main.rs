@@ -1,28 +1,12 @@
-#![no_std]
-#![no_main]
+#![cfg_attr(target_os = "none", no_std)]
+#![cfg_attr(target_os = "none", no_main)]
 
-extern crate druzhba_common as common;
-
-mod app;
-mod control_board;
-use druzhba_main_controller::consts;
-use druzhba_main_controller::cordic_math;
-use druzhba_main_controller::dsp;
-pub mod crash_info;
-
-mod fault_handler;
-mod front_panel;
-mod hardware;
-mod i2c_map;
-mod main_board;
-mod mpu;
-// mod panic_handler;
-mod peripherals;
-
+#[cfg(target_os = "none")]
 use defmt as _;
+#[cfg(target_os = "none")]
 use defmt_rtt as _;
+#[cfg(target_os = "none")]
 use panic_probe as _;
-pub mod runtime_stats;
 // TODO add settings screen
 // TODO Add system settings screen
 // TODO AM mode (and other modes)
@@ -31,23 +15,27 @@ pub mod runtime_stats;
 // EEPROM settings
 // TODO Number of buttons and encoders/config is error prone.
 // TODO move logic out of audio mixer - it is a mixer, not a dsp engine
-use embassy_executor::Spawner;
 
+#[cfg(target_os = "none")]
+use common::module::Spawnable;
+#[cfg(target_os = "none")]
+use druzhba_main_controller::hardware::{self, Hardware};
+#[cfg(target_os = "none")]
+use embassy_executor::Spawner;
+#[cfg(target_os = "none")]
 use embassy_time::Timer;
 
-use crate::hardware::Hardware;
-use common::module::Spawnable;
-
+#[cfg(target_os = "none")]
 #[export_name = "_defmt_panic"]
 fn defmt_panic() -> ! {
     panic!("defmt panic")
 }
 
+#[cfg(target_os = "none")]
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     // TODO: re-enable after fixing audio task stack sizes (need ~64KB stack)
-    //     // TODO: re-enable after fixing audio task stack sizes (need ~64KB stack)
-    // mpu::init_stack_guard();
+    // druzhba_main_controller::mpu::init_stack_guard();
     let mut cp = cortex_m::Peripherals::take().unwrap();
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
@@ -56,8 +44,8 @@ async fn main(spawner: Spawner) {
     let hardware = Hardware::new(app_spawner.clone(), spawner).await;
     hardware.spawn_tasks(app_spawner);
 
-    // if let Some(crash) = crash_info::check_and_take() {
-    //     crash_info::LAST_CRASH.sender().send(crash);
+    // if let Some(crash) = druzhba_main_controller::crash_info::check_and_take() {
+    //     druzhba_main_controller::crash_info::LAST_CRASH.sender().send(crash);
     //     common::error::BSOD.signal(common::error::BsodError::Crash);
     // }
 
@@ -65,3 +53,6 @@ async fn main(spawner: Spawner) {
         Timer::after_secs(60).await;
     }
 }
+
+#[cfg(not(target_os = "none"))]
+fn main() {}

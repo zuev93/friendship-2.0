@@ -1,7 +1,3 @@
-#[cfg(feature = "target")]
-use embassy_stm32::peripherals::FMAC;
-#[cfg(feature = "target")]
-use embassy_stm32::Peri;
 
 use super::agc::{AnalogAgc, DigitalAgc};
 use super::ddc::Ddc;
@@ -43,14 +39,15 @@ pub struct DspPipeline {
 }
 
 impl DspPipeline {
-    #[cfg(feature = "target")]
-    pub fn new(cordic: &'static CordicMutex, fmac_peri: Peri<'static, FMAC>) -> Self {
+    
+    #[cfg(target_os = "none")]
+    pub fn new(cordic: &'static CordicMutex, fmac_peri: embassy_stm32::Peri<'static, embassy_stm32::peripherals::FMAC>) -> Self {
         Self::init(cordic, FmacFir::new(fmac_peri))
     }
 
-    #[cfg(not(feature = "target"))]
-    pub fn new(cordic: &'static CordicMutex) -> Self {
-        Self::init(cordic, FmacFir::new())
+    #[cfg(not(target_os = "none"))]
+    pub fn new<T>(cordic: &'static CordicMutex, fmac_peri: T) -> Self {
+        Self::init(cordic, FmacFir::new(fmac_peri))
     }
 
     fn init(cordic: &'static CordicMutex, fmac: FmacFir) -> Self {

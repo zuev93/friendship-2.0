@@ -46,19 +46,23 @@ fn wrap_expr(expr: &mut Expr, task_id: &Path) -> bool {
             let orig_stmts = &loop_expr.body.stmts;
 
             let prepend: Stmt = syn::parse_quote! {
+                #[cfg(target_os = "none")]
                 let __inst_start = cortex_m::peripheral::DWT::cycle_count();
             };
 
             let append_elapsed: Stmt = syn::parse_quote! {
+                #[cfg(target_os = "none")]
                 let __inst_elapsed =
                     cortex_m::peripheral::DWT::cycle_count().wrapping_sub(__inst_start);
             };
 
             let append_record: Stmt = syn::parse_quote! {
+                #[cfg(target_os = "none")]
                 crate::runtime_stats::record(#task_id, __inst_elapsed);
             };
 
             let append_heartbeat: Stmt = syn::parse_quote! {
+                #[cfg(target_os = "none")]
                 crate::runtime_stats::heartbeat(#task_id);
             };
 

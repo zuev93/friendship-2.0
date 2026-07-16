@@ -56,3 +56,28 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 - If you need to understand code structure — read the files directly
 - If you need to find something — grep/read yourself
 - Only ask user to show something if it's impossible to access (e.g., runtime output, hardware state)
+
+## Testing Policy (CRITICAL)
+**Unit tests on x86. No emulation. No code splitting.**
+
+- **Test actual code** — no "logic-only" modules, test the real firmware code with mocks
+- **MockI2C for x86** — `common::MockI2C` implements `embedded_hal_async::i2c::I2c`, used as `PeripheralsI2C`/`MainBoardI2C` on x86
+- **Run on x86** — `cargo test --target x86_64-pc-windows-msvc` for fast feedback
+- **No emulators** — no QEMU, no Renode, no hardware simulation
+- **No feature flags** — zero `#[cfg(feature = "...")]` for test separation
+
+## Conditional Compilation Policy (CRITICAL)
+**One code for firmware and tests. Minimal `#[cfg]` in module code.**
+
+- embassy-stm32, cortex-m, cortex-m-rt — **target-specific deps** (ARM only in Cargo.toml)
+- Node modules with I2C-only deps (hf_amp, lpf, bpf, mixer, crystal_filter, if_amplifier) — available on both ARM and x86, no cfg in module code
+- Node modules with Peri/GPIO/SAI/Timer deps (audio_panel, audio, fan, etc.) — cfg-gated in mod.rs
+- Minimum cfg lines:
+  - `lib.rs`: 4 lines — cordic_math/fmac_fir soft vs hardware switching (`target_os = "none"`)
+  - `runtime_stats.rs`: ~5 lines — `extern "C"` linker symbols (`__sdata`, `__edata`, `__sbss`, `__ebss`) don't exist on x86
+  - `main.rs`: ~2 lines — binary entry point
+  - `mod.rs` files: cfg-gate firmware-only modules (Peri/GPIO/SAI deps)
+  - `types.rs` files: `PeripheralsI2C` = `embassy_stm32::I2c` on ARM, `MockI2C` on x86
+  - `instrumented` macro: generates `#[cfg(target_os = "none")]` for cortex_m instrumentation code
+- NEVER add `#[cfg(feature = "target")]` or similar feature flags for conditional compilation.
+- DSP WAV generation tests are a separate x86 tool (xtask), not embedded tests.

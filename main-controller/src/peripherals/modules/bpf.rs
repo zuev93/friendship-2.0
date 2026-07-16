@@ -7,36 +7,36 @@ use common::drivers::pca9534::{Pin as PcaPin, PCA9534};
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
 #[derive(Clone, Copy)]
-struct FilterLine {
-    freq_min: Frequency,
-    freq_max: Frequency,
-    driver: FilterDriver,
+pub struct FilterLine {
+    pub freq_min: Frequency,
+    pub freq_max: Frequency,
+    pub driver: FilterDriver,
 }
 
 #[derive(Clone, Copy)]
-enum FilterDriver {
+pub enum FilterDriver {
     Tca { port: TcaPort, pin: TcaPin },
     Pca { pin: PcaPin },
 }
 
 #[derive(Clone, Copy)]
-struct BpfControlPins {
-    att_on: FilterDriver,
-    att_off: FilterDriver,
-    tx: FilterDriver,
-    rf_amp_on: FilterDriver,
-    rf_amp_off: FilterDriver,
+pub struct BpfControlPins {
+    pub att_on: FilterDriver,
+    pub att_off: FilterDriver,
+    pub tx: FilterDriver,
+    pub rf_amp_on: FilterDriver,
+    pub rf_amp_off: FilterDriver,
 }
 
 #[derive(Clone, Copy)]
-struct BpfConfig {
-    hpf_filters: [FilterLine; 10],
-    bpf_filters: [FilterLine; 8],
-    control: BpfControlPins,
+pub struct BpfConfig {
+    pub hpf_filters: [FilterLine; 10],
+    pub bpf_filters: [FilterLine; 8],
+    pub control: BpfControlPins,
 }
 
 impl BpfConfig {
-    fn default() -> Self {
+    pub fn default() -> Self {
         Self {
             hpf_filters: [
                 FilterLine {
@@ -190,11 +190,11 @@ impl BpfConfig {
         }
     }
 
-    fn find_hpf(&self, frequency: Frequency) -> FilterDriver {
+    pub fn find_hpf(&self, frequency: Frequency) -> FilterDriver {
         Self::pick_filter(&self.hpf_filters, frequency)
     }
 
-    fn find_bpf(&self, frequency: Frequency) -> FilterDriver {
+    pub fn find_bpf(&self, frequency: Frequency) -> FilterDriver {
         Self::pick_filter(&self.bpf_filters, frequency)
     }
 
@@ -411,5 +411,88 @@ impl Bpf {
             .write_port(TcaPort::Port1, port1)
             .await
             .map_err(|_| "Failed to write BPF TCA9555 Port1")
+    }
+}
+
+#[cfg(all(test, not(target_os = "none")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_bpf_hpf_selection_80m() {
+        let config = BpfConfig::default();
+        let driver = config.find_hpf(3_500_000);
+        match driver {
+            FilterDriver::Tca { port, pin } => {
+                assert_eq!(port, TcaPort::Port0);
+                assert_eq!(pin, TcaPin::Pin1);
+            }
+            _ => panic!("Expected TCA driver"),
+        }
+    }
+
+    #[test]
+    fn test_bpf_hpf_selection_20m() {
+        let config = BpfConfig::default();
+        let driver = config.find_hpf(14_000_000);
+        match driver {
+            FilterDriver::Pca { pin } => {
+                assert_eq!(pin, PcaPin::Pin2);
+            }
+            _ => panic!("Expected PCA driver"),
+        }
+    }
+
+    #[test]
+    fn test_bpf_bpf_selection_40m() {
+        let config = BpfConfig::default();
+        let driver = config.find_bpf(7_000_000);
+        match driver {
+            FilterDriver::Pca { pin } => {
+                assert_eq!(pin, PcaPin::Pin3);
+            }
+            _ => panic!("Expected PCA driver"),
+        }
+    }
+
+    #[test]
+    fn test_bpf_bpf_selection_15m() {
+        let config = BpfConfig::default();
+        let driver = config.find_bpf(21_000_000);
+        match driver {
+            FilterDriver::Tca { port, pin } => {
+                assert_eq!(port, TcaPort::Port1);
+                assert_eq!(pin, TcaPin::Pin5);
+            }
+            _ => panic!("Expected TCA driver"),
+        }
+    }
+
+    #[test]
+    fn test_bpf_filter_out_of_range() {
+        let config = BpfConfig::default();
+        let driver = config.find_hpf(100_000_000);
+        match driver {
+            FilterDriver::Tca { port, pin } => {
+                assert_eq!(port, TcaPort::Port1);
+                assert_eq!(pin, TcaPin::Pin7);
+            }
+            _ => panic!("Expected TCA driver for fallback"),
+        }
+    }
+
+    #[test]
+    fn test_bpf_control_pins_config() {
+        let config = BpfConfig::default();
+        
+        match config.control.att_on {
+            FilterDriver::Pca { pin } => assert_eq!(pin, PcaPin::Pin5),
+            _ => panic!("att_on should be PCA"),
+        }
+        
+        match config.control.tx {
+            FilterDriver::Pca { pin } => assert_eq!(pin, PcaPin::Pin6),
+            _ => panic!("tx should be PCA"),
+        }
     }
 }

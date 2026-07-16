@@ -4,75 +4,51 @@ version = "0.1.0"
 authors = ["Zuev"]
 edition = "2021"
 
-[features]
-default = ["target"]
-target = [
-    "dep:embassy-executor",
-    "dep:embassy-stm32",
-    "dep:cortex-m",
-    "dep:cortex-m-rt",
-    "dep:defmt-rtt",
-    "dep:panic-probe",
-    "embassy-executor/platform-cortex-m",
-    "embassy-executor/defmt",
-    "embassy-time/defmt",
-    "embassy-sync/defmt",
-    "embassy-usb/defmt",
-    "embassy-embedded-hal/defmt",
-    "embassy-stm32/defmt",
-]
-
 [dependencies]
-# Common crate with shared drivers
-druzhba-common = { path = "../common"}
+common = { path = "../common", package = "druzhba-common" }
 druzhba-macros = { path = "../common/macros" }
 
-# Embassy async runtime
-embassy-executor = { workspace = true, optional = true }
-embassy-time = { workspace = true }
-embassy-sync = { workspace = true }
+embassy-executor = { workspace = true, features = ["defmt"] }
+embassy-time = { workspace = true, features = ["defmt"] }
+embassy-sync = { workspace = true, features = ["defmt"] }
 embassy-futures = { workspace = true }
-embassy-usb = { workspace = true }
-embassy-embedded-hal = { workspace = true }
-embassy-stm32 = { workspace = true, features = ["stm32h563vi", "memory-x", "time-driver-tim5"], optional = true }
+embassy-usb = { workspace = true, features = ["defmt"] }
+embassy-embedded-hal = { workspace = true, features = ["defmt"] }
 
-# HAL traits
 embedded-hal = { workspace = true }
 embedded-hal-async = { workspace = true }
 embedded-hal-bus = { workspace = true }
 
-# Core (optional, ARM-only)
-cortex-m = { workspace = true, optional = true }
-cortex-m-rt = { workspace = true, optional = true }
-
-# Logging/panic (optional, ARM-only backend)
 defmt = { workspace = true }
-defmt-rtt = { workspace = true, optional = true }
-panic-probe = { workspace = true, optional = true }
 
-# Utilities
 ufmt = { workspace = true }
 heapless = { workspace = true }
 static_cell = { workspace = true }
 
-# USB PD 3.1 EPR sink negotiation
 usbpd = { version = "2", features = ["defmt"] }
 usbpd-traits = { version = "2", default-features = false }
 
-# Software math for host-side testing
 libm = "0.2"
 dsp-fixedpoint = { workspace = true }
 
-[dev-dependencies]
-hound = "3.5"
+[target.'cfg(target_os = "none")'.dependencies]
+embassy-executor = { workspace = true, features = ["platform-cortex-m"] }
+embassy-stm32 = { workspace = true, features = ["stm32h563vi", "memory-x", "time-driver-tim5", "defmt"] }
+cortex-m = { workspace = true }
+cortex-m-rt = { workspace = true }
+defmt-rtt = { workspace = true }
+panic-probe = { workspace = true, features = ["print-defmt"] }
 
-[target.'cfg(not(target_os = "none"))'.dev-dependencies]
+[dev-dependencies]
+embedded-hal-mock = { version = "0.11", default-features = false, features = ["eh1", "embedded-hal-async"] }
 critical-section = { version = "1", features = ["std"] }
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+static_cell = "2.1.1"
+hound = "3.5"
 
 [[bin]]
 name = "druzhba-main-controller"
 path = "src/main.rs"
-required-features = ["target"]
 
 [lints.rust]
 warnings = "warn"

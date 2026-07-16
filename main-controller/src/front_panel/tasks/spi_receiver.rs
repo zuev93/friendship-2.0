@@ -17,7 +17,7 @@ use common::protocol_types::{
     ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
     EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,
 };
-use druzhba_common::spi_protocol::{PacketSerializable, PacketType};
+use common::spi_protocol::{PacketSerializable, PacketType};
 
 pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
     match packet.packet_type() {

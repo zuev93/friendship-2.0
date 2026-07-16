@@ -3,7 +3,7 @@ use crate::i2c_map::PeripheralI2cMap;
 use crate::peripherals::modules::bpf::Bpf;
 use crate::peripherals::modules::hf_amp::HfAmp;
 use crate::peripherals::modules::lpf::Lpf;
-use crate::peripherals::types::PeripheralsI2cMutex;
+use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 
 #[derive(Debug, defmt::Format)]
 pub enum PeripheralsError {}

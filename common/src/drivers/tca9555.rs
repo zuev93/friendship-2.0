@@ -28,13 +28,13 @@ const REG_POLARITY_INV_PORT1: u8 = 0x05;
 const REG_CONFIG_PORT0: u8 = 0x06;
 const REG_CONFIG_PORT1: u8 = 0x07;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Port {
     Port0,
     Port1,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pin {
     Pin0,
     Pin1,

@@ -1,20 +1,36 @@
+
 use crate::app::events::{MODE, VOLUME};
+
 use crate::app::types::{Mode, Volume};
+
 use crate::consts::ADC_BUFFER_SIZE;
+
 use crate::i2c_map::I2cAddress;
+
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
+
 use crate::runtime_stats::TaskId;
+
 use common::drivers::cs4272::Cs4272;
+
 use common::drivers::pca9534::{Pin, PCA9534};
 
+
 use embassy_stm32::peripherals as stm_peripherals;
+
 use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, Sai, SckPin, SdPin, TxRx};
+
 use embassy_stm32::Peri;
+
 use static_cell::StaticCell;
 
+
 static TX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
+
 static RX_BUFFER: StaticCell<[u32; ADC_BUFFER_SIZE]> = StaticCell::new();
+
 static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
+
 static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
 
 #[derive(Debug, defmt::Format)]
@@ -31,6 +47,7 @@ impl From<&'static str> for AudioPanelError {
         AudioPanelError::CodecSet
     }
 }
+
 
 #[druzhba_macros::module(task_id = TaskId::AudioPanelControl, error = AudioPanelError)]
 pub struct AudioPanel {
@@ -145,7 +162,7 @@ impl AudioPanel {
             Mode::Booting | Mode::StandBy => self.set_mute(true).await,
         }?;
 
-        let atten = volume_to_cs4272_attenuation(self.volume.raw());
+        let atten = Self::volume_to_attenuation(self.volume.raw());
         self.set_dac_volume(atten).await
     }
 
@@ -244,13 +261,50 @@ impl AudioPanel {
             .map_err(|_| AudioPanelError::IoConfig)?;
         Ok(())
     }
+
+    fn volume_to_attenuation(raw: i16) -> u8 {
+        let pct = ((raw.max(0) as u32 * 100) / 1000).min(100);
+        if pct == 0 {
+            return 0xFF;
+        }
+        let atten_half_db = ((100 - pct) * 255) / 100;
+        atten_half_db as u8
+    }
 }
 
-pub fn volume_to_cs4272_attenuation(raw: i16) -> u8 {
-    let pct = (raw.max(0) as u32 * 100) / 1000;
-    if pct == 0 {
-        return 0xFF;
+#[cfg(all(test, not(target_os = "none")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_volume_to_attenuation_min() {
+        assert_eq!(AudioPanel::volume_to_attenuation(0), 0xFF);
     }
-    let atten_half_db = ((100 - pct) * 255) / 100;
-    atten_half_db as u8
+
+    #[test]
+    fn test_volume_to_attenuation_max() {
+        assert_eq!(AudioPanel::volume_to_attenuation(1000), 0);
+    }
+
+    #[test]
+    fn test_volume_to_attenuation_mid() {
+        let atten = AudioPanel::volume_to_attenuation(500);
+        assert!(atten > 100 && atten < 150);
+    }
+
+    #[test]
+    fn test_volume_to_attenuation_quarter() {
+        let atten = AudioPanel::volume_to_attenuation(250);
+        assert!(atten > 170 && atten < 210);
+    }
+
+    #[test]
+    fn test_volume_to_attenuation_negative() {
+        assert_eq!(AudioPanel::volume_to_attenuation(-100), 0xFF);
+    }
+
+    #[test]
+    fn test_volume_to_attenuation_over_max() {
+        assert_eq!(AudioPanel::volume_to_attenuation(1500), 0);
+    }
 }

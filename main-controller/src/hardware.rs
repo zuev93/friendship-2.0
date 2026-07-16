@@ -24,6 +24,7 @@ use crate::{
     peripherals::Peripherals,
 };
 
+#[cfg(target_os = "none")]
 pub static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
     embassy_executor::InterruptExecutor::new();
 pub static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
@@ -38,6 +39,7 @@ unsafe fn EXTI14() {
     if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
         TOTAL_START.store(start, Ordering::Relaxed);
     }
+    #[cfg(target_os = "none")]
     EXECUTOR_HIGH.on_interrupt();
     if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
         let end = cortex_m::peripheral::DWT::cycle_count();
@@ -259,6 +261,7 @@ impl Hardware {
     }
 }
 
+#[cfg(target_os = "none")]
 pub fn start_app_executor() -> SendSpawner {
     let irq = interrupt::EXTI14;
     irq.set_priority(Priority::P3);

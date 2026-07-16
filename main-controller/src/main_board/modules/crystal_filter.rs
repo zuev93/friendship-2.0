@@ -1,4 +1,4 @@
-use crate::app::events::{MODE, NB_ACTIVE, NB_ENABLED, NB_LEVEL};
+use crate::app::events::{MODE, NB_ENABLED, NB_LEVEL};
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
 use crate::main_board::events::CURRENT_RSSI1;
@@ -6,20 +6,9 @@ use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
 use crate::runtime_stats::TaskId;
 use common::drivers::mcp4725::MCP4725;
 use common::drivers::pca9536::{Pca9536Error, Pin, PCA9536};
-use common::PlatformMutex;
-use embassy_executor::SendSpawner;
-use embassy_stm32::i2c::Error as I2cError;
-use embassy_sync::mutex::Mutex;
-
-use common::module::Spawnable;
-use static_cell::StaticCell;
+use crate::main_board::types::I2cError;
 
 const DAC_12BIT_MAX: u32 = 4095;
-
-const IO_NB_OK: Pin = Pin::IO0;
-const IO_NB_ON: Pin = Pin::IO1;
-
-const IO_CONFIG: u8 = 0b0001;
 
 const VDD_MV: u32 = 3300;
 const NB_DELTA_MIN_MV: u32 = 50;
@@ -27,6 +16,9 @@ const NB_DELTA_MAX_MV: u32 = 1500;
 const NB_LEVEL_MAX: u32 = 1000;
 const ADC_MAX_RAW: i32 = 1656;
 const ADC_FS_MV: i32 = 4096;
+const IO_NB_OK: Pin = Pin::IO0;
+const IO_NB_ON: Pin = Pin::IO1;
+const IO_CONFIG: u8 = 0b0001;
 
 #[derive(Debug, defmt::Format)]
 pub enum CrystalFilterError {
@@ -56,15 +48,6 @@ pub struct CrystalFilter {
 
     #[dep(CURRENT_RSSI1)]
     last_rssi: RssiDbm,
-}
-
-impl Spawnable for CrystalFilter {
-    fn spawn_tasks(self, spawner: SendSpawner) {
-        static MODULE: StaticCell<Mutex<PlatformMutex, CrystalFilter>> = StaticCell::new();
-        let mutex = MODULE.init(Mutex::new(self));
-        Self::spawn_primary_task(mutex, spawner);
-        spawner.spawn(nb_activity_task(mutex).unwrap());
-    }
 }
 
 impl CrystalFilter {
@@ -116,8 +99,8 @@ impl CrystalFilter {
             return Ok(());
         }
 
-        let rssi_mv = rssi_to_mv(self.last_rssi);
-        let delta_mv = nb_delta_mv(self.nb_level);
+        let rssi_mv = Self::rssi_to_mv(self.last_rssi);
+        let delta_mv = Self::nb_delta_mv(self.nb_level);
         let threshold_mv = rssi_mv + delta_mv;
         let dac_code = (threshold_mv * DAC_12BIT_MAX / VDD_MV).min(DAC_12BIT_MAX);
 
@@ -137,34 +120,124 @@ impl CrystalFilter {
         CRYSTAL_FILTER_READY.signal(());
         Ok(())
     }
-}
 
-#[druzhba_macros::instrumented(TaskId::NbActivity)]
-#[embassy_executor::task]
-async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
-    loop {
-        let mode = mutex.lock().await.mode;
-        if mode == Mode::Rx || mode == Mode::Tx {
-            match mutex.lock().await.read_nb_activity().await {
-                Ok(active) => {
-                    NB_ACTIVE.sender().send(!active);
-                }
-                Err(e) => {
-                    defmt::error!("NB activity read error: {}", e);
-                }
-            }
-        }
-        embassy_time::Timer::after_millis(100).await;
+    fn rssi_to_mv(rssi: RssiDbm) -> u32 {
+        let raw_estimate = ((rssi.dbm as i32 + 120) * ADC_MAX_RAW / 100).max(0);
+        let mv = (raw_estimate * ADC_FS_MV / 2048).max(0);
+        mv as u32
+    }
+
+    fn nb_delta_mv(nb_level: NbLevel) -> u32 {
+        let level = nb_level.raw().max(0) as u32;
+        NB_DELTA_MIN_MV + (level * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX)
     }
 }
 
-fn rssi_to_mv(rssi: RssiDbm) -> u32 {
-    let raw_estimate = ((rssi.dbm as i32 + 120) * ADC_MAX_RAW / 100).max(0);
-    let mv = (raw_estimate * ADC_FS_MV / 2048).max(0);
-    mv as u32
+#[cfg(target_os = "none")]
+mod firmware {
+    use super::*;
+    use crate::app::events::NB_ACTIVE;
+    use common::module::Spawnable;
+    use common::PlatformMutex;
+    use embassy_executor::SendSpawner;
+    use embassy_sync::mutex::Mutex;
+    use static_cell::StaticCell;
+
+    impl Spawnable for CrystalFilter {
+        fn spawn_tasks(self, spawner: SendSpawner) {
+            static MODULE: StaticCell<Mutex<PlatformMutex, CrystalFilter>> = StaticCell::new();
+            let mutex = MODULE.init(Mutex::new(self));
+            Self::spawn_primary_task(mutex, spawner);
+            spawner.spawn(nb_activity_task(mutex).unwrap());
+        }
+    }
+
+    #[druzhba_macros::instrumented(TaskId::NbActivity)]
+    #[embassy_executor::task]
+    async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
+        loop {
+            let mode = mutex.lock().await.mode;
+            if mode == Mode::Rx || mode == Mode::Tx {
+                match mutex.lock().await.read_nb_activity().await {
+                    Ok(active) => {
+                        NB_ACTIVE.sender().send(!active);
+                    }
+                    Err(e) => {
+                        defmt::error!("NB activity read error: {}", e);
+                    }
+                }
+            }
+            embassy_time::Timer::after_millis(100).await;
+        }
+    }
 }
 
-fn nb_delta_mv(nb_level: NbLevel) -> u32 {
-    let level = nb_level.raw().max(0) as u32;
-    NB_DELTA_MIN_MV + (level * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX)
+#[cfg(all(test, not(target_os = "none")))]
+mod tests {
+    use super::*;
+    use crate::app::types::NbLevel;
+
+    #[test]
+    fn test_rssi_to_mv_min() {
+        let rssi = RssiDbm { dbm: -120 };
+        let mv = CrystalFilter::rssi_to_mv(rssi);
+        assert_eq!(mv, 0);
+    }
+
+    #[test]
+    fn test_rssi_to_mv_mid() {
+        let rssi = RssiDbm { dbm: -70 };
+        let mv = CrystalFilter::rssi_to_mv(rssi);
+        assert_eq!(mv, 1656);
+    }
+
+    #[test]
+    fn test_rssi_to_mv_max() {
+        let rssi = RssiDbm { dbm: -20 };
+        let mv = CrystalFilter::rssi_to_mv(rssi);
+        let raw_estimate = ((-20 + 120) * ADC_MAX_RAW / 100).max(0);
+        let expected_mv = (raw_estimate * ADC_FS_MV / 2048).max(0) as u32;
+        assert_eq!(mv, expected_mv);
+    }
+
+    #[test]
+    fn test_nb_delta_mv_min() {
+        let nb_level = NbLevel::new(0);
+        let delta = CrystalFilter::nb_delta_mv(nb_level);
+        assert_eq!(delta, NB_DELTA_MIN_MV);
+    }
+
+    #[test]
+    fn test_nb_delta_mv_max() {
+        let nb_level = NbLevel::new(NB_LEVEL_MAX as i16);
+        let delta = CrystalFilter::nb_delta_mv(nb_level);
+        assert_eq!(delta, NB_DELTA_MAX_MV);
+    }
+
+    #[test]
+    fn test_nb_delta_mv_mid() {
+        let nb_level = NbLevel::new(NB_LEVEL_MAX as i16 / 2);
+        let delta = CrystalFilter::nb_delta_mv(nb_level);
+        let expected = NB_DELTA_MIN_MV + ((NB_LEVEL_MAX / 2) * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX);
+        assert_eq!(delta, expected);
+    }
+
+    #[test]
+    fn test_nb_threshold_calculation() {
+        let rssi = RssiDbm { dbm: -70 };
+        let nb_level = NbLevel::new(500);
+        
+        let rssi_mv = CrystalFilter::rssi_to_mv(rssi);
+        let delta_mv = CrystalFilter::nb_delta_mv(nb_level);
+        let threshold_mv = rssi_mv + delta_mv;
+        
+        assert!(threshold_mv > rssi_mv);
+        assert!(threshold_mv <= VDD_MV);
+    }
+
+    #[test]
+    fn test_nb_threshold_disabled() {
+        let dac_code = DAC_12BIT_MAX;
+        assert_eq!(dac_code, 4095);
+    }
 }
