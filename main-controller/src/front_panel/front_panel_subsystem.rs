@@ -69,6 +69,7 @@ impl FrontPanelSubsystem {
             spi_bus, bus_mosi, bus_miso, bus_sck, bus_dma_tx, bus_dma_rx, bus_cs_pin, irqs,
         );
         let bus = SPI_LINK.init(Mutex::new(control_bus_instance));
+        crate::front_panel::fw_proxy::register_bus(bus);
 
         // let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         // let audio = Audio::new(

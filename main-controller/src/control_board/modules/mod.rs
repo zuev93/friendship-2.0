@@ -9,6 +9,10 @@ pub mod power_control;
 #[cfg(target_os = "none")]
 pub mod ptt_button;
 #[cfg(target_os = "none")]
+pub mod status_led;
+#[cfg(target_os = "none")]
+pub mod ucpd;
+#[cfg(target_os = "none")]
 pub mod ucpd_policy;
 #[cfg(target_os = "none")]
 pub mod ucpd_sink;

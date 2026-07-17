@@ -101,6 +101,7 @@ pub mod mpu;
 pub mod log_task;
 
 pub mod log_store;
+pub mod fw_update;
 pub mod control_board;
 pub mod peripherals;
 pub mod main_board;

@@ -13,6 +13,9 @@ use druzhba_macros::instrumented;
 const SLOW_BLINK: Duration = Duration::from_millis(500);
 const FAST_BLINK: Duration = Duration::from_millis(50);
 
+#[derive(Debug, defmt::Format)]
+pub enum StatusLedError {}
+
 enum LedState {
     Booting,
     Normal,
@@ -20,11 +23,56 @@ enum LedState {
     Fatal,
 }
 
-pub fn create_task(spawner: SendSpawner, pin: Peri<'static, impl Pin>) {
-    let led = Output::new(pin, Level::High, Speed::Low);
-    spawner.spawn(status_led_task(led).unwrap());
+pub struct StatusLed {
+    led: Option<Output<'static>>,
 }
 
+pub static STATUS_LED_READY: embassy_sync::signal::Signal<common::PlatformMutex, ()> =
+    embassy_sync::signal::Signal::new();
+
+impl StatusLed {
+    pub fn new(pin: Peri<'static, impl Pin>) -> Self {
+        Self {
+            led: Some(Output::new(pin, Level::High, Speed::Low)),
+        }
+    }
+
+    pub fn signal_ready() {
+        STATUS_LED_READY.signal(());
+    }
+
+    pub fn reset_ready() {
+        STATUS_LED_READY.reset();
+    }
+
+    pub async fn wait_ready() {
+        STATUS_LED_READY.wait().await;
+    }
+}
+
+impl common::module::Module for StatusLed {
+    type Error = StatusLedError;
+    type Change = ();
+
+    fn update(
+        &mut self,
+        _change: Self::Change,
+    ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
+        async { Ok(()) }
+    }
+}
+
+#[cfg(target_os = "none")]
+impl common::module::Spawnable for StatusLed {
+    fn spawn_tasks(mut self, spawner: SendSpawner) {
+        Self::signal_ready();
+        if let Some(led) = self.led.take() {
+            spawner.spawn(status_led_task(led).unwrap());
+        }
+    }
+}
+
+#[cfg(target_os = "none")]
 #[instrumented(TaskId::StatusLed)]
 #[embassy_executor::task]
 async fn status_led_task(mut led: Output<'static>) {

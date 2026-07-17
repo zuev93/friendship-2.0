@@ -1,17 +1,22 @@
+use core::cell::RefCell;
+
 use druzhba_common::log::Source;
 use druzhba_common::protocol_types::{
-    BsodEvent, CrashInfoCommand, LedCommand, LogEvent, MenuCommand, PowerMenuData,
+    BsodEvent, CrashInfoCommand, FwAbortCommand, FwBeginCommand, FwCommitCommand, FwDataCommand,
+    FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use druzhba_common::PlatformMutex;
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, Either};
+use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex as BlockingMutex};
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
+use embassy_time::{Duration, Timer};
 
 use crate::constants::TX_QUEUE_SIZE;
-
+use crate::fw_update::{self, Session};
 use crate::hardware::SpiLink;
 use crate::hardware::SpiSlaveInstance;
 use druzhba_front_panel_controller::state::input::InputState;
@@ -20,11 +25,15 @@ use druzhba_front_panel_controller::state::output::OUTPUT_EVENTS;
 
 static TX_QUEUE: Channel<PlatformMutex, Packet, TX_QUEUE_SIZE> = Channel::new();
 static QUEUE_EMPTY: Signal<PlatformMutex, ()> = Signal::new();
+static FW_SESSION: BlockingMutex<CriticalSectionRawMutex, RefCell<Session>> =
+    BlockingMutex::new(RefCell::new(Session::new()));
+static FW_ERASE_KICK: Signal<PlatformMutex, ()> = Signal::new();
 
 pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'static InputState) {
     let SpiLink { spi, link_alert } = spi_link;
     spawner.spawn(prepare_tx_task(link_alert).unwrap());
     spawner.spawn(spi_link_task(spi, input_state).unwrap());
+    spawner.spawn(fw_erase_task().unwrap());
 }
 
 #[embassy_executor::task]
@@ -39,6 +48,23 @@ async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
             }
             Either::Second(_) => {
                 alert.set_low();
+            }
+        }
+    }
+}
+
+#[embassy_executor::task]
+async fn fw_erase_task() {
+    loop {
+        FW_ERASE_KICK.wait().await;
+        loop {
+            let more = FW_SESSION.lock(|s| s.borrow_mut().poll_erase_step());
+            if more {
+                queue_fw_status();
+                Timer::after(Duration::from_millis(1)).await;
+            } else {
+                queue_fw_status();
+                break;
             }
         }
     }
@@ -69,11 +95,73 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
             continue;
         }
 
-        handle_rx_packet(&rx_packet, input_state).await;
+        let do_reset = handle_rx_packet(&rx_packet, input_state).await;
+        if do_reset {
+            Timer::after(Duration::from_millis(20)).await;
+            fw_update::system_reset();
+        }
     }
 }
 
-async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
+fn queue_fw_status() {
+    let (state, error, offset, size) = FW_SESSION.lock(|s| s.borrow().status_bytes());
+    let mut packet = Packet::new();
+    FwStatusResponse {
+        state,
+        error,
+        offset,
+        size,
+    }
+    .serialize(&mut packet);
+    let _ = TX_QUEUE.try_send(packet);
+}
+
+fn kick_erase() {
+    FW_ERASE_KICK.signal(());
+}
+
+async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> bool {
+    if let Some(cmd) = FwBeginCommand::deserialize(packet) {
+        FW_SESSION.lock(|s| {
+            s.borrow_mut().abort();
+            let _ = s.borrow_mut().begin(cmd.size, cmd.crc32);
+        });
+        queue_fw_status();
+        kick_erase();
+        return false;
+    }
+    if let Some(cmd) = FwDataCommand::deserialize(packet) {
+        let data = &cmd.data[..cmd.len as usize];
+        let mut spins = 0u32;
+        loop {
+            let r = FW_SESSION.lock(|s| s.borrow_mut().accept_data(cmd.offset, data));
+            match r {
+                Ok(()) => break,
+                Err(fw_update::Error::Busy) if spins < 250 => {
+                    Timer::after(Duration::from_millis(10)).await;
+                    spins += 1;
+                }
+                Err(_) => break,
+            }
+        }
+        queue_fw_status();
+        return false;
+    }
+    if let Some(_cmd) = FwCommitCommand::deserialize(packet) {
+        let ok = FW_SESSION.lock(|s| s.borrow_mut().commit()).is_ok();
+        queue_fw_status();
+        return ok;
+    }
+    if let Some(_cmd) = FwAbortCommand::deserialize(packet) {
+        FW_SESSION.lock(|s| s.borrow_mut().abort());
+        queue_fw_status();
+        return false;
+    }
+    if let Some(_cmd) = FwStatusQuery::deserialize(packet) {
+        queue_fw_status();
+        return false;
+    }
+
     if let Some(led_cmd) = LedCommand::deserialize(packet) {
         if led_cmd.led_id < 7 {
             input_state
@@ -134,6 +222,7 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) {
             .fatal
             .signal(druzhba_front_panel_controller::state::input::FatalError::Crash(cmd));
     }
+    false
 }
 
 fn serialize_event(

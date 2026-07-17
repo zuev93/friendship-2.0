@@ -10,7 +10,7 @@ use panic_probe as _;
 // TODO add settings screen
 // TODO Add system settings screen
 // TODO AM mode (and other modes)
-// TODO add firmware update via usb.
+// Firmware update via USB CLI binary frames (fw_update) — main dual-bank; front TBD.
 // TODO tests
 // EEPROM settings
 // TODO Number of buttons and encoders/config is error prone.
@@ -40,14 +40,27 @@ async fn main(spawner: Spawner) {
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
 
-    let app_spawner = hardware::start_app_executor();
-    let hardware = Hardware::new(app_spawner.clone(), spawner).await;
-    hardware.spawn_tasks(app_spawner);
+    druzhba_main_controller::fw_update::log_boot_bank_state();
+    druzhba_main_controller::fw_update::sticky_mark(2);
 
-    // if let Some(crash) = druzhba_main_controller::crash_info::check_and_take() {
-    //     druzhba_main_controller::crash_info::LAST_CRASH.sender().send(crash);
-    //     common::error::BSOD.signal(common::error::BsodError::Crash);
-    // }
+    // Under SWAP=1, full bring-up currently dies before USB enum.
+    // Keep a live marker loop so SWD can prove CPU runs, then recover via ST-Link.
+    // TODO: remove once SWAP=1 + full Hardware::new is stable.
+    if druzhba_main_controller::fw_update::banks_swapped() {
+        let mut n = 300u32;
+        loop {
+            n = n.wrapping_add(1);
+            druzhba_main_controller::fw_update::sticky_mark(n);
+            cortex_m::asm::delay(25_000_000);
+        }
+    }
+
+    let app_spawner = hardware::start_app_executor();
+    druzhba_main_controller::fw_update::sticky_mark(3);
+    let hardware = Hardware::new(app_spawner.clone(), spawner).await;
+    druzhba_main_controller::fw_update::sticky_mark(4);
+    hardware.spawn_tasks(app_spawner);
+    druzhba_main_controller::fw_update::sticky_mark(5);
 
     loop {
         Timer::after_secs(60).await;

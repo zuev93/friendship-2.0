@@ -811,3 +811,135 @@ impl PacketSerializable for BsodEvent {
         Some(Self { error, module })
     }
 }
+
+pub const FW_SPI_CHUNK_MAX: usize = 240;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwBeginCommand {
+    pub size: u32,
+    pub crc32: u32,
+}
+
+impl PacketSerializable for FwBeginCommand {
+    const PACKET_TYPE: PacketType = PacketType::FwBegin;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0..4].copy_from_slice(&self.size.to_le_bytes());
+        payload[4..8].copy_from_slice(&self.crc32.to_le_bytes());
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 8 {
+            return None;
+        }
+        Some(Self {
+            size: u32::from_le_bytes(payload[0..4].try_into().ok()?),
+            crc32: u32::from_le_bytes(payload[4..8].try_into().ok()?),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwDataCommand {
+    pub offset: u32,
+    pub len: u8,
+    pub data: [u8; FW_SPI_CHUNK_MAX],
+}
+
+impl PacketSerializable for FwDataCommand {
+    const PACKET_TYPE: PacketType = PacketType::FwData;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0..4].copy_from_slice(&self.offset.to_le_bytes());
+        payload[4] = self.len;
+        let n = self.len as usize;
+        payload[5..5 + n].copy_from_slice(&self.data[..n]);
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 5 {
+            return None;
+        }
+        let len = payload[4];
+        if len as usize > FW_SPI_CHUNK_MAX || payload.len() < 5 + len as usize {
+            return None;
+        }
+        let mut data = [0u8; FW_SPI_CHUNK_MAX];
+        data[..len as usize].copy_from_slice(&payload[5..5 + len as usize]);
+        Some(Self {
+            offset: u32::from_le_bytes(payload[0..4].try_into().ok()?),
+            len,
+            data,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwCommitCommand;
+
+impl PacketSerializable for FwCommitCommand {
+    const PACKET_TYPE: PacketType = PacketType::FwCommit;
+
+    fn write_payload(&self, _payload: &mut [u8]) {}
+
+    fn read_payload(_payload: &[u8]) -> Option<Self> {
+        Some(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwAbortCommand;
+
+impl PacketSerializable for FwAbortCommand {
+    const PACKET_TYPE: PacketType = PacketType::FwAbort;
+
+    fn write_payload(&self, _payload: &mut [u8]) {}
+
+    fn read_payload(_payload: &[u8]) -> Option<Self> {
+        Some(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwStatusQuery;
+
+impl PacketSerializable for FwStatusQuery {
+    const PACKET_TYPE: PacketType = PacketType::FwStatus;
+
+    fn write_payload(&self, _payload: &mut [u8]) {}
+
+    fn read_payload(_payload: &[u8]) -> Option<Self> {
+        Some(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwStatusResponse {
+    pub state: u8,
+    pub error: u8,
+    pub offset: u32,
+    pub size: u32,
+}
+
+impl PacketSerializable for FwStatusResponse {
+    const PACKET_TYPE: PacketType = PacketType::FwStatus;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = self.state;
+        payload[1] = self.error;
+        payload[2..6].copy_from_slice(&self.offset.to_le_bytes());
+        payload[6..10].copy_from_slice(&self.size.to_le_bytes());
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 10 {
+            return None;
+        }
+        Some(Self {
+            state: payload[0],
+            error: payload[1],
+            offset: u32::from_le_bytes(payload[2..6].try_into().ok()?),
+            size: u32::from_le_bytes(payload[6..10].try_into().ok()?),
+        })
+    }
+}

@@ -42,24 +42,38 @@ impl AppSubsystem {
         cordic: &'static CordicMutex,
         _fmac_peri: Peri<'static, FMAC>,
     ) {
+        crate::fw_update::sticky_mark(130);
         static TONE_GENERATOR: StaticCell<Mutex<PlatformMutex, ToneGenerator>> = StaticCell::new();
         let mutex = TONE_GENERATOR.init(Mutex::new(ToneGenerator::new(cordic)));
+        crate::fw_update::sticky_mark(131);
 
         scheduler_monitor_task::spawn_tasks(spawner);
+        crate::fw_update::sticky_mark(132);
         spawner.spawn(stats_task().unwrap());
+        crate::fw_update::sticky_mark(133);
         // spawner.spawn(alc_task().unwrap());
         spawner.spawn(buttons_task().unwrap());
+        crate::fw_update::sticky_mark(134);
         spawner.spawn(encoder_task().unwrap());
+        crate::fw_update::sticky_mark(135);
         // spawner.spawn(sweep_scheduler_task().unwrap());
 
         spawner.spawn(mode_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(136);
         spawner.spawn(tone_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(137);
         spawner.spawn(transmit_mode_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(138);
         spawner.spawn(filter_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(139);
         spawner.spawn(frequency_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(140);
         spawner.spawn(if_gain_mode_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(141);
         spawner.spawn(rf_gain_mode_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(142);
         spawner.spawn(clarifier_mode_arbiter_task().unwrap());
+        crate::fw_update::sticky_mark(143);
         // spawner.spawn(nb_arbiter_task().unwrap());
         // spawner.spawn(nr_arbiter_task().unwrap());
         // spawner.spawn(anf_arbiter_task().unwrap());

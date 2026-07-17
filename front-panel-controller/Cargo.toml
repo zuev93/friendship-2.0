@@ -28,7 +28,7 @@ embassy-executor = { workspace = true, optional = true }
 embassy-time = { workspace = true }
 embassy-sync = { workspace = true }
 embassy-futures = { workspace = true }
-embassy-stm32 = { workspace = true, features = ["stm32h563vi", "time-driver-tim5"], optional = true }
+embassy-stm32 = { workspace = true, features = ["stm32h563vi", "time-driver-tim5", "unstable-pac"], optional = true }
 
 embedded-hal = { workspace = true }
 embedded-hal-async = { workspace = true }

@@ -20,29 +20,34 @@ use embassy_stm32::{interrupt, Peri};
 use embassy_sync::mutex::Mutex;
 use static_cell::StaticCell;
 
-use crate::control_board::modules::audio::Audio;
-use crate::control_board::modules::cw_paddle::CwPaddle;
-use crate::control_board::modules::fan::Fan;
-use crate::control_board::modules::ptt_button::PttButton;
+use crate::control_board::modules::power_control::PowerControl;
+use crate::control_board::modules::status_led::StatusLed;
+use crate::control_board::modules::ucpd::Ucpd;
 use crate::control_board::modules::usb::Usb;
-use crate::control_board::modules::watchdog::Watchdog;
-use crate::control_board::tasks::{
-    audio_tasks, cw_keyer_task, fan_task, ptt_task, status_led, ucpd_task, usb_tasks, watchdog_task,
-};
-use crate::control_board::{modules::power_control::PowerControl, tasks::power_tasks};
 use crate::i2c_map::ControlBoardI2cMap;
 
-pub struct ControlBoardSybstem {}
+#[derive(Debug, defmt::Format)]
+pub enum ControlBoardError {}
 
-impl ControlBoardSybstem {
-    pub async fn init_subsystem<
+#[druzhba_macros::module(error = ControlBoardError)]
+pub struct ControlBoard {
+    #[submodule]
+    pub power: PowerControl,
+    #[submodule]
+    pub ucpd: Ucpd,
+    #[submodule]
+    pub status_led: StatusLed,
+}
+
+impl ControlBoard {
+    pub async fn new<
         T1: i2c::Instance,
         T2: spi::Instance,
         D1: TxDma<T2>,
         D2: I2cTxDma<T1>,
         D3: I2cRxDma<T1>,
     >(
-        spawner: SendSpawner,
+        _spawner: SendSpawner,
         usb_spawner: Spawner,
         i2c_map: ControlBoardI2cMap,
         pin_13v8_enabled: Peri<'static, impl Pin>,
@@ -58,43 +63,33 @@ impl ControlBoardSybstem {
             + interrupt::typelevel::Binding<D2::Interrupt, dma::InterruptHandler<D2>>
             + interrupt::typelevel::Binding<D3::Interrupt, dma::InterruptHandler<D3>>
             + 'static,
-
-        spi_peri: Peri<'static, T2>,
-        spi_txsd: Peri<'static, impl I2sSdPin<T2>>,
-        spi_ws: Peri<'static, impl I2sWsPin<T2>>,
-        spi_ck: Peri<'static, impl I2sCkPin<T2>>,
-        spi_mck: Peri<'static, impl I2sMckPin<T2>>,
-        spi_txdma: Peri<'static, D1>,
-
+        _spi_peri: Peri<'static, T2>,
+        _spi_txsd: Peri<'static, impl I2sSdPin<T2>>,
+        _spi_ws: Peri<'static, impl I2sWsPin<T2>>,
+        _spi_ck: Peri<'static, impl I2sCkPin<T2>>,
+        _spi_mck: Peri<'static, impl I2sMckPin<T2>>,
+        _spi_txdma: Peri<'static, D1>,
         ucpd_peri: Peri<'static, UCPD1>,
         ucpd_cc1: Peri<'static, PB13>,
         ucpd_cc2: Peri<'static, PB14>,
         ucpd_rx_dma: Peri<'static, GPDMA1_CH6>,
         ucpd_tx_dma: Peri<'static, GPDMA1_CH7>,
-
         status_led_pin: Peri<'static, impl Pin>,
-
-        fan_tim: Peri<'static, TIM4>,
-        fan_pin: Peri<'static, impl TimerPin<TIM4, Ch1>>,
-
+        _fan_tim: Peri<'static, TIM4>,
+        _fan_pin: Peri<'static, impl TimerPin<TIM4, Ch1>>,
         rtc_peri: Peri<'static, RTC_PERI>,
-
-        iwdg_peri: Peri<'static, IWDG>,
-        dit_pin: Peri<'static, impl Pin>,
-        dah_pin: Peri<'static, impl Pin>,
-        ptt_pin: Peri<'static, impl Pin>,
-
+        _iwdg_peri: Peri<'static, IWDG>,
+        _dit_pin: Peri<'static, impl Pin>,
+        _dah_pin: Peri<'static, impl Pin>,
+        _ptt_pin: Peri<'static, impl Pin>,
         usb_peri: Peri<'static, stm_peripherals::USB>,
         usb_dp: Peri<'static, stm_peripherals::PA12>,
         usb_dm: Peri<'static, stm_peripherals::PA11>,
-
         usb_irqs: impl interrupt::typelevel::Binding<
                 <stm_peripherals::USB as usb::Instance>::Interrupt,
                 usb::InterruptHandler<stm_peripherals::USB>,
             > + 'static,
-    ) {
-        status_led::create_task(spawner, status_led_pin);
-
+    ) -> Self {
         static RTC_INSTANCE: StaticCell<Mutex<PlatformMutex, Rtc>> = StaticCell::new();
         static RTC_PROVIDER: StaticCell<RtcTimeProvider> = StaticCell::new();
 
@@ -107,11 +102,10 @@ impl ControlBoardSybstem {
         > = StaticCell::new();
 
         let i2c_config = i2c::Config::default();
-
         let i2c = I2c::new(i2c_periph, scl, sda, dma_tx, dma_rx, irqs, i2c_config);
         let i2c_mutex = I2C_BUS.init(Mutex::new(i2c));
 
-        let power_control = PowerControl::new(
+        let power = PowerControl::new(
             pin_13v8_enabled,
             pin_3v3_enabled,
             i2c_mutex,
@@ -119,21 +113,21 @@ impl ControlBoardSybstem {
             i2c_map.ina228_pa,
             i2c_map.ina228_3v3,
         );
+
+        let ucpd = Ucpd::new(ucpd_peri, ucpd_cc1, ucpd_cc2, ucpd_rx_dma, ucpd_tx_dma);
+        let status_led = StatusLed::new(status_led_pin);
+
+        crate::fw_update::sticky_mark(150);
+        let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
+        crate::fw_update::sticky_mark(151);
+        usb.spawn_tasks(usb_spawner);
+        crate::fw_update::sticky_mark(152);
+
         // let audio = Audio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
 
         // let fan = Fan::new(fan_tim, fan_pin);
 
-        power_tasks::create_tasks(spawner, power_control);
         // audio_tasks::create_tasks(spawner, audio).await;
-        ucpd_task::create_task(
-            spawner,
-            ucpd_peri,
-            ucpd_cc1,
-            ucpd_cc2,
-            ucpd_rx_dma,
-            ucpd_tx_dma,
-        );
-
         // fan_task::create_task(spawner, fan);
 
         // let watchdog = Watchdog::new(iwdg_peri, 4_000_000);
@@ -145,7 +139,10 @@ impl ControlBoardSybstem {
         // let ptt = PttButton::new(ptt_pin);
         // ptt_task::create_task(spawner, ptt);
 
-        // let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
-        // usb_tasks::create_tasks(usb_spawner, usb);
+        Self {
+            power,
+            ucpd,
+            status_led,
+        }
     }
 }

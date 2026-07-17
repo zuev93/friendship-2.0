@@ -2,7 +2,7 @@
 #![no_main]
 
 mod constants;
-
+mod fw_update;
 mod hardware;
 mod tasks;
 

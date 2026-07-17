@@ -112,6 +112,10 @@ pub async fn mode_arbiter_task() {
             ModeCommand::PowerToggle => {
                 if mode == Mode::StandBy {
                     crate::hardware::Hardware::reset_ready();
+                    crate::control_board::ControlBoard::reset_ready();
+                    crate::control_board::modules::power_control::PowerControl::reset_ready();
+                    crate::control_board::modules::ucpd::Ucpd::reset_ready();
+                    crate::control_board::modules::status_led::StatusLed::reset_ready();
                     crate::main_board::MainBoard::reset_ready();
                     crate::peripherals::Peripherals::reset_ready();
                     crate::peripherals::modules::lpf::Lpf::reset_ready();

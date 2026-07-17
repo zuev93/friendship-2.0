@@ -17,6 +17,11 @@ pub enum PacketType {
     PowerMenuData = 0x19,
     LogEvent = 0x1A,
     BsodEvent = 0x1B,
+    FwBegin = 0x20,
+    FwData = 0x21,
+    FwCommit = 0x22,
+    FwAbort = 0x23,
+    FwStatus = 0x24,
 }
 
 impl PacketType {
@@ -36,6 +41,11 @@ impl PacketType {
             0x19 => Some(PacketType::PowerMenuData),
             0x1A => Some(PacketType::LogEvent),
             0x1B => Some(PacketType::BsodEvent),
+            0x20 => Some(PacketType::FwBegin),
+            0x21 => Some(PacketType::FwData),
+            0x22 => Some(PacketType::FwCommit),
+            0x23 => Some(PacketType::FwAbort),
+            0x24 => Some(PacketType::FwStatus),
             _ => None,
         }
     }

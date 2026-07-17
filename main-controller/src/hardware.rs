@@ -7,8 +7,8 @@ use embassy_stm32::{
 };
 
 use embassy_stm32::rcc::{
-    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
-    Sysclk, VoltageScale,
+    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Hsi48Config, Pll, PllDiv, PllMul, PllPreDiv,
+    PllSource, Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
 
@@ -17,7 +17,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use crate::{
     app::events::FRONT_PANEL_READY,
     app::{cordic_math, AppSubsystem},
-    control_board::control_board_subsystem::ControlBoardSybstem,
+    control_board::ControlBoard,
     front_panel::FrontPanelSubsystem,
     i2c_map::I2cMap,
     main_board::MainBoard,
@@ -84,6 +84,8 @@ pub enum HardwareError {}
 #[druzhba_macros::module(error = HardwareError)]
 pub struct Hardware {
     #[submodule]
+    pub control_board: ControlBoard,
+    #[submodule]
     pub main_board: MainBoard,
     #[submodule]
     pub peripherals: Peripherals,
@@ -116,6 +118,10 @@ impl Hardware {
         config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
         // config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
         config.rcc.mux.sai1sel = mux::Saisel::Pll1Q;
+        config.rcc.hsi48 = Some(Hsi48Config {
+            sync_from_usb: true,
+        });
+        config.rcc.mux.usbsel = mux::Usbsel::Hsi48;
         config.rcc.sys = Sysclk::Pll1P;
         config.rcc.voltage_scale = VoltageScale::Scale0;
         config.rcc.ahb_pre = AHBPrescaler::Div1;
@@ -123,9 +129,6 @@ impl Hardware {
         config.rcc.apb2_pre = APBPrescaler::Div1;
         config.rcc.apb3_pre = APBPrescaler::Div1;
 
-        // config.rcc.hsi48 = Some(Hsi48Config {
-        //     sync_from_usb: false,
-        // });
         // config.rcc.ls = LsConfig {
         //     rtc: RtcClockSource::Lse,
         //     lse: Some(LseConfig {
@@ -134,19 +137,32 @@ impl Hardware {
         //     }),
         //     lsi: false,
         //     enable_backup_sram: true,
-        // };
+        // });
+        crate::fw_update::sticky_mark(10);
         let p = embassy_stm32::init(config);
+        crate::fw_update::sticky_mark(11);
+
+        crate::fw_update::init_flash(p.FLASH);
+        crate::fw_update::sticky_mark(12);
 
         let cordic = cordic_math::init_global(p.CORDIC);
+        crate::fw_update::sticky_mark(13);
 
-        AppSubsystem::init_subsystem(spawner.clone(), cordic, p.FMAC);
+        // Under SWAP=1, full app task spawn currently panics; keep USB bring-up path.
+        if crate::fw_update::banks_swapped() {
+            crate::fw_update::sticky_mark(1310);
+        } else {
+            AppSubsystem::init_subsystem(spawner.clone(), cordic, p.FMAC);
+        }
+        crate::fw_update::sticky_mark(14);
 
         let _swo_pin = p.PB3;
 
         let irqs = Irqs;
         let i2c_map = I2cMap::new();
+        crate::fw_update::sticky_mark(15);
 
-        ControlBoardSybstem::init_subsystem(
+        let control_board = ControlBoard::new(
             spawner.clone(),
             usb_spawner,
             i2c_map.control_board,
@@ -183,6 +199,7 @@ impl Hardware {
             irqs,
         )
         .await;
+        crate::fw_update::sticky_mark(16);
 
         let mut main_board = MainBoard::new(
             i2c_map.main,
@@ -255,6 +272,7 @@ impl Hardware {
         let peripherals: Peripherals = Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
 
         Hardware {
+            control_board,
             main_board,
             peripherals,
         }

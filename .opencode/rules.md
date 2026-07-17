@@ -50,6 +50,15 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 
 **Reason:** Using `-p` flag from workspace root produces the correct binary for flashing/debugging. Running from package subdirectory may produce different compilation results.
 
+## Live USB Debug Access (VERIFIED)
+When main-controller USB composite is plugged in, agent can talk without reflash. Details: `.opencode/notes.md`.
+
+- **CLI COM6** (`VID_1209&PID_0001&MI_02`): `version` / `status` / `stats` / `fwinfo` / `help` / `echo …` (line `\r\n`)
+- **CAT COM7** (`MI_00`): Kenwood-like `ID;` `IF;` `FA;` …
+- **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX audio; RX mic not implemented
+- **FW update (main)**: binary frames on CLI; host `tools/fw_flash.ps1`; dual-bank swap; front TBD. Recovery = ST-Link.
+- Resolve COM by VID/PID if numbers change. ST-Link VCP is COM3 (not radio).
+
 ## Code Access Rules
 **ALWAYS read code yourself. NEVER ask user to show you what you can read.**
 

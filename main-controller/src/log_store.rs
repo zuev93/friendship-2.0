@@ -10,7 +10,7 @@ const FLASH_VERSION: u32 = 1;
 const RECORD_BYTES: usize = 2 + MODULE_LEN + 4 + TEXT_LEN + 4;
 
 #[cfg(target_os = "none")]
-const FLASH_BASE: usize = 0x081F_E000;
+const FLASH_BASE: usize = 0x080F_E000;
 
 pub struct LogStore {
     entries: [LogRecord; RAM_CAPACITY],

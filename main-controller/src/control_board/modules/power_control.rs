@@ -1,16 +1,22 @@
 use embassy_stm32::gpio::{Level, Output, Pin, Speed};
 use embassy_stm32::Peri;
-use embassy_time::Timer;
+use embassy_time::{Duration, Ticker, Timer};
 
 use crate::{
+    app::events::{MODE, POWER_READY},
     app::types::Mode,
     control_board::{
-        events::{EmergencyReason, PdContract, PowerTelemetry, RAIL_13V8_READY},
+        events::{
+            EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PA_CURRENT_READING,
+            PA_CURRENT_REQUEST, PA_FAST_MODE, PD_CONTRACT, POWER_TELEMETRY, RAIL_13V8_READY,
+        },
         types::{ControlBoardI2C, ControlBoardI2cMutex},
     },
     i2c_map::I2cAddress,
+    runtime_stats::TaskId,
 };
 use common::drivers::ina228::Ina228;
+use common::error::BsodError;
 
 const SHUNT_MOHM: u16 = 10;
 const VBUS_MAX_CURRENT_MA: u32 = 5000;
@@ -20,14 +26,27 @@ const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
 const RAIL_3V3_ENABLE_MV: u32 = 2700;
 const RAIL_3V3_DISABLE_MV: u32 = 2500;
 
+const TELEMETRY_PERIOD: Duration = Duration::from_millis(50);
+
+#[derive(Debug, defmt::Format)]
+pub enum PowerControlError {
+    Init,
+    Telemetry,
+    PaCurrent,
+    PaMode,
+}
+
+#[druzhba_macros::module(task_id = TaskId::PowerControl, error = PowerControlError, skip_spawnable)]
 pub struct PowerControl {
     pin_pa_enabled: Output<'static>,
     pin_3v3_enabled: Output<'static>,
     ina_vbus: Ina228<ControlBoardI2C>,
     ina_pa: Ina228<ControlBoardI2C>,
     ina_3v3: Ina228<ControlBoardI2C>,
-    mode: Mode,
     rail_3v3_enabled: bool,
+
+    #[dep(MODE)]
+    mode: Mode,
 }
 
 impl PowerControl {
@@ -60,18 +79,31 @@ impl PowerControl {
         }
     }
 
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        let prev = self.mode;
-        self.mode = mode;
+    async fn update(&mut self, change: PowerControlDepChange) -> Result<(), PowerControlError> {
+        let PowerControlDepChange::mode { from, to } = change;
+        self.apply_mode(from, to).await
+    }
 
+    async fn apply_mode(&mut self, prev: Mode, mode: Mode) -> Result<(), PowerControlError> {
         match mode {
-            Mode::Booting => {
-                self.init().await?;
-            }
+            Mode::Booting => match self.init().await {
+                Ok(()) => {
+                    POWER_READY.signal(());
+                    Self::signal_ready();
+                    Ok(())
+                }
+                Err(e) => {
+                    common::log_error!(mod: "Power", "boot init failed");
+                    common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
+                    Self::signal_ready();
+                    Err(e)
+                }
+            },
             Mode::StandBy => {
                 self.pin_pa_enabled.set_low();
                 self.disable_3v3_rail();
                 RAIL_13V8_READY.sender().send(false);
+                Ok(())
             }
             Mode::WarmUp => {
                 self.pin_pa_enabled.set_low();
@@ -79,6 +111,7 @@ impl PowerControl {
                     self.pin_3v3_enabled.set_high();
                 }
                 RAIL_13V8_READY.sender().send(false);
+                Ok(())
             }
             Mode::Rx => {
                 if prev == Mode::Tx {
@@ -88,6 +121,7 @@ impl PowerControl {
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
+                Ok(())
             }
             Mode::Tx => {
                 self.pin_pa_enabled.set_high();
@@ -96,10 +130,9 @@ impl PowerControl {
                 }
                 Timer::after_millis(50).await;
                 RAIL_13V8_READY.sender().send(true);
+                Ok(())
             }
         }
-
-        Ok(())
     }
 
     pub async fn update_3v3_rail(&mut self, voltage_mv: u32) {
@@ -122,25 +155,25 @@ impl PowerControl {
         self.pin_3v3_enabled.set_low();
     }
 
-    pub async fn read_pa_current_ma(&mut self) -> Result<i32, &'static str> {
+    pub async fn read_pa_current_ma(&mut self) -> Result<i32, PowerControlError> {
         self.ina_pa
             .read_current_ma()
             .await
-            .map_err(|_| "INA228 PA current read failed")
+            .map_err(|_| PowerControlError::PaCurrent)
     }
 
-    pub async fn set_pa_fast_mode(&mut self) -> Result<(), &'static str> {
+    pub async fn set_pa_fast_mode(&mut self) -> Result<(), PowerControlError> {
         self.ina_pa
             .set_fast_mode()
             .await
-            .map_err(|_| "INA228 PA set fast mode failed")
+            .map_err(|_| PowerControlError::PaMode)
     }
 
-    pub async fn set_pa_normal_mode(&mut self) -> Result<(), &'static str> {
+    pub async fn set_pa_normal_mode(&mut self) -> Result<(), PowerControlError> {
         self.ina_pa
             .set_normal_mode()
             .await
-            .map_err(|_| "INA228 PA set normal mode failed")
+            .map_err(|_| PowerControlError::PaMode)
     }
 
     pub fn check_limits(
@@ -166,22 +199,22 @@ impl PowerControl {
         self.mode = Mode::StandBy;
     }
 
-    pub async fn read_power_telemetry(&mut self) -> Result<PowerTelemetry, &'static str> {
+    pub async fn read_power_telemetry(&mut self) -> Result<PowerTelemetry, PowerControlError> {
         let vbus = self
             .ina_vbus
             .read_all()
             .await
-            .map_err(|_| "INA228 VBUS read failed")?;
+            .map_err(|_| PowerControlError::Telemetry)?;
         let pa = self
             .ina_pa
             .read_all()
             .await
-            .map_err(|_| "INA228 PA read failed")?;
+            .map_err(|_| PowerControlError::Telemetry)?;
         let rail = self
             .ina_3v3
             .read_all()
             .await
-            .map_err(|_| "INA228 3V3 read failed")?;
+            .map_err(|_| PowerControlError::Telemetry)?;
 
         Ok(PowerTelemetry {
             vbus_voltage_mv: vbus.bus_voltage_mv,
@@ -196,22 +229,118 @@ impl PowerControl {
         })
     }
 
-    pub async fn init(&mut self) -> Result<(), &'static str> {
+    pub async fn init(&mut self) -> Result<(), PowerControlError> {
         self.ina_vbus
             .init()
             .await
-            .map_err(|_| "INA228 VBUS init failed")?;
-
+            .map_err(|_| PowerControlError::Init)?;
         self.ina_pa
             .init()
             .await
-            .map_err(|_| "INA228 PA init failed")?;
-
+            .map_err(|_| PowerControlError::Init)?;
         self.ina_3v3
             .init()
             .await
-            .map_err(|_| "INA228 3V3 init failed")?;
-
+            .map_err(|_| PowerControlError::Init)?;
         Ok(())
+    }
+}
+
+#[cfg(target_os = "none")]
+mod firmware {
+    use super::*;
+    use common::module::Spawnable;
+    use common::PlatformMutex;
+    use embassy_executor::SendSpawner;
+    use embassy_futures::select::{select4, Either4};
+    use embassy_sync::mutex::Mutex;
+    use static_cell::StaticCell;
+
+    impl Spawnable for PowerControl {
+        fn spawn_tasks(self, spawner: SendSpawner) {
+            static POWER_CONTROL: StaticCell<Mutex<PlatformMutex, PowerControl>> = StaticCell::new();
+            let mutex = POWER_CONTROL.init(Mutex::new(self));
+            Self::spawn_primary_task(mutex, spawner);
+            spawner.spawn(power_monitor_task(mutex).unwrap());
+        }
+    }
+
+    #[druzhba_macros::instrumented(TaskId::PowerMonitor)]
+    #[embassy_executor::task]
+    async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) {
+        let mut ticker = Ticker::every(TELEMETRY_PERIOD);
+        let mut last_contract = PdContract::default();
+        let mut pa_current_req_rcv = PA_CURRENT_REQUEST.receiver().unwrap();
+        let mut pa_fast_mode_rcv = PA_FAST_MODE.receiver().unwrap();
+        let mut pd_contract_rcv = PD_CONTRACT.receiver().unwrap();
+
+        loop {
+            match select4(
+                ticker.next(),
+                pa_current_req_rcv.changed(),
+                pa_fast_mode_rcv.changed(),
+                pd_contract_rcv.changed(),
+            )
+            .await
+            {
+                Either4::First(_) => {
+                    let mut pc = mutex.lock().await;
+                    match pc.read_power_telemetry().await {
+                        Ok(telemetry) => {
+                            pc.update_3v3_rail(telemetry.rail_3v3_voltage_mv).await;
+                            if let Some(reason) = pc.check_limits(&telemetry, &last_contract) {
+                                pc.emergency_shutdown();
+                                EMERGENCY_SHUTDOWN.sender().send(reason);
+                                match reason {
+                                    EmergencyReason::VbusOvercurrent => {
+                                        common::log_error!(mod: "Power", "Emergency: VBUS overcurrent");
+                                    }
+                                    EmergencyReason::PaOvercurrent => {
+                                        common::log_error!(mod: "Power", "Emergency: PA overcurrent outside TX");
+                                    }
+                                    EmergencyReason::Thermal => {
+                                        common::log_error!(mod: "Power", "Emergency: thermal shutdown");
+                                    }
+                                    EmergencyReason::VswrCritical => {
+                                        common::log_error!(mod: "Power", "Emergency: VSWR critical");
+                                    }
+                                    EmergencyReason::VbusUndervoltage => {
+                                        common::log_error!(mod: "Power", "Emergency: VBUS undervoltage");
+                                    }
+                                }
+                            }
+                            POWER_TELEMETRY.sender().send(telemetry);
+                        }
+                        Err(_e) => {
+                            common::log_error!(mod: "Power", "telemetry read failed");
+                        }
+                    }
+                }
+                Either4::Second(_) => {
+                    let mut pc = mutex.lock().await;
+                    match pc.read_pa_current_ma().await {
+                        Ok(current) => PA_CURRENT_READING.sender().send(current),
+                        Err(_e) => {
+                            common::log_error!(mod: "Power", "PA current read failed");
+                            PA_CURRENT_READING.sender().send(0);
+                        }
+                    }
+                }
+                Either4::Third(fast) => {
+                    let mut pc = mutex.lock().await;
+                    let result = if fast {
+                        pc.set_pa_fast_mode().await
+                    } else {
+                        pc.set_pa_normal_mode().await
+                    };
+                    if let Err(_e) = result {
+                        common::log_error!(mod: "Power", "PA mode set failed");
+                    }
+                }
+                Either4::Fourth(contract) => {
+                    last_contract = contract;
+                }
+            }
+        }
     }
 }
