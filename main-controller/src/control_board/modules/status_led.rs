@@ -23,12 +23,10 @@ enum LedState {
     Fatal,
 }
 
+#[druzhba_macros::module(error = StatusLedError)]
 pub struct StatusLed {
     led: Option<Output<'static>>,
 }
-
-pub static STATUS_LED_READY: embassy_sync::signal::Signal<common::PlatformMutex, ()> =
-    embassy_sync::signal::Signal::new();
 
 impl StatusLed {
     pub fn new(pin: Peri<'static, impl Pin>) -> Self {
@@ -37,35 +35,8 @@ impl StatusLed {
         }
     }
 
-    pub fn signal_ready() {
-        STATUS_LED_READY.signal(());
-    }
-
-    pub fn reset_ready() {
-        STATUS_LED_READY.reset();
-    }
-
-    pub async fn wait_ready() {
-        STATUS_LED_READY.wait().await;
-    }
-}
-
-impl common::module::Module for StatusLed {
-    type Error = StatusLedError;
-    type Change = ();
-
-    fn update(
-        &mut self,
-        _change: Self::Change,
-    ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
-        async { Ok(()) }
-    }
-}
-
-#[cfg(target_os = "none")]
-impl common::module::Spawnable for StatusLed {
-    fn spawn_tasks(mut self, spawner: SendSpawner) {
-        Self::signal_ready();
+    #[cfg(target_os = "none")]
+    fn spawn_workers(mut self, spawner: SendSpawner) {
         if let Some(led) = self.led.take() {
             spawner.spawn(status_led_task(led).unwrap());
         }
@@ -106,7 +77,11 @@ async fn status_led_task(mut led: Output<'static>) {
                         state = LedState::ErrorBurst(6);
                     }
                     Either4::Fourth(mode) => match mode {
-                        Mode::Rx | Mode::Tx | Mode::StandBy | Mode::WarmUp => {
+                        Mode::Rx
+                        | Mode::Tx
+                        | Mode::StandBy
+                        | Mode::WarmUp
+                        | Mode::CoolDown => {
                             led.set_low();
                             led_on = false;
                             state = LedState::Normal;
@@ -135,7 +110,7 @@ async fn status_led_task(mut led: Output<'static>) {
                             led_on = true;
                             state = LedState::Booting;
                         }
-                        Mode::StandBy | Mode::Rx | Mode::Tx => {}
+                        Mode::StandBy | Mode::CoolDown | Mode::Rx | Mode::Tx => {}
                     },
                 }
             }

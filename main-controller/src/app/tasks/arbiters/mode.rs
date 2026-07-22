@@ -8,9 +8,8 @@ use embassy_futures::join::join;
 use embassy_futures::select::{select, Either};
 
 #[cfg(target_os = "none")]
-use crate::app::events::{
-    FRONT_PANEL_READY, MODE, MODE_CMD, POWER_READY,
-};
+use crate::app::events::{FRONT_PANEL_LINK_READY, MODE, MODE_CMD, POWER_READY};
+#[cfg(target_os = "none")]
 use crate::app::types::Mode;
 
 pub enum ModeCommand {
@@ -47,8 +46,7 @@ pub async fn mode_arbiter_task() {
 
     MODE.sender().send(mode);
 
-    // Barrier 1: Basic system components (Power + UI)
-    join(POWER_READY.wait(), FRONT_PANEL_READY.wait()).await;
+    join(POWER_READY.wait(), FRONT_PANEL_LINK_READY.wait()).await;
     mode = Mode::StandBy;
     MODE.sender().send(mode);
     MODE_CMD.reset();
@@ -60,7 +58,7 @@ pub async fn mode_arbiter_task() {
                 MODE_CMD.reset();
                 match c {
                     ModeCommand::PowerToggle => c,
-                    _ => continue, // Strictly wait for PowerToggle to leave StandBy
+                    _ => continue,
                 }
             }
             Mode::WarmUp => {
@@ -76,6 +74,23 @@ pub async fn mode_arbiter_task() {
                     }
                     Either::Second(_) => {
                         common::log_info!(mod: "Mode", "Hardware ready - transitioning to RX");
+                        ModeCommand::SetRx
+                    }
+                }
+            }
+            Mode::CoolDown => {
+                match select(
+                    MODE_CMD.wait(),
+                    crate::hardware::Hardware::wait_shutdown(),
+                )
+                .await
+                {
+                    Either::First(c) => {
+                        MODE_CMD.reset();
+                        c
+                    }
+                    Either::Second(_) => {
+                        common::log_info!(mod: "Mode", "Shutdown done - StandBy");
                         ModeCommand::SetRx
                     }
                 }
@@ -112,21 +127,18 @@ pub async fn mode_arbiter_task() {
             ModeCommand::PowerToggle => {
                 if mode == Mode::StandBy {
                     crate::hardware::Hardware::reset_ready();
-                    crate::control_board::ControlBoard::reset_ready();
-                    crate::control_board::modules::power_control::PowerControl::reset_ready();
-                    crate::control_board::modules::ucpd::Ucpd::reset_ready();
-                    crate::control_board::modules::status_led::StatusLed::reset_ready();
-                    crate::main_board::MainBoard::reset_ready();
-                    crate::peripherals::Peripherals::reset_ready();
-                    crate::peripherals::modules::lpf::Lpf::reset_ready();
-                    crate::peripherals::modules::hf_amp::HfAmp::reset_ready();
                     Mode::WarmUp
-                } else {
+                } else if mode == Mode::CoolDown {
                     Mode::StandBy
+                } else {
+                    crate::hardware::Hardware::reset_shutdown();
+                    Mode::CoolDown
                 }
             }
             ModeCommand::SetRx => {
-                if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
+                if mode == Mode::CoolDown {
+                    Mode::StandBy
+                } else if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
                     ptt_front = false;
                     ptt_rear = false;
                     ptt_cat = false;

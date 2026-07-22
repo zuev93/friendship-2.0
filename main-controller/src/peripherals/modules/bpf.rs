@@ -2,7 +2,6 @@ use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE};
 use crate::app::types::{Frequency, Mode, RfGainMode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
-use crate::runtime_stats::TaskId;
 use common::drivers::pca9534::{Pin as PcaPin, PCA9534};
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 
@@ -218,7 +217,7 @@ impl From<&'static str> for BpfError {
     }
 }
 
-#[druzhba_macros::module(task_id = TaskId::BpfTask, error = BpfError)]
+#[druzhba_macros::module(error = BpfError)]
 pub struct Bpf {
     config: BpfConfig,
     tca: TCA9555<PeripheralsI2C>,
@@ -235,7 +234,11 @@ pub struct Bpf {
 }
 
 impl Bpf {
-    pub fn new(i2c: PeripheralsI2cMutex, tca_addr: I2cAddress, pca_addr: I2cAddress) -> Self {
+    pub fn new(
+        i2c: PeripheralsI2cMutex,
+        tca_addr: I2cAddress,
+        pca_addr: I2cAddress,
+    ) -> Self {
         Self {
             config: BpfConfig::default(),
             tca: TCA9555::new(tca_addr.into(), i2c),
@@ -247,7 +250,14 @@ impl Bpf {
     }
 
     fn is_off(mode: Mode) -> bool {
-        matches!(mode, Mode::Booting | Mode::StandBy)
+        matches!(mode, Mode::Booting | Mode::StandBy | Mode::CoolDown)
+    }
+
+    #[cfg(target_os = "none")]
+    fn spawn_workers(
+        _mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, Self>,
+        _spawner: embassy_executor::SendSpawner,
+    ) {
     }
 
     async fn update(&mut self, change: BpfDepChange) -> Result<(), BpfError> {
@@ -256,47 +266,47 @@ impl Bpf {
             .map_err(|_| BpfError::GpioWrite)
     }
 
-    async fn initialize(&mut self) -> Result<(), &'static str> {
-        {
-            self.tca
-                .init()
-                .await
-                .map_err(|_| "Failed to initialize BPF TCA9555")?;
+    async fn init(&mut self) -> Result<(), BpfError> {
+        self.tca
+            .init()
+            .await
+            .map_err(|_| BpfError::GpioWrite)?;
 
-            self.tca
-                .set_port_direction(TcaPort::Port0, 0x00)
-                .await
-                .map_err(|_| "Failed to set BPF Port0 direction")?;
-            self.tca
-                .set_port_direction(TcaPort::Port1, 0x00)
-                .await
-                .map_err(|_| "Failed to set BPF Port1 direction")?;
+        self.tca
+            .set_port_direction(TcaPort::Port0, 0x00)
+            .await
+            .map_err(|_| BpfError::GpioWrite)?;
+        self.tca
+            .set_port_direction(TcaPort::Port1, 0x00)
+            .await
+            .map_err(|_| BpfError::GpioWrite)?;
 
-            self.tca
-                .write_port(TcaPort::Port0, 0x00)
-                .await
-                .map_err(|_| "Failed to clear BPF Port0")?;
-            self.tca
-                .write_port(TcaPort::Port1, 0x00)
-                .await
-                .map_err(|_| "Failed to clear BPF Port1")?;
-        }
+        self.tca
+            .write_port(TcaPort::Port0, 0x00)
+            .await
+            .map_err(|_| BpfError::GpioWrite)?;
+        self.tca
+            .write_port(TcaPort::Port1, 0x00)
+            .await
+            .map_err(|_| BpfError::GpioWrite)?;
 
         self.pca
             .init()
             .await
-            .map_err(|_| "Failed to initialize BPF PCA9534")?;
+            .map_err(|_| BpfError::GpioWrite)?;
         self.pca
             .set_direction(0x00)
             .await
-            .map_err(|_| "Failed to set BPF PCA9534 direction")?;
+            .map_err(|_| BpfError::GpioWrite)?;
         self.pca
             .write_port(0x00)
             .await
-            .map_err(|_| "Failed to clear BPF PCA9534 port")?;
+            .map_err(|_| BpfError::GpioWrite)?;
 
         Ok(())
     }
+
+
 
     fn apply_filter_driver(
         &self,
@@ -330,9 +340,7 @@ impl Bpf {
 
     pub async fn update_state(&mut self, change: BpfDepChange) -> Result<(), &'static str> {
         if let BpfDepChange::mode { from, to } = change {
-            if Self::is_off(from) && !Self::is_off(to) {
-                self.initialize().await?;
-            }
+
             if !Self::is_off(from) && Self::is_off(to) {
                 self.write_tca_ports(0x00, 0x00).await?;
                 self.pca

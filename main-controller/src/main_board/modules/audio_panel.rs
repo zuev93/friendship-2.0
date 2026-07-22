@@ -9,7 +9,6 @@ use crate::i2c_map::I2cAddress;
 
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
 
-use crate::runtime_stats::TaskId;
 
 use common::drivers::cs4272::Cs4272;
 
@@ -49,16 +48,16 @@ impl From<&'static str> for AudioPanelError {
 }
 
 
-#[druzhba_macros::module(task_id = TaskId::AudioPanelControl, error = AudioPanelError)]
+#[druzhba_macros::module(error = AudioPanelError)]
 pub struct AudioPanel {
     audio_codec: Cs4272<MainBoardI2C>,
     io: PCA9534<MainBoardI2C>,
     sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
     sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
-    
+
     #[dep(MODE)]
     mode: Mode,
-    
+
     #[dep(VOLUME)]
     volume: Volume,
 }
@@ -105,6 +104,7 @@ impl AudioPanel {
 
         let mut rx_config = sai::Config::new();
         rx_config.tx_rx = TxRx::Receiver;
+        rx_config.sync_input = sai::SyncInput::Internal;
         rx_config.data_size = sai::DataSize::Data24;
         rx_config.stereo_mono = sai::StereoMono::Stereo;
         rx_config.frame_sync_offset = sai::FrameSyncOffset::BeforeFirstBit;
@@ -148,15 +148,21 @@ impl AudioPanel {
         }
     }
 
-    async fn update(&mut self, change: AudioPanelDepChange) -> Result<(), AudioPanelError> {
-        if let AudioPanelDepChange::mode { from, to } = change {
-            if matches!(from, Mode::Booting | Mode::StandBy)
-                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
-            {
-                self.init().await?;
-                self.set_hpf(false).await?;
-            }
-        }
+    #[cfg(target_os = "none")]
+    fn spawn_workers(
+        mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, Self>,
+        spawner: embassy_executor::SendSpawner,
+    ) {
+        spawner.spawn(
+            crate::main_board::tasks::audio::audio_panel_task::audio_panel_sai_bootstrap(
+                mutex, spawner,
+            )
+            .unwrap(),
+        );
+    }
+
+    async fn update(&mut self, _change: AudioPanelDepChange) -> Result<(), AudioPanelError> {
+
 
         match self.mode {
             Mode::Rx => {
@@ -165,7 +171,7 @@ impl AudioPanel {
             }
             Mode::Tx => self.set_signal_detector_to_dac().await,
             Mode::WarmUp => Ok(()),
-            Mode::Booting | Mode::StandBy => self.set_mute(true).await,
+            Mode::Booting | Mode::StandBy | Mode::CoolDown => self.set_mute(true).await,
         }?;
 
         let atten = Self::volume_to_attenuation(self.volume.raw());
@@ -206,14 +212,25 @@ impl AudioPanel {
             .await
             .map_err(|_| AudioPanelError::CodecInit)?;
 
-        self.sai_rx
+        self.sai_tx
             .as_mut()
-            .expect("SAI RX not available")
+            .ok_or(AudioPanelError::SaiStart)?
             .start()
             .map_err(|_| AudioPanelError::SaiStart)?;
 
+        self.sai_rx
+            .as_mut()
+            .ok_or(AudioPanelError::SaiStart)?
+            .start()
+            .map_err(|_| AudioPanelError::SaiStart)?;
+
+        self.set_hpf(false).await?;
+
+        crate::main_board::events::AUDIO_PANEL_SAI_GO.signal(());
         Ok(())
     }
+
+
 
     async fn reset_codec(&mut self) -> Result<(), AudioPanelError> {
         self.io

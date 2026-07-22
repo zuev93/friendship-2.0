@@ -4,11 +4,15 @@ pub enum CatCommand {
     Id,
     FrequencyRead,
     FrequencyWrite(Frequency),
+    FrequencyBRead,
+    FrequencyBWrite(Frequency),
     ModeRead,
     ModeWrite(TransmitMode),
     InfoRead,
     Transmit,
     Receive,
+    VfoRx,
+    VfoTx,
 }
 
 pub struct CatParser {
@@ -60,6 +64,13 @@ impl CatParser {
                     parse_frequency(args).map(CatCommand::FrequencyWrite)
                 }
             }
+            b"FB" => {
+                if args.is_empty() {
+                    Some(CatCommand::FrequencyBRead)
+                } else {
+                    parse_frequency(args).map(CatCommand::FrequencyBWrite)
+                }
+            }
             b"MD" => {
                 if args.is_empty() {
                     Some(CatCommand::ModeRead)
@@ -70,6 +81,8 @@ impl CatParser {
             b"IF" => Some(CatCommand::InfoRead),
             b"TX" => Some(CatCommand::Transmit),
             b"RX" => Some(CatCommand::Receive),
+            b"FR" => Some(CatCommand::VfoRx),
+            b"FT" => Some(CatCommand::VfoTx),
             _ => None,
         }
     }

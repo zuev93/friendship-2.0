@@ -1,9 +1,12 @@
-
+#[cfg(target_os = "none")]
+use crate::runtime_stats::TaskId;
 use embassy_time::Duration;
 use embassy_time::{Instant, Timer};
 
 use crate::app::cordic_math::{with_cordic, CordicMutex};
-use crate::app::events::{ALC_CONSTRAINT, COUPLER_METRICS, MODE, MODE_CMD, TX_THERMAL_CONSTRAINT};
+use crate::app::events::{
+    ALC_CONSTRAINT, COUPLER_METRICS, MODE, MODE_CMD, PA_TEMPERATURES, TX_THERMAL_CONSTRAINT,
+};
 use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::types::PaTemperatures;
 use crate::app::types::{CouplerMetrics, Mode};
@@ -13,7 +16,6 @@ use crate::control_board::events::{
 };
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
-use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
 use common::drivers::mcp4728::{Channel, MCP4728};
 
@@ -85,7 +87,7 @@ impl From<&'static str> for HfAmpError {
     }
 }
 
-#[druzhba_macros::module(task_id = TaskId::HfAmpControl, error = HfAmpError, skip_spawnable)]
+#[druzhba_macros::module(error = HfAmpError)]
 pub struct HfAmp {
     dac: MCP4728<PeripheralsI2C>,
     adc: ADS1015<PeripheralsI2C>,
@@ -148,55 +150,38 @@ impl HfAmp {
         }
     }
 
-    fn is_off(mode: Mode) -> bool {
-        matches!(mode, Mode::Booting | Mode::StandBy)
-    }
-
     async fn init(&mut self) -> Result<(), HfAmpError> {
-        common::log_info!(mod: "HfAmp", "I2C probe start");
+        embassy_time::Timer::after_millis(50).await;
 
-        let result = async {
-            self.adc.init().await.map_err(|_| {
-                common::log_error!(mod: "HfAmp", "ADS1015 init failed");
-                HfAmpError::AdcRead
-            })?;
+        self.adc.init().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 init failed");
+            HfAmpError::AdcRead
+        })?;
 
-            let driver_raw = self.adc.read_ain0().await.map_err(|_| {
-                common::log_error!(mod: "HfAmp", "ADS1015 AIN0 read failed");
-                HfAmpError::AdcRead
-            })?;
-            let final_raw = self.adc.read_ain1().await.map_err(|_| {
-                common::log_error!(mod: "HfAmp", "ADS1015 AIN1 read failed");
-                HfAmpError::AdcRead
-            })?;
+        let driver_raw = self.adc.read_ain0().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 AIN0 read failed");
+            HfAmpError::AdcRead
+        })?;
+        let final_raw = self.adc.read_ain1().await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "ADS1015 AIN1 read failed");
+            HfAmpError::AdcRead
+        })?;
 
-            self.dac.fast_write([0, 0, 0, 0]).await.map_err(|_| {
-                common::log_error!(mod: "HfAmp", "MCP4728 write failed");
-                HfAmpError::DacWrite
-            })?;
+        self.dac.fast_write([0, 0, 0, 0]).await.map_err(|_| {
+            common::log_error!(mod: "HfAmp", "MCP4728 write failed");
+            HfAmpError::DacWrite
+        })?;
 
-            let (driver_c, driver_v, driver_r) =
-                Self::raw_to_celsius_detail(driver_raw, self.cordic);
-            let (final_c, final_v, final_r) = Self::raw_to_celsius_detail(final_raw, self.cordic);
-            common::log_info!(
-                mod: "HfAmp",
-                "I2C OK DAC+ADC driver={}C ({}mV {}ohm) final={}C ({}mV {}ohm) raw={}/{}",
-                driver_c,
-                (driver_v * 1000.0) as i32,
-                driver_r as i32,
-                final_c,
-                (final_v * 1000.0) as i32,
-                final_r as i32,
-                driver_raw,
-                final_raw
-            );
-            Ok(())
-        }
-        .await;
-
-        Self::signal_ready();
-        result
+        let driver_c = Self::raw_to_celsius_value(driver_raw, self.cordic);
+        let final_c = Self::raw_to_celsius_value(final_raw, self.cordic);
+        PA_TEMPERATURES.sender().send(PaTemperatures {
+            driver_c,
+            final_c,
+        });
+        Ok(())
     }
+
+
 
     async fn update(&mut self, change: HfAmpDepChange) -> Result<(), HfAmpError> {
         self.budget_cp = self.power_telemetry.power_budget(&self.pd_contract);
@@ -204,9 +189,6 @@ impl HfAmp {
         self.alc_cp = self.alc_constraint;
 
         if let HfAmpDepChange::mode { from, to } = change {
-            if Self::is_off(from) && !Self::is_off(to) {
-                self.init().await?;
-            }
             if matches!(from, Mode::Tx) && !matches!(to, Mode::Tx) {
                 self.tx_entered = false;
                 self.tx_faulted = false;
@@ -215,7 +197,7 @@ impl HfAmp {
         }
 
         match self.mode {
-            Mode::StandBy | Mode::Booting => {
+            Mode::StandBy | Mode::CoolDown | Mode::Booting => {
                 self.tx_entered = false;
                 self.tx_faulted = false;
                 Ok(())
@@ -592,17 +574,15 @@ impl HfAmp {
 mod firmware {
     use super::*;
     use crate::app::events::PA_TEMPERATURES;
-    use common::module::Spawnable;
     use common::PlatformMutex;
     use embassy_executor::SendSpawner;
     use embassy_sync::mutex::Mutex;
-    use static_cell::StaticCell;
 
-    impl Spawnable for HfAmp {
-        fn spawn_tasks(self, spawner: SendSpawner) {
-            static HF_AMP: StaticCell<Mutex<PlatformMutex, HfAmp>> = StaticCell::new();
-            let mutex = HF_AMP.init(Mutex::new(self));
-            Self::spawn_primary_task(mutex, spawner);
+    impl HfAmp {
+        pub(super) fn spawn_workers(
+            mutex: &'static Mutex<PlatformMutex, HfAmp>,
+            spawner: SendSpawner,
+        ) {
             spawner.spawn(hf_amp_thermal_task(mutex).unwrap());
             spawner.spawn(hf_amp_emergency_task(mutex).unwrap());
         }
@@ -616,7 +596,7 @@ mod firmware {
         loop {
             Timer::after(THERMAL_SAMPLE_PERIOD).await;
             let mut hf = mutex.lock().await;
-            if hf.mode == Mode::StandBy || hf.mode == Mode::Booting {
+            if hf.mode == Mode::StandBy || hf.mode == Mode::CoolDown || hf.mode == Mode::Booting {
                 continue;
             }
             match hf.read_temperatures().await {
@@ -640,7 +620,7 @@ mod firmware {
         }
     }
 
-    #[druzhba_macros::instrumented(TaskId::HfAmpControl)]
+    #[druzhba_macros::instrumented(TaskId::HfAmp)]
     #[embassy_executor::task]
     async fn hf_amp_emergency_task(mutex: &'static Mutex<PlatformMutex, HfAmp>) {
         let mut emergency_rcv = EMERGENCY_SHUTDOWN.receiver().unwrap();

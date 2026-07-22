@@ -17,7 +17,7 @@ use crate::app::tasks::arbiters::{
     scan::{ScanCommand, SCAN_CMD},
     squelch::{SquelchCommand, SQUELCH_CMD},
     tx_eq::{TxEqCommand, TX_EQ_CMD},
-    volume::VOLUME_CMD,
+    volume::VolumeCmd,
     vox::{VoxCommand, VOX_CMD},
     cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
 };
@@ -50,7 +50,7 @@ pub async fn encoder_task() {
                 FREQUENCY_CMD.signal(FrequencyCommand::Delta(delta));
             }
             EncoderFunction::Volume => {
-                VOLUME_CMD.signal(event.delta as i16 * STEP_SIZE);
+                VolumeCmd::from_encoder(event.delta);
             }
             EncoderFunction::Microphone => {
                 MICROPHONE_CMD.signal(event.delta as i16 * STEP_SIZE);

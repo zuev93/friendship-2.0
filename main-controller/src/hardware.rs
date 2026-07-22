@@ -7,18 +7,17 @@ use embassy_stm32::{
 };
 
 use embassy_stm32::rcc::{
-    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Hsi48Config, Pll, PllDiv, PllMul, PllPreDiv,
-    PllSource, Sysclk, VoltageScale,
+    mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Hsi48Config, LsConfig, Pll, PllDiv, PllMul,
+    PllPreDiv, PllSource, Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
-    app::events::FRONT_PANEL_READY,
     app::{cordic_math, AppSubsystem},
     control_board::ControlBoard,
-    front_panel::FrontPanelSubsystem,
+    front_panel::FrontPanel,
     i2c_map::I2cMap,
     main_board::MainBoard,
     peripherals::Peripherals,
@@ -84,15 +83,24 @@ pub enum HardwareError {}
 #[druzhba_macros::module(error = HardwareError)]
 pub struct Hardware {
     #[submodule]
-    pub control_board: ControlBoard,
+    pub app: AppSubsystem,
     #[submodule]
+    pub control_board: ControlBoard,
+    #[submodule(enabled = false)]
     pub main_board: MainBoard,
+    #[submodule]
+    pub front_panel: FrontPanel,
     #[submodule]
     pub peripherals: Peripherals,
 }
 
 impl Hardware {
+    #[cfg(target_os = "none")]
+    fn spawn_workers(_spawner: SendSpawner) {}
+
     pub async fn new(spawner: SendSpawner, usb_spawner: embassy_executor::Spawner) -> Self {
+        crate::app::audio_frames::AudioFrames::init();
+
         let mut config = StmConfig::default();
 
         config.rcc.hse = Some(Hse {
@@ -109,14 +117,14 @@ impl Hardware {
         });
         config.rcc.pll2 = Some(Pll {
             source: PllSource::Hse,
-            prediv: PllPreDiv::Div4,
-            mul: PllMul::Mul128,
-            divp: Some(PllDiv::Div8),
+            prediv: PllPreDiv::Div5,
+            mul: PllMul::Mul96,
+            divp: Some(PllDiv::Div5),
             divq: None,
             divr: None,
         });
         config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
-        // config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
+        config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
         config.rcc.mux.sai1sel = mux::Saisel::Pll1Q;
         config.rcc.hsi48 = Some(Hsi48Config {
             sync_from_usb: true,
@@ -129,41 +137,43 @@ impl Hardware {
         config.rcc.apb2_pre = APBPrescaler::Div1;
         config.rcc.apb3_pre = APBPrescaler::Div1;
 
-        // config.rcc.ls = LsConfig {
-        //     rtc: RtcClockSource::Lse,
-        //     lse: Some(LseConfig {
-        //         frequency: Hertz(32_768),
-        //         mode: LseMode::Oscillator(LseDrive::High),
-        //     }),
-        //     lsi: false,
-        //     enable_backup_sram: true,
-        // });
-        crate::fw_update::sticky_mark(10);
-        let p = embassy_stm32::init(config);
-        crate::fw_update::sticky_mark(11);
+        let mut ls = LsConfig::default_lsi();
+        ls.enable_backup_sram = true;
+        config.rcc.ls = ls;
 
+        let p = embassy_stm32::init(config);
+
+        crate::crash_info::init(p.BKPSRAM);
+        if let Some(c) = crate::crash_info::check_and_take() {
+            let file_len = c
+                .panic_file
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(c.panic_file.len());
+            let file = core::str::from_utf8(&c.panic_file[..file_len]).unwrap_or("?");
+            defmt::error!(
+                "LAST_CRASH reason={} pc={=u32:08x} lr={=u32:08x} cfsr={=u32:08x} hfsr={=u32:08x} {}:{} uptime={}",
+                c.reset_reason,
+                c.pc,
+                c.lr,
+                c.cfsr,
+                c.hfsr,
+                file,
+                c.panic_line,
+                c.uptime_secs
+            );
+        }
         crate::fw_update::init_flash(p.FLASH);
-        crate::fw_update::sticky_mark(12);
 
         let cordic = cordic_math::init_global(p.CORDIC);
-        crate::fw_update::sticky_mark(13);
-
-        // Under SWAP=1, full app task spawn currently panics; keep USB bring-up path.
-        if crate::fw_update::banks_swapped() {
-            crate::fw_update::sticky_mark(1310);
-        } else {
-            AppSubsystem::init_subsystem(spawner.clone(), cordic, p.FMAC);
-        }
-        crate::fw_update::sticky_mark(14);
+        let fmac = p.FMAC;
 
         let _swo_pin = p.PB3;
 
         let irqs = Irqs;
         let i2c_map = I2cMap::new();
-        crate::fw_update::sticky_mark(15);
 
         let control_board = ControlBoard::new(
-            spawner.clone(),
             usb_spawner,
             i2c_map.control_board,
             p.PD14,
@@ -199,9 +209,8 @@ impl Hardware {
             irqs,
         )
         .await;
-        crate::fw_update::sticky_mark(16);
 
-        let mut main_board = MainBoard::new(
+        let main_board = MainBoard::new(
             i2c_map.main,
             irqs,
             p.I2C4,
@@ -219,9 +228,7 @@ impl Hardware {
             p.GPDMA1_CH3,
         );
 
-        main_board.init_audio_sai(spawner.clone());
-
-        FrontPanelSubsystem::init_subsystem(
+        let front_panel = FrontPanel::new(
             spawner.clone(),
             p.SPI1,
             p.PB5,
@@ -243,7 +250,6 @@ impl Hardware {
             p.GPDMA2_CH1,
         )
         .await;
-        FRONT_PANEL_READY.signal(());
 
         let peripherals_i2c_mutex = {
             use common::PlatformMutex;
@@ -269,11 +275,16 @@ impl Hardware {
             I2C2_BUS.init(Mutex::new(i2c2))
         };
 
-        let peripherals: Peripherals = Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
+        let peripherals: Peripherals =
+            Peripherals::new(peripherals_i2c_mutex, i2c_map.peripherals, cordic);
+
+        let app = AppSubsystem::new(cordic, fmac);
 
         Hardware {
+            app,
             control_board,
             main_board,
+            front_panel,
             peripherals,
         }
     }

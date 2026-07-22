@@ -1,49 +1,65 @@
 use embassy_stm32::peripherals as stm_peripherals;
 use embassy_stm32::sai::Sai;
+use embassy_sync::mutex::Mutex;
 
 use crate::{
-    app::events::AUDIO_BUFFER_TX,
-    consts::ADC_BUFFER_SIZE,
-    main_board::events::AUDIO_RX_BUFFER,
+    app::audio_frames::AudioFrames,
+    main_board::{
+        events::AUDIO_PANEL_SAI_GO,
+        modules::audio_panel::AudioPanel,
+    },
+    runtime_stats::TaskId,
 };
+use common::PlatformMutex;
 use druzhba_macros::instrumented;
-use crate::runtime_stats::TaskId;
 
 type SaiTx = Sai<'static, stm_peripherals::SAI2, u32>;
 type SaiRx = Sai<'static, stm_peripherals::SAI2, u32>;
 
-pub fn create_sai_tasks(spawner: embassy_executor::SendSpawner, sai_tx: &'static mut SaiTx, sai_rx: &'static mut SaiRx) {
+#[embassy_executor::task]
+pub async fn audio_panel_sai_bootstrap(
+    mutex: &'static Mutex<PlatformMutex, AudioPanel>,
+    spawner: embassy_executor::SendSpawner,
+) {
+    AUDIO_PANEL_SAI_GO.wait().await;
+    let (sai_tx, sai_rx) = {
+        let mut panel = mutex.lock().await;
+        panel.split_sai()
+    };
     spawner.spawn(audio_panel_sai_rx_task(sai_rx).unwrap());
     spawner.spawn(audio_panel_sai_tx_task(sai_tx).unwrap());
 }
 
+#[instrumented(TaskId::AudioPanelSaiRx)]
 #[embassy_executor::task]
 async fn audio_panel_sai_rx_task(sai_rx: &'static mut SaiRx) {
-    let mut buffer = [0u32; ADC_BUFFER_SIZE];
-
+    let tx = AudioFrames::adc_rx_sender();
     loop {
-        loop {
-            let result = sai_rx.read(&mut buffer).await;
-            if let Err(_) = result {
+        let mut slot = tx.send().await;
+        match sai_rx.read(&mut *slot).await {
+            Ok(()) => slot.send_done(),
+            Err(_) => {
                 common::log_error!(mod: "Audio", "Failed to read audio panel SAI stream");
-                continue;
+                slot.fill(0);
+                slot.send_done();
+                embassy_time::Timer::after_millis(1).await;
             }
-            AUDIO_RX_BUFFER.sender().send(buffer);
         }
     }
 }
 
 #[instrumented(TaskId::AudioPanelSaiTx)]
 #[embassy_executor::task]
-#[allow(dead_code)]
 async fn audio_panel_sai_tx_task(sai_tx: &'static mut SaiTx) {
-    let mut tx_rcv = AUDIO_BUFFER_TX.receiver().unwrap();
+    let rx = AudioFrames::adc_tx_receiver();
     loop {
-        let buffer = tx_rcv.changed().await;
-        let result = sai_tx.write(&buffer).await;
-        if let Err(_) = result {
-            common::log_error!(mod: "Audio", "Failed to write audio panel SAI stream");
-            continue;
+        let slot = rx.receive().await;
+        match sai_tx.write(&*slot).await {
+            Ok(()) => slot.receive_done(),
+            Err(_) => {
+                common::log_error!(mod: "Audio", "Failed to write audio panel SAI stream");
+                slot.receive_done();
+            }
         }
     }
 }

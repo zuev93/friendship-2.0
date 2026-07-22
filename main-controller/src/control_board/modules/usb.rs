@@ -9,9 +9,10 @@ use embassy_usb::{Builder, Config, UsbDevice};
 use static_cell::StaticCell;
 
 use crate::control_board::usb::tasks::{
-    cat_task::cat_task, cli_task::cli_task, speaker_task::speaker_task,
+    cat_task::cat_task, cli_task::cli_task, mic_task::mic_task, speaker_task::speaker_task,
     usb_device_task::usb_device_task,
 };
+use crate::control_board::usb::uac_mic::{Microphone, State as MicState};
 
 type UsbDriver = Driver<'static, stm_peripherals::USB>;
 
@@ -25,10 +26,9 @@ pub struct Usb {
     stream: embassy_usb::class::uac1::speaker::Stream<'static, UsbDriver>,
     feedback: embassy_usb::class::uac1::speaker::Feedback<'static, UsbDriver>,
     control_monitor: embassy_usb::class::uac1::speaker::ControlMonitor<'static>,
+    mic_stream: crate::control_board::usb::uac_mic::Stream<'static, UsbDriver>,
+    mic_control: crate::control_board::usb::uac_mic::ControlMonitor,
 }
-
-pub static USB_READY: embassy_sync::signal::Signal<common::PlatformMutex, ()> =
-    embassy_sync::signal::Signal::new();
 
 impl Usb {
     pub fn new(
@@ -53,12 +53,12 @@ impl Usb {
         config.max_power = 100;
         config.max_packet_size_0 = 64;
 
-        static CONFIG_DESC: StaticCell<[u8; 512]> = StaticCell::new();
+        static CONFIG_DESC: StaticCell<[u8; 1024]> = StaticCell::new();
         static BOS_DESC: StaticCell<[u8; 256]> = StaticCell::new();
         static MSOS_DESC: StaticCell<[u8; 0]> = StaticCell::new();
         static CONTROL_BUF: StaticCell<[u8; 128]> = StaticCell::new();
 
-        let config_desc = CONFIG_DESC.init([0; 512]);
+        let config_desc = CONFIG_DESC.init([0; 1024]);
         let bos_desc = BOS_DESC.init([0; 256]);
         let msos_desc = MSOS_DESC.init([]);
         let control_buf = CONTROL_BUF.init([0; 128]);
@@ -93,6 +93,10 @@ impl Usb {
             FeedbackRefresh::Period8Frames,
         );
 
+        static MIC_STATE: StaticCell<MicState> = StaticCell::new();
+        let mic_state = MIC_STATE.init(MicState::new());
+        let (mic_stream, mic_control) = Microphone::new(&mut builder, mic_state);
+
         let device = builder.build();
 
         Self {
@@ -102,28 +106,18 @@ impl Usb {
             stream,
             feedback,
             control_monitor,
+            mic_stream,
+            mic_control,
         }
     }
 
-    pub fn signal_ready() {
-        USB_READY.signal(());
-    }
-
-    pub fn reset_ready() {
-        USB_READY.reset();
-    }
-
-    pub async fn wait_ready() {
-        USB_READY.wait().await;
-    }
-
     pub fn spawn_tasks(self, spawner: Spawner) {
-        Self::signal_ready();
         spawner.spawn(usb_device_task(self.device).unwrap());
         spawner.spawn(cat_task(self.cat_cdc).unwrap());
         spawner.spawn(cli_task(self.cli_cdc).unwrap());
         spawner.spawn(
             speaker_task(self.stream, self.feedback, self.control_monitor).unwrap(),
         );
+        spawner.spawn(mic_task(self.mic_stream, self.mic_control).unwrap());
     }
 }

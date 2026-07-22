@@ -1,6 +1,9 @@
+#[cfg(target_os = "none")]
 use common::PlatformMutex;
+#[cfg(target_os = "none")]
 use embassy_sync::mutex::Mutex;
 
+#[cfg(target_os = "none")]
 use crate::front_panel::modules::control_bus::ControlBus;
 
 // Physical button mapping to logical functions
@@ -67,4 +70,5 @@ pub enum EncoderFunction {
     CwBreakInDelay,
 }
 
+#[cfg(target_os = "none")]
 pub type ControlBusType = &'static Mutex<PlatformMutex, ControlBus>;

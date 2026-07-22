@@ -1,12 +1,10 @@
-mod agc;
-mod ddc;
-mod demod;
-mod fft;
-mod fir;
-mod nb;
-mod pipeline;
-mod smeter;
-mod tx;
+pub(crate) mod agc;
+pub(crate) mod ddc;
+pub(crate) mod demod;
+pub(crate) mod fft;
+pub(crate) mod fir;
+pub(crate) mod nb;
+pub(crate) mod nco_lut;
+pub(crate) mod smeter;
+pub(crate) mod tx;
 pub mod types;
-
-pub use pipeline::DspPipeline;

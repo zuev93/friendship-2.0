@@ -1,4 +1,5 @@
 use common::PlatformMutex;
+use embassy_sync::channel::Channel;
 use embassy_sync::watch::Watch;
 use embassy_sync::signal::Signal;
 
@@ -8,7 +9,7 @@ pub mod types;
 pub mod events {
     use super::types::*;
     use super::*;
-    use crate::consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE};
+    use crate::consts::AUDIO_BUFFER_SIZE;
     use crate::runtime_stats::RamStats;
 
     pub static MODE: Watch<PlatformMutex, Mode, 16> = Watch::new();
@@ -30,9 +31,11 @@ pub mod events {
     pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
     pub static PA_TEMPERATURES: Watch<PlatformMutex, PaTemperatures, 2> = Watch::new();
     pub static RSSI_FAST_MODE: Watch<PlatformMutex, bool, 2> = Watch::new();
-    pub static AUDIO_BUFFER_SPEAKERS: Watch<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 2> = Watch::new();
-    pub static AUDIO_BUFFER_TX: Watch<PlatformMutex, [u32; ADC_BUFFER_SIZE], 2> = Watch::new();
-    pub static USB_AUDIO_TX: Watch<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 2> = Watch::new();
+    pub static AUDIO_BUFFER_SPEAKERS: Channel<
+        PlatformMutex,
+        [u16; AUDIO_BUFFER_SIZE],
+        { crate::app::speaker_path::SPEAKER_FIFO_DEPTH },
+    > = Channel::new();
     pub static CPU_PERCENT: Watch<PlatformMutex, CpuPercent, 2> = Watch::new();
     pub static RAM_STATS: Watch<PlatformMutex, RamStats, 2> = Watch::new();
     pub static DISPLAY_FPS: Watch<PlatformMutex, DisplayFps, 2> = Watch::new();

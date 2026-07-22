@@ -1,8 +1,14 @@
+use core::sync::atomic::{AtomicBool, Ordering};
+
 use common::PlatformMutex;
+use embassy_stm32::peripherals::BKPSRAM;
+use embassy_stm32::Peri;
 use embassy_sync::watch::Watch;
 
 const CRASH_MAGIC: u32 = 0xDEAD_BEEF;
-const BKPSRAM_BASE: usize = 0x40036000;
+const BKPSRAM_BASE: usize = 0x4003_6400;
+
+static READY: AtomicBool = AtomicBool::new(false);
 
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -56,13 +62,27 @@ pub struct CrashInfoSnapshot {
 
 pub static LAST_CRASH: Watch<PlatformMutex, CrashInfoSnapshot, 2> = Watch::new();
 
-fn crash_info_ptr() -> *mut CrashInfo {
-    BKPSRAM_BASE as *mut CrashInfo
+pub fn init(bkpsram: Peri<'static, BKPSRAM>) {
+    embassy_stm32::pac::RCC
+        .ahb1enr()
+        .modify(|w| w.set_bkpramen(true));
+    cortex_m::asm::dsb();
+    cortex_m::asm::nop();
+
+    let _ = embassy_stm32::backup_sram::BackupMemory::new(bkpsram);
+    READY.store(true, Ordering::Release);
+}
+
+fn crash_info_ptr() -> Option<*mut CrashInfo> {
+    if !READY.load(Ordering::Acquire) {
+        return None;
+    }
+    Some(BKPSRAM_BASE as *mut CrashInfo)
 }
 
 pub fn check_and_take() -> Option<CrashInfoSnapshot> {
+    let info = crash_info_ptr()?;
     unsafe {
-        let info = crash_info_ptr();
         let magic = core::ptr::read_volatile(&raw const (*info).magic);
         if magic != CRASH_MAGIC {
             return None;
@@ -88,12 +108,10 @@ pub fn check_and_take() -> Option<CrashInfoSnapshot> {
 }
 
 pub fn write_fault(pc: u32, lr: u32, cfsr: u32, hfsr: u32, mmfar: u32, bfar: u32, uptime: u32) {
+    let Some(info) = crash_info_ptr() else {
+        return;
+    };
     unsafe {
-        let info = crash_info_ptr();
-
-        // Try to write crash info to BKPSRAM. If backup domain is not enabled,
-        // this will fault, so we use a simple approach: write magic last.
-        // If any write faults, the handler will reset without saving info.
         core::ptr::write_volatile(&raw mut (*info).reset_reason, ResetReason::HardFault as u8);
         core::ptr::write_volatile(&raw mut (*info).pc, pc);
         core::ptr::write_volatile(&raw mut (*info).lr, lr);
@@ -107,8 +125,10 @@ pub fn write_fault(pc: u32, lr: u32, cfsr: u32, hfsr: u32, mmfar: u32, bfar: u32
 }
 
 pub fn write_panic(file: &[u8], line: u32, uptime: u32) {
+    let Some(info) = crash_info_ptr() else {
+        return;
+    };
     unsafe {
-        let info = crash_info_ptr();
         core::ptr::write_volatile(&raw mut (*info).reset_reason, ResetReason::Panic as u8);
         core::ptr::write_volatile(&raw mut (*info).panic_line, line);
 
@@ -123,8 +143,10 @@ pub fn write_panic(file: &[u8], line: u32, uptime: u32) {
 }
 
 pub fn write_watchdog(uptime: u32) {
+    let Some(info) = crash_info_ptr() else {
+        return;
+    };
     unsafe {
-        let info = crash_info_ptr();
         core::ptr::write_volatile(&raw mut (*info).reset_reason, ResetReason::Watchdog as u8);
         core::ptr::write_volatile(&raw mut (*info).uptime_secs, uptime);
         core::ptr::write_volatile(&raw mut (*info).magic, CRASH_MAGIC);

@@ -32,7 +32,7 @@ libm = "0.2"
 dsp-fixedpoint = { workspace = true }
 
 [target.'cfg(target_os = "none")'.dependencies]
-embassy-executor = { workspace = true, features = ["platform-cortex-m"] }
+embassy-executor = { workspace = true, features = ["platform-cortex-m", "trace"] }
 embassy-stm32 = { workspace = true, features = ["stm32h563vi", "time-driver-tim5", "defmt", "unstable-pac"] }
 cortex-m = { workspace = true }
 cortex-m-rt = { workspace = true }
@@ -51,4 +51,4 @@ name = "druzhba-main-controller"
 path = "src/main.rs"
 
 [lints.rust]
-warnings = "warn"
+warnings = "deny"

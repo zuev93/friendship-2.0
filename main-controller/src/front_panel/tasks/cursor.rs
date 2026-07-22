@@ -4,7 +4,7 @@ use embassy_time::Instant;
 use common::protocol_types::MenuCommand;
 
 use crate::app::{
-    events::{BAND, FILTER, IF_GAIN_MODE, NB_ENABLED, RF_GAIN_MODE, TRANSMIT_MODE},
+    events::{BAND, FILTER, IF_GAIN_MODE, NB_ENABLED, RF_GAIN_MODE, TRANSMIT_MODE, VOLUME},
     tasks::arbiters::{
         filter::{FilterCommand, FILTER_CMD},
         frequency::{BandCommand, BAND_CMD},
@@ -14,7 +14,7 @@ use crate::app::{
         rf_power::RF_POWER_CMD,
         squelch::{SquelchCommand, SQUELCH_CMD},
         transmit_mode::{TransmitModeCommand, TRANSMIT_MODE_CMD},
-        volume::VOLUME_CMD,
+        volume::VolumeCmd,
     },
     types::{Band, FilterType, IfGainMode, RfGainMode, TransmitMode},
 };
@@ -44,6 +44,7 @@ enum SavedValue {
     NbEnabled(bool),
     Filter(FilterType),
     Continuous,
+    Volume(i16),
 }
 
 #[instrumented(TaskId::CursorTask)]
@@ -109,7 +110,9 @@ pub async fn cursor_task() {
                     },
                     Either::Second(delta) => {
                         dispatch_edit(cursor_index, delta);
-                        accumulated_delta += delta as i16 * STEP_SIZE;
+                        if cursor_index != 7 {
+                            accumulated_delta += delta as i16 * STEP_SIZE;
+                        }
                     }
                 }
             }
@@ -171,7 +174,11 @@ fn snapshot_value(index: u8) -> SavedValue {
             .try_get()
             .map(SavedValue::Filter)
             .unwrap_or(SavedValue::None),
-        6 | 7 | 8 => SavedValue::Continuous,
+        6 | 8 => SavedValue::Continuous,
+        7 => VOLUME
+            .try_get()
+            .map(|v| SavedValue::Volume(v.raw()))
+            .unwrap_or(SavedValue::Volume(500)),
         _ => SavedValue::None,
     }
 }
@@ -204,7 +211,7 @@ fn dispatch_edit(index: u8, delta: i8) {
             RF_POWER_CMD.signal(delta as i16 * STEP_SIZE);
         }
         7 => {
-            VOLUME_CMD.signal(delta as i16 * STEP_SIZE);
+            VolumeCmd::from_encoder(delta);
         }
         8 => {
             SQUELCH_CMD.signal(SquelchCommand::Delta(delta as i16 * STEP_SIZE));
@@ -235,10 +242,10 @@ fn revert_value(saved: &SavedValue, accumulated_delta: i16, cursor_index: u8) {
         }
         SavedValue::Continuous => match cursor_index {
             6 => RF_POWER_CMD.signal(-accumulated_delta),
-            7 => VOLUME_CMD.signal(-accumulated_delta),
             8 => SQUELCH_CMD.signal(SquelchCommand::Delta(-accumulated_delta)),
             _ => {}
         },
+        SavedValue::Volume(raw) => VolumeCmd::set(*raw),
         SavedValue::None => {}
     }
 }

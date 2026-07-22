@@ -1,7 +1,8 @@
 use super::fir::{SoftwareFir, MAX_FIR_TAPS};
+use super::nco_lut::{PhaseNco, SinCosLut};
 use super::types::{DemodMode, DSP_BLOCK_SIZE};
 use crate::consts::{ADC_BUFFER_SIZE, ADC_SAMPLE_RATE, DSP_SAMPLE_RATE};
-use crate::cordic_math::{with_cordic, CordicMutex};
+use crate::cordic_math::CordicMutex;
 
 const TX_INTERP_TAPS: usize = 63;
 const CW_ENVELOPE_MS: f32 = 5.0;
@@ -22,8 +23,8 @@ pub struct TxModulator {
     interp_fir_i: SoftwareFir,
     interp_fir_q: SoftwareFir,
     cordic: &'static CordicMutex,
-    nco_phase: f32,
-    nco_phase_step: f32,
+    lut: SinCosLut,
+    nco: PhaseNco,
     cw_envelope: f32,
     cw_target_envelope: f32,
     cw_ramp_step: f32,
@@ -31,13 +32,16 @@ pub struct TxModulator {
     hpf_prev_out: f32,
     comp_envelope: f32,
     compressor_enabled: bool,
-    fm_mod_phase: f32,
+    fm_nco: PhaseNco,
 }
 
 impl TxModulator {
     pub fn new(cordic: &'static CordicMutex) -> Self {
         let ramp_samples = CW_ENVELOPE_MS * DSP_SAMPLE_RATE as f32 / 1000.0;
-        let nco_step = 2.0 * core::f32::consts::PI * TX_IF_HZ / ADC_SAMPLE_RATE as f32;
+        let mut nco = PhaseNco::new();
+        nco.set_freq_hz(TX_IF_HZ, ADC_SAMPLE_RATE as f32);
+        let mut fm_nco = PhaseNco::new();
+        fm_nco.set_freq_hz(TX_IF_HZ, ADC_SAMPLE_RATE as f32);
         let mut tx = Self {
             mode: DemodMode::Usb,
             hilbert_fir: SoftwareFir::new(),
@@ -46,8 +50,8 @@ impl TxModulator {
             interp_fir_i: SoftwareFir::new(),
             interp_fir_q: SoftwareFir::new(),
             cordic,
-            nco_phase: 0.0,
-            nco_phase_step: nco_step,
+            lut: SinCosLut::new(cordic),
+            nco,
             cw_envelope: 0.0,
             cw_target_envelope: 0.0,
             cw_ramp_step: 1.0 / ramp_samples,
@@ -55,7 +59,7 @@ impl TxModulator {
             hpf_prev_out: 0.0,
             comp_envelope: 0.0,
             compressor_enabled: true,
-            fm_mod_phase: 0.0,
+            fm_nco,
         };
         tx.init_hilbert();
         tx.init_interp_filters();
@@ -67,7 +71,8 @@ impl TxModulator {
         self.hpf_prev_in = 0.0;
         self.hpf_prev_out = 0.0;
         self.comp_envelope = 0.0;
-        self.fm_mod_phase = 0.0;
+        self.fm_nco = PhaseNco::new();
+        self.fm_nco.set_freq_hz(TX_IF_HZ, ADC_SAMPLE_RATE as f32);
     }
 
     pub fn set_cw_pitch(&mut self, _pitch_hz: u16) {}
@@ -151,7 +156,6 @@ impl TxModulator {
     }
 
     fn modulate_cw(&mut self, dac_out: &mut [u32; ADC_BUFFER_SIZE]) {
-        let pi = core::f32::consts::PI;
         let stereo_frames = ADC_BUFFER_SIZE / 2;
         let ramp = self.cw_ramp_step * (DSP_SAMPLE_RATE as f32 / ADC_SAMPLE_RATE as f32);
 
@@ -166,15 +170,10 @@ impl TxModulator {
                 self.cw_envelope = self.cw_target_envelope;
             }
 
-            let raised_cos =
-                0.5 * (1.0 - with_cordic(self.cordic, |c| c.cosf(pi * self.cw_envelope)));
-            let carrier = with_cordic(self.cordic, |c| c.cosf(self.nco_phase));
+            let e = self.cw_envelope;
+            let raised_cos = e * e * (3.0 - 2.0 * e);
+            let carrier = self.nco.next_cos(&self.lut);
             let output = carrier * raised_cos;
-
-            self.nco_phase += self.nco_phase_step;
-            if self.nco_phase > 2.0 * pi {
-                self.nco_phase -= 2.0 * pi;
-            }
 
             let dac_val = Self::float_to_dac(output);
             if frame * 2 + 1 < ADC_BUFFER_SIZE {
@@ -193,28 +192,27 @@ impl TxModulator {
     }
 
     fn modulate_fm(&mut self, audio: &[f32; DSP_BLOCK_SIZE], dac_out: &mut [u32; ADC_BUFFER_SIZE]) {
-        let pi = core::f32::consts::PI;
         let stereo_frames = ADC_BUFFER_SIZE / 2;
         let ratio = stereo_frames / DSP_BLOCK_SIZE;
-        let deviation_step = 2.0 * pi * FM_DEVIATION_HZ / ADC_SAMPLE_RATE as f32;
+        let base_step = self.nco.step_u32();
+        let deviation_step =
+            ((FM_DEVIATION_HZ as f64 / ADC_SAMPLE_RATE as f64) * 4294967296.0) as i64 as u32;
 
         for i in 0..DSP_BLOCK_SIZE {
             let mod_val = audio[i].clamp(-1.0, 1.0);
-            for r in 0..ratio {
-                self.fm_mod_phase += self.nco_phase_step + deviation_step * mod_val;
-                if self.fm_mod_phase > 2.0 * pi {
-                    self.fm_mod_phase -= 2.0 * pi;
-                }
-
-                let output = with_cordic(self.cordic, |c| c.cosf(self.fm_mod_phase));
+            let mod_step = (deviation_step as f32 * mod_val) as i32 as u32;
+            self.fm_nco.set_step_u32(base_step.wrapping_add(mod_step));
+            for _r in 0..ratio {
+                let output = self.fm_nco.next_cos(&self.lut);
                 let dac_val = Self::float_to_dac(output);
-                let frame_idx = i * ratio + r;
+                let frame_idx = i * ratio + _r;
                 if frame_idx * 2 + 1 < ADC_BUFFER_SIZE {
                     dac_out[frame_idx * 2] = dac_val;
                     dac_out[frame_idx * 2 + 1] = dac_val;
                 }
             }
         }
+        self.fm_nco.set_step_u32(base_step);
     }
 
     fn upsample_iq(
@@ -223,7 +221,6 @@ impl TxModulator {
         q_buf: &[f32; DSP_BLOCK_SIZE],
         dac_out: &mut [u32; ADC_BUFFER_SIZE],
     ) {
-        let pi = core::f32::consts::PI;
         let stereo_frames = ADC_BUFFER_SIZE / 2;
         let ratio = stereo_frames / DSP_BLOCK_SIZE;
 
@@ -234,13 +231,8 @@ impl TxModulator {
                 let filt_i = self.interp_fir_i.process_sample(val_i);
                 let filt_q = self.interp_fir_q.process_sample(val_q);
 
-                let (sin_val, cos_val) = with_cordic(self.cordic, |c| c.sin_cos(self.nco_phase));
+                let (sin_val, cos_val) = self.nco.next_sin_cos(&self.lut);
                 let output = filt_i * cos_val - filt_q * sin_val;
-
-                self.nco_phase += self.nco_phase_step;
-                if self.nco_phase > 2.0 * pi {
-                    self.nco_phase -= 2.0 * pi;
-                }
 
                 let dac_val = Self::float_to_dac(output);
                 let frame_idx = i * ratio + r;
@@ -257,7 +249,6 @@ impl TxModulator {
         mono: &[f32; DSP_BLOCK_SIZE],
         dac_out: &mut [u32; ADC_BUFFER_SIZE],
     ) {
-        let pi = core::f32::consts::PI;
         let stereo_frames = ADC_BUFFER_SIZE / 2;
         let ratio = stereo_frames / DSP_BLOCK_SIZE;
 
@@ -265,13 +256,8 @@ impl TxModulator {
             for r in 0..ratio {
                 let val = if r == 0 { mono[i] * ratio as f32 } else { 0.0 };
                 let filtered = self.interp_fir_i.process_sample(val);
-                let carrier = with_cordic(self.cordic, |c| c.cosf(self.nco_phase));
+                let carrier = self.nco.next_cos(&self.lut);
                 let output = filtered * carrier;
-
-                self.nco_phase += self.nco_phase_step;
-                if self.nco_phase > 2.0 * pi {
-                    self.nco_phase -= 2.0 * pi;
-                }
 
                 let dac_val = Self::float_to_dac(output);
                 let frame_idx = i * ratio + r;

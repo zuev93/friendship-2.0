@@ -12,6 +12,7 @@ use usbpd::sink::policy_engine::Sink;
 #[derive(Debug, defmt::Format)]
 pub enum UcpdError {}
 
+#[druzhba_macros::module(error = UcpdError)]
 pub struct Ucpd {
     peri: Peri<'static, UCPD1>,
     cc1: Peri<'static, PB13>,
@@ -19,9 +20,6 @@ pub struct Ucpd {
     rx_dma: Peri<'static, GPDMA1_CH6>,
     tx_dma: Peri<'static, GPDMA1_CH7>,
 }
-
-pub static UCPD_READY: embassy_sync::signal::Signal<common::PlatformMutex, ()> =
-    embassy_sync::signal::Signal::new();
 
 impl Ucpd {
     pub fn new(
@@ -40,35 +38,8 @@ impl Ucpd {
         }
     }
 
-    pub fn signal_ready() {
-        UCPD_READY.signal(());
-    }
-
-    pub fn reset_ready() {
-        UCPD_READY.reset();
-    }
-
-    pub async fn wait_ready() {
-        UCPD_READY.wait().await;
-    }
-}
-
-impl common::module::Module for Ucpd {
-    type Error = UcpdError;
-    type Change = ();
-
-    fn update(
-        &mut self,
-        _change: Self::Change,
-    ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
-        async { Ok(()) }
-    }
-}
-
-#[cfg(target_os = "none")]
-impl common::module::Spawnable for Ucpd {
-    fn spawn_tasks(self, spawner: SendSpawner) {
-        Self::signal_ready();
+    #[cfg(target_os = "none")]
+    fn spawn_workers(self, spawner: SendSpawner) {
         spawner.spawn(
             ucpd_worker(self.peri, self.cc1, self.cc2, self.rx_dma, self.tx_dma).unwrap(),
         );

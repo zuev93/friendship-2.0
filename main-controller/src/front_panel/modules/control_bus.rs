@@ -10,6 +10,8 @@ pub struct ControlBus {
     spi: Spi<'static, embassy_stm32::mode::Async, spi::mode::Master>,
     cs: Output<'static>,
     idle_packet: Packet,
+    tx_buf: Packet,
+    rx_buf: Packet,
 }
 
 impl ControlBus {
@@ -45,33 +47,35 @@ impl ControlBus {
             spi,
             cs,
             idle_packet,
+            tx_buf: Packet::new(),
+            rx_buf: Packet::new(),
         }
     }
 
     pub async fn send<Msg: PacketSerializable>(&mut self, msg: &Msg) -> Result<Packet, ()> {
-        let mut packet = Packet::new();
-        msg.serialize(&mut packet);
-        self.exchange(&packet).await
+        self.tx_buf = Packet::new();
+        msg.serialize(&mut self.tx_buf);
+        self.exchange_owned().await
     }
 
     pub async fn receive_packet(&mut self) -> Result<Packet, ()> {
-        let idle = self.idle_packet;
-        self.exchange(&idle).await
+        self.tx_buf = self.idle_packet;
+        self.exchange_owned().await
     }
 
-    async fn exchange(&mut self, tx_packet: &Packet) -> Result<Packet, ()> {
-        let mut rx_packet = Packet::new();
+    async fn exchange_owned(&mut self) -> Result<Packet, ()> {
+        self.rx_buf = Packet::new();
         self.cs.set_high();
 
         let result = self
             .spi
-            .transfer::<u8>(&mut rx_packet.data, &tx_packet.data)
+            .transfer::<u8>(&mut self.rx_buf.data, &self.tx_buf.data)
             .await;
 
         self.cs.set_low();
 
         match result {
-            Ok(()) => Ok(rx_packet),
+            Ok(()) => Ok(self.rx_buf),
             Err(e) => {
                 common::log_error!(mod: "SPI", "bus error");
                 let _ = e;

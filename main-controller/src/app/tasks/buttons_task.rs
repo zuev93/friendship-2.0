@@ -1,7 +1,7 @@
 use druzhba_macros::instrumented;
 
 use crate::app::{
-    events::{BUTTON_BEEP, MODE_CMD},
+    events::MODE_CMD,
     tasks::arbiters::{
         anf::{AnfCommand, ANF_CMD},
         audio_agc::{AudioAgcCommand, AUDIO_AGC_CMD},
@@ -45,9 +45,7 @@ pub async fn buttons_task() {
             ButtonEvent::Press(f) => (*f, true),
             ButtonEvent::Release(f) => (*f, false),
         };
-        if is_press {
-            BUTTON_BEEP.sender().send(());
-        }
+        let _ = is_press;
         match event {
             ButtonEvent::Release(ButtonFunction::Power) => {
                 MODE_CMD.signal(ModeCommand::PowerToggle);

@@ -6,8 +6,8 @@ use embassy_sync::blocking_mutex::Mutex;
 use druzhba_main_controller::consts::{ADC_BUFFER_SIZE, ADC_SAMPLE_RATE, AUDIO_BUFFER_SIZE};
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::dsp::types::{AgcPreset, DemodMode, DSP_BLOCK_SIZE};
-use druzhba_main_controller::dsp::DspPipeline;
-use druzhba_main_controller::tone_generator::ToneGenerator;
+use druzhba_main_controller::app::dsp_module::DspModule;
+use druzhba_main_controller::tone_module::ToneModule;
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test-fixtures")
@@ -77,7 +77,7 @@ fn tx_then_rx(
     audio_blocks: &[[u16; AUDIO_BUFFER_SIZE]],
     cw_key_down: bool,
 ) -> (Vec<i16>, Vec<i16>) {
-    let mut dsp_tx = DspPipeline::new(cordic, ());
+    let mut dsp_tx = DspModule::new(cordic, ());
     dsp_tx.set_demod_mode(mode);
     dsp_tx.set_filter_enabled(true);
     dsp_tx.set_compressor_enabled(false);
@@ -103,7 +103,7 @@ fn tx_then_rx(
         })
         .collect();
 
-    let mut dsp_rx = DspPipeline::new(cordic, ());
+    let mut dsp_rx = DspModule::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(AgcPreset::Off);
@@ -270,7 +270,7 @@ fn test_dsp_loopback_tone_1khz() {
 fn test_dsp_loopback_tone_generator() {
     let cordic = make_cordic();
 
-    let mut tone_gen = ToneGenerator::new(cordic);
+    let mut tone_gen = ToneModule::new(cordic);
     tone_gen.set_tone_active(true);
 
     let num_blocks = 188;

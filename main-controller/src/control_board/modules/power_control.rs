@@ -25,6 +25,9 @@ const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
 
 const RAIL_3V3_ENABLE_MV: u32 = 2700;
 const RAIL_3V3_DISABLE_MV: u32 = 2500;
+const RAIL_3V3_UVLO_HITS: u8 = 4;
+const RAIL_3V3_UVLO_BLANK_MS: u64 = 200;
+const RAIL_3V3_RETRY_MS: u64 = 500;
 
 const TELEMETRY_PERIOD: Duration = Duration::from_millis(50);
 
@@ -36,7 +39,7 @@ pub enum PowerControlError {
     PaMode,
 }
 
-#[druzhba_macros::module(task_id = TaskId::PowerControl, error = PowerControlError, skip_spawnable)]
+#[druzhba_macros::module(error = PowerControlError)]
 pub struct PowerControl {
     pin_pa_enabled: Output<'static>,
     pin_3v3_enabled: Output<'static>,
@@ -44,6 +47,9 @@ pub struct PowerControl {
     ina_pa: Ina228<ControlBoardI2C>,
     ina_3v3: Ina228<ControlBoardI2C>,
     rail_3v3_enabled: bool,
+    rail_3v3_uvlo_hits: u8,
+    rail_3v3_blank_until: embassy_time::Instant,
+    rail_3v3_retry_after: embassy_time::Instant,
 
     #[dep(MODE)]
     mode: Mode,
@@ -63,6 +69,9 @@ impl PowerControl {
             pin_3v3_enabled: Output::new(pin_3v3_enabled, Level::Low, Speed::Medium),
             mode: Mode::Booting,
             rail_3v3_enabled: false,
+            rail_3v3_uvlo_hits: 0,
+            rail_3v3_blank_until: embassy_time::Instant::from_ticks(0),
+            rail_3v3_retry_after: embassy_time::Instant::from_ticks(0),
             ina_vbus: Ina228::new(
                 ina228_vbus_addr.into(),
                 SHUNT_MOHM,
@@ -86,22 +95,30 @@ impl PowerControl {
 
     async fn apply_mode(&mut self, prev: Mode, mode: Mode) -> Result<(), PowerControlError> {
         match mode {
-            Mode::Booting => match self.init().await {
-                Ok(()) => {
-                    POWER_READY.signal(());
-                    Self::signal_ready();
-                    Ok(())
+            Mode::Booting => {
+                match self.init().await {
+                    Ok(()) => {
+                        POWER_READY.signal(());
+                        Ok(())
+                    }
+                    Err(e) => {
+                        common::log_error!(mod: "Power", "boot init failed");
+                        common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
+                        Err(e)
+                    }
                 }
-                Err(e) => {
-                    common::log_error!(mod: "Power", "boot init failed");
-                    common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
-                    Self::signal_ready();
-                    Err(e)
-                }
-            },
+            }
             Mode::StandBy => {
                 self.pin_pa_enabled.set_low();
                 self.disable_3v3_rail();
+                RAIL_13V8_READY.sender().send(false);
+                Ok(())
+            }
+            Mode::CoolDown => {
+                self.pin_pa_enabled.set_low();
+                if self.rail_3v3_enabled {
+                    self.pin_3v3_enabled.set_high();
+                }
                 RAIL_13V8_READY.sender().send(false);
                 Ok(())
             }
@@ -136,22 +153,51 @@ impl PowerControl {
     }
 
     pub async fn update_3v3_rail(&mut self, voltage_mv: u32) {
-        if self.rail_3v3_enabled && voltage_mv < RAIL_3V3_DISABLE_MV {
-            self.disable_3v3_rail();
-        } else if !self.rail_3v3_enabled && voltage_mv >= RAIL_3V3_ENABLE_MV {
+        let now = embassy_time::Instant::now();
+
+        if self.rail_3v3_enabled {
+            if now < self.rail_3v3_blank_until {
+                self.rail_3v3_uvlo_hits = 0;
+                return;
+            }
+
+            if voltage_mv < RAIL_3V3_DISABLE_MV {
+                self.rail_3v3_uvlo_hits = self.rail_3v3_uvlo_hits.saturating_add(1);
+                if self.rail_3v3_uvlo_hits >= RAIL_3V3_UVLO_HITS {
+                    common::log_warn!(
+                        mod: "Power",
+                        "3V3 UVLO trip: {} mV (inrush/load)",
+                        voltage_mv
+                    );
+                    self.disable_3v3_rail();
+                    self.rail_3v3_retry_after =
+                        now + Duration::from_millis(RAIL_3V3_RETRY_MS);
+                }
+            } else {
+                self.rail_3v3_uvlo_hits = 0;
+            }
+            return;
+        }
+
+        if voltage_mv >= RAIL_3V3_ENABLE_MV && now >= self.rail_3v3_retry_after {
             self.enable_3v3_rail();
         }
     }
 
     fn enable_3v3_rail(&mut self) {
         self.rail_3v3_enabled = true;
+        self.rail_3v3_uvlo_hits = 0;
+        self.rail_3v3_blank_until =
+            embassy_time::Instant::now() + Duration::from_millis(RAIL_3V3_UVLO_BLANK_MS);
         if self.mode != Mode::StandBy && self.mode != Mode::Booting {
             self.pin_3v3_enabled.set_high();
         }
+        // CoolDown keeps 3V3 for shutdown audio
     }
 
     fn disable_3v3_rail(&mut self) {
         self.rail_3v3_enabled = false;
+        self.rail_3v3_uvlo_hits = 0;
         self.pin_3v3_enabled.set_low();
     }
 
@@ -163,6 +209,7 @@ impl PowerControl {
     }
 
     pub async fn set_pa_fast_mode(&mut self) -> Result<(), PowerControlError> {
+
         self.ina_pa
             .set_fast_mode()
             .await
@@ -170,6 +217,7 @@ impl PowerControl {
     }
 
     pub async fn set_pa_normal_mode(&mut self) -> Result<(), PowerControlError> {
+
         self.ina_pa
             .set_normal_mode()
             .await
@@ -244,23 +292,23 @@ impl PowerControl {
             .map_err(|_| PowerControlError::Init)?;
         Ok(())
     }
+
+
 }
 
 #[cfg(target_os = "none")]
 mod firmware {
     use super::*;
-    use common::module::Spawnable;
     use common::PlatformMutex;
     use embassy_executor::SendSpawner;
     use embassy_futures::select::{select4, Either4};
     use embassy_sync::mutex::Mutex;
-    use static_cell::StaticCell;
 
-    impl Spawnable for PowerControl {
-        fn spawn_tasks(self, spawner: SendSpawner) {
-            static POWER_CONTROL: StaticCell<Mutex<PlatformMutex, PowerControl>> = StaticCell::new();
-            let mutex = POWER_CONTROL.init(Mutex::new(self));
-            Self::spawn_primary_task(mutex, spawner);
+    impl PowerControl {
+        pub(super) fn spawn_workers(
+            mutex: &'static Mutex<PlatformMutex, PowerControl>,
+            spawner: SendSpawner,
+        ) {
             spawner.spawn(power_monitor_task(mutex).unwrap());
         }
     }

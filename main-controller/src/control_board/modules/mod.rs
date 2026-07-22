@@ -1,13 +1,11 @@
 #[cfg(target_os = "none")]
 pub mod audio;
 #[cfg(target_os = "none")]
-pub mod cw_paddle;
+pub mod back_panel;
 #[cfg(target_os = "none")]
 pub mod fan;
 #[cfg(target_os = "none")]
 pub mod power_control;
-#[cfg(target_os = "none")]
-pub mod ptt_button;
 #[cfg(target_os = "none")]
 pub mod status_led;
 #[cfg(target_os = "none")]

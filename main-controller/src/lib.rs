@@ -63,6 +63,7 @@ mod host_stubs {
 pub mod consts;
 pub mod i2c_map;
 
+
 #[cfg(target_os = "none")]
 #[path = "app/cordic_math.rs"]
 pub mod cordic_math;
@@ -81,20 +82,19 @@ pub mod fmac_fir;
 
 pub mod dsp;
 
-#[path = "app/tone_generator.rs"]
-pub mod tone_generator;
-
 pub mod app;
-pub use app::audio_mixer;
+pub use app::mixer_module;
+pub use app::tone_module;
 
 #[cfg(target_os = "none")]
 pub mod hardware;
 #[cfg(target_os = "none")]
 pub mod crash_info;
-#[cfg(target_os = "none")]
 pub mod front_panel;
 #[cfg(target_os = "none")]
 mod fault_handler;
+#[cfg(target_os = "none")]
+mod panic_handler;
 #[cfg(target_os = "none")]
 pub mod mpu;
 #[cfg(target_os = "none")]

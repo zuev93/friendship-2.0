@@ -23,7 +23,15 @@ impl CatHandler {
             }
             CatCommand::FrequencyWrite(freq) => {
                 FREQUENCY_CMD.signal(FrequencyCommand::SetAbsolute(freq));
-                CatResponse::Frequency(freq)
+                CatResponse::Ok
+            }
+            CatCommand::FrequencyBRead => {
+                let freq = FREQUENCY.try_get().unwrap_or(14_200_000);
+                CatResponse::FrequencyB(freq)
+            }
+            CatCommand::FrequencyBWrite(freq) => {
+                FREQUENCY_CMD.signal(FrequencyCommand::SetAbsolute(freq));
+                CatResponse::Ok
             }
             CatCommand::ModeRead => {
                 let mode = TRANSMIT_MODE
@@ -33,7 +41,7 @@ impl CatHandler {
             }
             CatCommand::ModeWrite(mode) => {
                 TRANSMIT_MODE_CMD.signal(TransmitModeCommand::Set(mode));
-                CatResponse::ModeValue(mode)
+                CatResponse::Ok
             }
             CatCommand::InfoRead => {
                 let frequency = FREQUENCY.try_get().unwrap_or(14_200_000);
@@ -55,6 +63,8 @@ impl CatHandler {
                 MODE_CMD.signal(ModeCommand::PttCatRelease);
                 CatResponse::Rx
             }
+            CatCommand::VfoRx => CatResponse::VfoRx,
+            CatCommand::VfoTx => CatResponse::VfoTx,
         }
     }
 }

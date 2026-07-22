@@ -7,14 +7,25 @@ fn panic(info: &PanicInfo) -> ! {
 
     if let Some(location) = info.location() {
         crate::crash_info::write_panic(location.file().as_bytes(), location.line(), uptime);
+        defmt::error!(
+            "PANIC {}:{}",
+            location.file(),
+            location.line()
+        );
     } else {
         crate::crash_info::write_panic(b"<unknown>", 0, uptime);
+        defmt::error!("PANIC <unknown>");
     }
 
-    cortex_m::peripheral::SCB::sys_reset();
+    loop {
+        cortex_m::asm::nop();
+    }
 }
 
 #[export_name = "_defmt_panic"]
 fn defmt_panic() -> ! {
-    panic!("defmt panic")
+    defmt::error!("defmt panic");
+    loop {
+        cortex_m::asm::nop();
+    }
 }

@@ -9,6 +9,8 @@ pub enum Mode {
     StandBy,
     // Boot before getting ready. At this point we enable all perifery.
     WarmUp,
+    // Power-off phase: UI/RF down, rails stay for shutdown work (sample, etc).
+    CoolDown,
     Rx,
     Tx,
 }
@@ -259,6 +261,7 @@ impl PacketSerializable for RadioStateCommand {
             Mode::WarmUp => 2,
             Mode::Rx => 3,
             Mode::Tx => 4,
+            Mode::CoolDown => 5,
         };
         payload[6] = match self.transmit_mode {
             TransmitMode::Usb => 0,
@@ -311,6 +314,7 @@ impl PacketSerializable for RadioStateCommand {
             2 => Mode::WarmUp,
             3 => Mode::Rx,
             4 => Mode::Tx,
+            5 => Mode::CoolDown,
             _ => return None,
         };
         let transmit_mode = match payload[6] {

@@ -41,6 +41,7 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 10. **NEVER modify pin assignments without asking the user first**.
 11. Never use `let _` on `Result` - this silently ignores errors. Always handle `Result` explicitly via `match`, `if let Err(...)`, or `unwrap` with meaningful context.
 12. Never define free functions outside `impl` blocks. All functions must belong to a type (struct/enum). Use `fn name()` or `fn name(&self)` inside `impl`.
+13. **No ad-hoc `Watch::receiver()` / `try_get()` for module inputs.** If a `#[druzhba_macros::module]` needs a Watch value (MODE, VOLUME, FREQUENCY, …), declare `#[dep(WATCH)]` field and handle changes in `update()`. Do not open extra receivers inside workers/tasks to poll the same state. Worker tasks read mode/config from the module (mutex field updated by dep task) or a flag/`Signal` set only from that module’s `update()`. Free-standing tasks that are not modules still must not proliferate receivers for values that already belong to a module graph — extend the owning module instead.
 
 ## Build Commands (CRITICAL)
 **User uses `cargo run -p druzhba-front-panel-controller` from workspace root for flashing and debugging.**
@@ -55,7 +56,7 @@ When main-controller USB composite is plugged in, agent can talk without reflash
 
 - **CLI COM6** (`VID_1209&PID_0001&MI_02`): `version` / `status` / `stats` / `fwinfo` / `help` / `echo …` (line `\r\n`)
 - **CAT COM7** (`MI_00`): Kenwood-like `ID;` `IF;` `FA;` …
-- **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX audio; RX mic not implemented
+- **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX; Microphone "Druzhba-M Transceiver" = RX→PC
 - **FW update (main)**: binary frames on CLI; host `tools/fw_flash.ps1`; dual-bank swap; front TBD. Recovery = ST-Link.
 - Resolve COM by VID/PID if numbers change. ST-Link VCP is COM3 (not radio).
 

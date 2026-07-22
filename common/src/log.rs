@@ -9,6 +9,7 @@ use crate::PlatformMutex;
 
 pub const MODULE_LEN: usize = 8;
 pub const TEXT_LEN: usize = 40;
+pub const DEFMT_TEXT_LEN: usize = 96;
 pub const LOG_CHANNEL_CAP: usize = 16;
 
 #[repr(u8)]
@@ -158,6 +159,7 @@ pub fn uptime_secs() -> u32 {
 pub static LOG_EVENTS: Channel<PlatformMutex, LogRecord, LOG_CHANNEL_CAP> = Channel::new();
 pub static BSOD: Signal<PlatformMutex, BsodError> = Signal::new();
 pub static LOG_NOTIFY: Signal<PlatformMutex, ()> = Signal::new();
+pub static ERROR_CHIME: Signal<PlatformMutex, ()> = Signal::new();
 
 pub fn emit_record(record: LogRecord) {
     let _ = LOG_EVENTS.try_send(record);
@@ -167,6 +169,9 @@ pub fn emit_record(record: LogRecord) {
 pub fn emit(severity: Severity, module: &str, text: &str) {
     let record = LogRecord::new(severity, current_source(), module, uptime_secs(), text);
     emit_record(record);
+    if matches!(severity, Severity::Error | Severity::Bsod) {
+        ERROR_CHIME.signal(());
+    }
 }
 
 pub fn emit_bsod(module: &str, err: BsodError) {
@@ -186,10 +191,17 @@ pub fn emit_bsod(module: &str, err: BsodError) {
     );
     emit_record(record);
     BSOD.signal(err);
+    ERROR_CHIME.signal(());
 }
 
 pub fn truncate_fmt(args: core::fmt::Arguments<'_>) -> String<TEXT_LEN> {
     let mut s = String::<TEXT_LEN>::new();
+    let _ = core::fmt::Write::write_fmt(&mut s, args);
+    s
+}
+
+pub fn format_defmt(args: core::fmt::Arguments<'_>) -> String<DEFMT_TEXT_LEN> {
+    let mut s = String::<DEFMT_TEXT_LEN>::new();
     let _ = core::fmt::Write::write_fmt(&mut s, args);
     s
 }
@@ -200,8 +212,8 @@ macro_rules! log_debug {
         ::defmt::debug!("[{=str}] {=str}", $module, $fmt);
     }};
     (mod: $module:expr, $fmt:literal, $($arg:expr),+ $(,)?) => {{
-        ::defmt::debug!("[{=str}]", $module);
-        ::defmt::debug!($fmt, $($arg),+);
+        let __t = $crate::log::format_defmt(::core::format_args!($fmt, $($arg),+));
+        ::defmt::debug!("[{=str}] {=str}", $module, __t.as_str());
     }};
 }
 
@@ -211,8 +223,8 @@ macro_rules! log_info {
         ::defmt::info!("[{=str}] {=str}", $module, $fmt);
     }};
     (mod: $module:expr, $fmt:literal, $($arg:expr),+ $(,)?) => {{
-        ::defmt::info!("[{=str}]", $module);
-        ::defmt::info!($fmt, $($arg),+);
+        let __t = $crate::log::format_defmt(::core::format_args!($fmt, $($arg),+));
+        ::defmt::info!("[{=str}] {=str}", $module, __t.as_str());
     }};
 }
 
@@ -223,8 +235,8 @@ macro_rules! log_warn {
         $crate::log::emit($crate::log::Severity::Warn, $module, $fmt);
     }};
     (mod: $module:expr, $fmt:literal, $($arg:expr),+ $(,)?) => {{
-        ::defmt::warn!("[{=str}]", $module);
-        ::defmt::warn!($fmt, $($arg),+);
+        let __t = $crate::log::format_defmt(::core::format_args!($fmt, $($arg),+));
+        ::defmt::warn!("[{=str}] {=str}", $module, __t.as_str());
         let text = $crate::log::truncate_fmt(::core::format_args!($fmt, $($arg),+));
         $crate::log::emit($crate::log::Severity::Warn, $module, text.as_str());
     }};
@@ -237,8 +249,8 @@ macro_rules! log_error {
         $crate::log::emit($crate::log::Severity::Error, $module, $fmt);
     }};
     (mod: $module:expr, $fmt:literal, $($arg:expr),+ $(,)?) => {{
-        ::defmt::error!("[{=str}]", $module);
-        ::defmt::error!($fmt, $($arg),+);
+        let __t = $crate::log::format_defmt(::core::format_args!($fmt, $($arg),+));
+        ::defmt::error!("[{=str}] {=str}", $module, __t.as_str());
         let text = $crate::log::truncate_fmt(::core::format_args!($fmt, $($arg),+));
         $crate::log::emit($crate::log::Severity::Error, $module, text.as_str());
     }};

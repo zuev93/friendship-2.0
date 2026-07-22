@@ -5,8 +5,10 @@ use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, Sai, SckPin, SdPin, SubBlock
 use embassy_stm32::Peri;
 use static_cell::StaticCell;
 
-use crate::app::types::Mode;
+use crate::app::events::{MICROPHONE, MODE, VOLUME};
+use crate::app::types::{Microphone, Mode, Volume};
 use crate::consts::AUDIO_BUFFER_SIZE;
+use crate::front_panel::events::FRONT_PANEL_AUDIO_SAI_GO;
 use crate::front_panel::types::ControlBusType;
 
 static TX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
@@ -14,15 +16,30 @@ static RX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
 static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
 static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
 
-pub struct Audio {
+#[derive(Debug, defmt::Format)]
+pub enum AudioError {
+    Codec,
+    SaiStart,
+}
+
+#[druzhba_macros::module(error = AudioError)]
+pub struct FrontPanelAudio {
     control_bus: ControlBusType,
     sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
     sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
-    volume_percent: u8,
-    mic_gain_percent: u8,
+    codec_ready: bool,
+
+    #[dep(MODE)]
+    mode: Mode,
+
+    #[dep(VOLUME)]
+    volume: Volume,
+
+    #[dep(MICROPHONE)]
+    microphone: Microphone,
 }
 
-impl Audio {
+impl FrontPanelAudio {
     pub fn new<
         S1: SubBlockInstance,
         S2: SubBlockInstance,
@@ -47,7 +64,6 @@ impl Audio {
         tx_config.mode = sai::Mode::Master;
         tx_config.tx_rx = TxRx::Transmitter;
         tx_config.sync_output = true;
-        tx_config.sync_input = sai::SyncInput::Internal;
         tx_config.data_size = sai::DataSize::Data16;
         tx_config.stereo_mono = sai::StereoMono::Stereo;
         tx_config.frame_sync_offset = sai::FrameSyncOffset::BeforeFirstBit;
@@ -103,37 +119,33 @@ impl Audio {
             control_bus,
             sai_tx: Some(sai_tx),
             sai_rx: Some(sai_rx),
-            volume_percent: 0,
-            mic_gain_percent: 0,
+            codec_ready: false,
+            mode: Mode::StandBy,
+            volume: Volume::new(0),
+            microphone: Microphone::new(0),
         }
     }
 
-    pub async fn set_volume(&mut self, volume_percent: u8) -> Result<(), ()> {
-        self.volume_percent = volume_percent.min(100);
-        self.update_codec().await
+    fn volume_percent(&self) -> u8 {
+        ((self.volume.raw().max(0) as u32 * 100) / 1000) as u8
     }
 
-    pub async fn set_mic_gain(&mut self, mic_gain_percent: u8) -> Result<(), ()> {
-        self.mic_gain_percent = mic_gain_percent.min(100);
-        self.update_codec().await
+    fn mic_gain_percent(&self) -> u8 {
+        ((self.microphone.raw().max(0) as u32 * 100) / 1000) as u8
     }
 
-    async fn update_codec(&self) -> Result<(), ()> {
+    async fn update_codec(&self) -> Result<(), AudioError> {
         let wm8940_cmd = Wm8940Command {
-            dac_volume: self.volume_percent,
-            adc_volume: self.mic_gain_percent,
+            dac_volume: self.volume_percent(),
+            adc_volume: self.mic_gain_percent(),
             enable: true,
         };
 
         let mut spi = self.control_bus.lock().await;
-        spi.send(&wm8940_cmd).await.map(|_| ())
-    }
-
-    pub async fn set_mode(&mut self, mode: Mode) -> Result<(), &'static str> {
-        if mode == Mode::WarmUp {
-            return self.init();
-        }
-        Ok(())
+        spi.send(&wm8940_cmd)
+            .await
+            .map(|_| ())
+            .map_err(|_| AudioError::Codec)
     }
 
     pub fn split_sai(
@@ -147,12 +159,37 @@ impl Audio {
         (tx, rx)
     }
 
-    pub fn init(&mut self) -> Result<(), &'static str> {
+    async fn init(&mut self) -> Result<(), AudioError> {
+        self.update_codec().await?;
+
         self.sai_rx
             .as_mut()
-            .expect("SAI RX not available")
+            .ok_or(AudioError::SaiStart)?
             .start()
-            .map_err(|_| "SAI RX start failed")?;
+            .map_err(|_| AudioError::SaiStart)?;
+
+        self.codec_ready = true;
+        FRONT_PANEL_AUDIO_SAI_GO.signal(());
         Ok(())
+    }
+
+
+
+    async fn update(&mut self, _change: FrontPanelAudioDepChange) -> Result<(), AudioError> {
+        if !self.codec_ready {
+            return Ok(());
+        }
+        self.update_codec().await
+    }
+
+    #[cfg(target_os = "none")]
+    fn spawn_workers(
+        mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, Self>,
+        spawner: embassy_executor::SendSpawner,
+    ) {
+        spawner.spawn(
+            crate::front_panel::tasks::audio_tasks::front_panel_audio_sai_bootstrap(mutex, spawner)
+                .unwrap(),
+        );
     }
 }

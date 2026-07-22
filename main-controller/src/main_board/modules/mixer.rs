@@ -3,7 +3,6 @@ use crate::app::types::{ClarifierMode, ClarifierValue, FilterType, Mode, Transmi
 use crate::i2c_map::I2cAddress;
 
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
-use crate::runtime_stats::TaskId;
 use common::drivers::si5351::{ClkOutput, PllSource, Si5351, Si5351Error};
 
 const SIGN_CHANGE_FREQUENCY: u32 = 12_000_000;
@@ -17,25 +16,25 @@ pub enum MixerError {
     SetBfo(Si5351Error<crate::main_board::types::I2cError>),
 }
 
-#[druzhba_macros::module(task_id = TaskId::MixerTasks, error = MixerError)]
+#[druzhba_macros::module(error = MixerError)]
 pub struct Mixer {
     si5351: Si5351<MainBoardI2C>,
-    
+
     #[dep(FREQUENCY)]
     vfo_frequency: u32,
-    
+
     #[dep(FILTER)]
     filter: FilterType,
-    
+
     #[dep(MODE)]
     mode: Mode,
-    
+
     #[dep(TRANSMIT_MODE)]
     transmit_mode: TransmitMode,
-    
+
     #[dep(CLARIFIER_MODE)]
     clarifier_mode: ClarifierMode,
-    
+
     #[dep(CLARIFIER_VALUE)]
     clarifier_value: ClarifierValue,
 }
@@ -53,22 +52,26 @@ impl Mixer {
         }
     }
 
-    async fn update(&mut self, change: MixerDepChange) -> Result<(), MixerError> {
-        if let MixerDepChange::mode { from, to } = change {
-            if matches!(from, Mode::Booting | Mode::StandBy)
-                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
-            {
-                self.si5351.init().await.map_err(MixerError::Init)?;
-                MIXER_READY.signal(());
-            }
-        }
+    async fn init(&mut self) -> Result<(), MixerError> {
+        self.si5351.init().await.map_err(MixerError::Init)
+    }
 
+
+
+    #[cfg(target_os = "none")]
+    fn spawn_workers(
+        _mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, Self>,
+        _spawner: embassy_executor::SendSpawner,
+    ) {
+    }
+
+    async fn update(&mut self, _change: MixerDepChange) -> Result<(), MixerError> {
         match self.mode {
             Mode::Rx | Mode::Tx => {
                 self.update_vfo().await?;
                 self.update_bfo().await?;
             }
-            Mode::WarmUp | Mode::Booting | Mode::StandBy => {}
+            Mode::WarmUp | Mode::Booting | Mode::StandBy | Mode::CoolDown => {}
         }
         Ok(())
     }
@@ -82,7 +85,7 @@ impl Mixer {
                     .await
                     .map_err(MixerError::SetVfo)
             }
-            Mode::Booting | Mode::WarmUp | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown => Ok(()),
         }
     }
 
@@ -95,7 +98,7 @@ impl Mixer {
                     .await
                     .map_err(MixerError::SetBfo)
             }
-            Mode::Booting | Mode::WarmUp | Mode::StandBy => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown => Ok(()),
         }
     }
 
@@ -106,7 +109,7 @@ impl Mixer {
             self.vfo_frequency + self.filter.center_frequency_hz()
         };
         match self.mode {
-            Mode::Booting | Mode::StandBy | Mode::WarmUp => 0,
+            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp => 0,
             Mode::Rx => {
                 if self.clarifier_mode == ClarifierMode::Rit {
                     base_freq.saturating_add_signed(self.clarifier_value.raw() as i32)

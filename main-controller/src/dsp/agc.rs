@@ -99,8 +99,7 @@ impl DigitalAgc {
 
     fn process_auto(&mut self, iq: &mut IqBuffer) {
         for idx in 0..DSP_BLOCK_SIZE {
-            let mag_sq = iq.i[idx] * iq.i[idx] + iq.q[idx] * iq.q[idx];
-            let mag = with_cordic(self.cordic, |c| c.sqrtf(mag_sq));
+            let mag = Self::alpha_max_mag(iq.i[idx], iq.q[idx]);
 
             if mag > self.envelope {
                 self.envelope += self.attack_coeff * (mag - self.envelope);
@@ -127,10 +126,20 @@ impl DigitalAgc {
         }
 
         if self.envelope > NOISE_GATE {
-            let ln_val = with_cordic(self.cordic, |c| c.lnf(self.envelope));
-            self.current_level_db = 20.0 * ln_val * (1.0 / 2.302_585);
+            self.current_level_db = 20.0 * libm::log10f(self.envelope);
         } else {
             self.current_level_db = -120.0;
+        }
+    }
+
+    #[inline(always)]
+    fn alpha_max_mag(i: f32, q: f32) -> f32 {
+        let ai = if i < 0.0 { -i } else { i };
+        let aq = if q < 0.0 { -q } else { q };
+        if ai > aq {
+            ai + 0.375 * aq
+        } else {
+            aq + 0.375 * ai
         }
     }
 

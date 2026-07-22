@@ -3,11 +3,11 @@ use std::path::PathBuf;
 
 use embassy_sync::blocking_mutex::Mutex;
 
-use druzhba_main_controller::audio_mixer::AudioMixer;
+use druzhba_main_controller::mixer_module::MixerModule;
 use druzhba_main_controller::consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE};
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::dsp::types::{AgcPreset, DemodMode, DSP_BLOCK_SIZE};
-use druzhba_main_controller::dsp::DspPipeline;
+use druzhba_main_controller::app::dsp_module::DspModule;
 use druzhba_main_controller::app::types::{Compression, EqGain, NrLevel, Volume};
 
 fn output_dir(subdir: &str) -> PathBuf {
@@ -101,7 +101,7 @@ fn tx_modulate(
     mode: DemodMode,
     audio_blocks: &[[u16; AUDIO_BUFFER_SIZE]],
 ) -> Vec<[u32; ADC_BUFFER_SIZE]> {
-    let mut dsp_tx = DspPipeline::new(cordic, ());
+    let mut dsp_tx = DspModule::new(cordic, ());
     dsp_tx.set_demod_mode(mode);
     dsp_tx.set_filter_enabled(true);
     dsp_tx.set_compressor_enabled(false);
@@ -119,9 +119,9 @@ fn rx_process(
     cordic: &'static CordicMutex,
     mode: DemodMode,
     if_buffers: &[[u32; ADC_BUFFER_SIZE]],
-    setup: impl FnOnce(&mut DspPipeline),
+    setup: impl FnOnce(&mut DspModule),
 ) -> Vec<f32> {
-    let mut dsp_rx = DspPipeline::new(cordic, ());
+    let mut dsp_rx = DspModule::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(AgcPreset::Off);
@@ -141,7 +141,7 @@ fn rx_process_with_agc(
     if_buffers: &[[u32; ADC_BUFFER_SIZE]],
     agc_preset: AgcPreset,
 ) -> Vec<f32> {
-    let mut dsp_rx = DspPipeline::new(cordic, ());
+    let mut dsp_rx = DspModule::new(cordic, ());
     dsp_rx.set_demod_mode(mode);
     dsp_rx.set_filter_enabled(true);
     dsp_rx.set_agc_preset(agc_preset);
@@ -162,7 +162,7 @@ fn normalize_to_i16(raw: &[f32], skip: usize) -> Vec<i16> {
         .collect()
 }
 
-fn mixer_process_blocks(mixer: &mut AudioMixer, rx_u16: &[u16]) -> Vec<u16> {
+fn mixer_process_blocks(mixer: &mut MixerModule, rx_u16: &[u16]) -> Vec<u16> {
     let num_blocks = rx_u16.len() / AUDIO_BUFFER_SIZE;
     let mut output = Vec::with_capacity(rx_u16.len());
     let zero = [0u16; AUDIO_BUFFER_SIZE];
@@ -275,7 +275,7 @@ fn test_noise_blanker() {
 }
 
 // ============================================================
-// Test 2: Noise Reduction (Spectral Subtraction in AudioMixer)
+// Test 2: Noise Reduction (Spectral Subtraction in MixerModule)
 // ============================================================
 // Spectral NR currently degrades measured SNR vs clean reference
 // (improvement ~-7dB). Re-enable after algorithm fix.
@@ -289,7 +289,7 @@ fn test_noise_reduction() {
     let out = output_dir("nr");
 
     let clean_u16 = i16_to_u16(&clean_i16);
-    let mut mixer_clean = AudioMixer::new(cordic);
+    let mut mixer_clean = MixerModule::new(cordic);
     let clean_ref_output = mixer_process_blocks(&mut mixer_clean, &clean_u16);
     let clean_ref_i16 = u16_to_i16(&clean_ref_output);
 
@@ -305,13 +305,13 @@ fn test_noise_reduction() {
         snr_db(clean_rms, noise_rms)
     };
 
-    let mut mixer_off = AudioMixer::new(cordic);
+    let mut mixer_off = MixerModule::new(cordic);
     let off_output = mixer_process_blocks(&mut mixer_off, &noisy_u16);
     let off_i16 = u16_to_i16(&off_output);
     write_wav(&out.join("output-nr-off.wav"), &off_i16, 48000);
     let snr_off = nr_snr(&off_i16, &clean_ref_i16);
 
-    let mut mixer_on = AudioMixer::new(cordic);
+    let mut mixer_on = MixerModule::new(cordic);
     mixer_on.set_nr_enabled(true);
     mixer_on.set_nr_level(NrLevel::new(500));
     let on_output = mixer_process_blocks(&mut mixer_on, &noisy_u16);
@@ -328,7 +328,7 @@ fn test_noise_reduction() {
 }
 
 // ============================================================
-// Test 3: Auto Notch Filter (ANF in AudioMixer)
+// Test 3: Auto Notch Filter (ANF in MixerModule)
 // ============================================================
 #[test]
 fn test_auto_notch_filter() {
@@ -360,13 +360,13 @@ fn test_auto_notch_filter() {
         20.0 * libm::log10f(tone_rms_in / tone_rms_out.max(1.0))
     };
 
-    let mut mixer_off = AudioMixer::new(cordic);
+    let mut mixer_off = MixerModule::new(cordic);
     let off_output = mixer_process_blocks(&mut mixer_off, &noisy_u16);
     let off_i16 = u16_to_i16(&off_output);
     write_wav(&out.join("output-anf-off.wav"), &off_i16, 48000);
     let db_off = anf_reduction(&off_i16);
 
-    let mut mixer_on = AudioMixer::new(cordic);
+    let mut mixer_on = MixerModule::new(cordic);
     mixer_on.set_anf_enabled(true);
     let on_output = mixer_process_blocks(&mut mixer_on, &noisy_u16);
     let on_i16 = u16_to_i16(&on_output);
@@ -397,7 +397,7 @@ fn test_squelch() {
     let num_blocks = speech_i16.len() / block_samples;
     let speech_u16 = i16_to_u16(&speech_i16);
 
-    let mut mixer = AudioMixer::new(cordic);
+    let mut mixer = MixerModule::new(cordic);
     mixer.set_squelch_threshold(-60);
 
     let zero = [0u16; AUDIO_BUFFER_SIZE];
@@ -505,7 +505,7 @@ fn test_agc() {
 }
 
 // ============================================================
-// Test 6: RX EQ (AudioMixer biquad)
+// Test 6: RX EQ (MixerModule biquad)
 // ============================================================
 #[test]
 fn test_eq() {
@@ -518,12 +518,12 @@ fn test_eq() {
         let tone = generate_tone_i16(freq, 48000.0, num_samples, 0.5);
         let tone_u16 = i16_to_u16(&tone);
 
-        let mut mixer_flat = AudioMixer::new(cordic);
+        let mut mixer_flat = MixerModule::new(cordic);
         mixer_flat.set_rx_eq_enabled(false);
         let flat_out = mixer_process_blocks(&mut mixer_flat, &tone_u16);
         let flat_i16 = u16_to_i16(&flat_out);
 
-        let mut mixer_boost = AudioMixer::new(cordic);
+        let mut mixer_boost = MixerModule::new(cordic);
         mixer_boost.set_rx_eq_enabled(true);
         mixer_boost.set_rx_eq_low(EqGain::new(if freq < 500.0 { 12 } else { 0 }));
         mixer_boost.set_rx_eq_mid(EqGain::new(if freq >= 500.0 && freq <= 2000.0 {
@@ -535,7 +535,7 @@ fn test_eq() {
         let boost_out = mixer_process_blocks(&mut mixer_boost, &tone_u16);
         let boost_i16 = u16_to_i16(&boost_out);
 
-        let mut mixer_cut = AudioMixer::new(cordic);
+        let mut mixer_cut = MixerModule::new(cordic);
         mixer_cut.set_rx_eq_enabled(true);
         mixer_cut.set_rx_eq_low(EqGain::new(if freq < 500.0 { -12 } else { 0 }));
         mixer_cut.set_rx_eq_mid(EqGain::new(if freq >= 500.0 && freq <= 2000.0 {
@@ -572,7 +572,7 @@ fn test_eq() {
 }
 
 // ============================================================
-// Test 7: TX Compressor (in AudioMixer)
+// Test 7: TX Compressor (in MixerModule)
 // ============================================================
 #[test]
 fn test_tx_compressor() {
@@ -584,7 +584,7 @@ fn test_tx_compressor() {
     let mut results: Vec<(i16, f32)> = Vec::new();
 
     for &comp_level in &[0i16, 500, 1000] {
-        let mut mixer = AudioMixer::new(cordic);
+        let mut mixer = MixerModule::new(cordic);
         mixer.set_compression(Compression::new(comp_level));
 
         let num_blocks = speech_u16.len() / AUDIO_BUFFER_SIZE;
@@ -688,7 +688,7 @@ fn test_vox() {
     let zero = [0u16; AUDIO_BUFFER_SIZE];
     let out = output_dir("vox");
 
-    let mut mixer = AudioMixer::new(cordic);
+    let mut mixer = MixerModule::new(cordic);
     mixer.set_vox_enabled(true);
     mixer.set_vox_voice_mode(true);
     mixer.set_vox_gain(50);
@@ -734,7 +734,7 @@ fn test_vox() {
 }
 
 // ============================================================
-// Test 10: TX EQ (AudioMixer biquad on mic path)
+// Test 10: TX EQ (MixerModule biquad on mic path)
 // ============================================================
 #[test]
 fn test_tx_eq() {
@@ -750,7 +750,7 @@ fn test_tx_eq() {
         let num_blocks = tone_u16.len() / AUDIO_BUFFER_SIZE;
 
         let process_tx_eq = |cordic_ref, enabled: bool, low: i8, mid: i8, high: i8| -> Vec<u16> {
-            let mut mixer = AudioMixer::new(cordic_ref);
+            let mut mixer = MixerModule::new(cordic_ref);
             mixer.set_tx_eq_enabled(enabled);
             if enabled {
                 mixer.set_tx_eq_low(EqGain::new(low));
@@ -905,8 +905,8 @@ fn test_volume_and_routing() {
         (500, false, "spk-vol50"),
         (0, false, "spk-vol0"),
     ] {
-        let mut mixer = AudioMixer::new(cordic);
-        mixer.set_volume(Volume::new(vol_raw));
+        let mut mixer = MixerModule::new(cordic);
+        druzhba_main_controller::app::tasks::arbiters::volume::VolumeCmd::set(vol_raw);
         mixer.set_headphones_connected(hp_connected);
 
         let mut hp_output = Vec::with_capacity(speech_u16.len());
@@ -966,8 +966,8 @@ fn test_volume_and_routing() {
     };
 
     let spk_data = |vol: i16| -> Vec<u16> {
-        let mut mixer = AudioMixer::new(cordic);
-        mixer.set_volume(Volume::new(vol));
+        let mut mixer = MixerModule::new(cordic);
+        druzhba_main_controller::app::tasks::arbiters::volume::VolumeCmd::set(vol);
         mixer.set_headphones_connected(false);
         let mut out_spk = Vec::with_capacity(speech_u16.len());
         for block in 0..num_blocks {

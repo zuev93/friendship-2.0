@@ -1,11 +1,9 @@
 use common::PlatformMutex;
 use embassy_sync::channel::Channel;
+use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 
-use crate::{
-    consts::AUDIO_BUFFER_SIZE,
-    front_panel::types::{ButtonFunction, EncoderFunction},
-};
+use crate::front_panel::types::{ButtonFunction, EncoderFunction};
 
 pub static HEADPHONES_CONNECTED: Watch<PlatformMutex, bool, 2> = Watch::new();
 
@@ -27,7 +25,7 @@ pub static ENCODER_EVENTS: Channel<PlatformMutex, EncoderEvent, 16> = Channel::n
 
 pub static MENU_ENCODER_EVENTS: Watch<PlatformMutex, i8, 2> = Watch::new();
 
-pub static AUDIO_MIC_BUFFER: Watch<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 2> = Watch::new();
+pub static FRONT_PANEL_AUDIO_SAI_GO: Signal<PlatformMutex, ()> = Signal::new();
 
 pub static MENU_CMD_QUEUE: Channel<PlatformMutex, common::protocol_types::MenuCommand, 8> =
     Channel::new();

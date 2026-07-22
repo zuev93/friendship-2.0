@@ -1,16 +1,53 @@
 use embassy_executor::SendSpawner;
+use embassy_stm32::gpio::{Input, Pin, Pull};
+use embassy_stm32::Peri;
 use embassy_time::Timer;
 
 use crate::app::cw_keyer::CwKeyer;
 use crate::app::events::{
-    CW_BREAK_IN_DELAY, CW_KEY_MODE, CW_PADDLE_SWAP, CW_SIDETONE_ACTIVE, CW_WEIGHT, CW_WPM,
-    MODE_CMD, TRANSMIT_MODE,
+    CW_BREAK_IN_DELAY, CW_KEY_MODE, CW_PADDLE_SWAP, CW_SIDETONE_ACTIVE, CW_WEIGHT, CW_WPM, MODE_CMD,
+    TRANSMIT_MODE,
 };
 use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::types::TransmitMode;
-use crate::control_board::modules::cw_paddle::CwPaddle;
 use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
+
+const PTT_DEBOUNCE_THRESHOLD: u8 = 3;
+
+#[derive(Debug, defmt::Format)]
+pub enum BackPanelError {}
+
+#[druzhba_macros::module(error = BackPanelError)]
+pub struct BackPanel {
+    dit: Option<Input<'static>>,
+    dah: Option<Input<'static>>,
+    ptt: Option<Input<'static>>,
+}
+
+impl BackPanel {
+    pub fn new(
+        dit_pin: Peri<'static, impl Pin>,
+        dah_pin: Peri<'static, impl Pin>,
+        ptt_pin: Peri<'static, impl Pin>,
+    ) -> Self {
+        Self {
+            dit: Some(Input::new(dit_pin, Pull::Up)),
+            dah: Some(Input::new(dah_pin, Pull::Up)),
+            ptt: Some(Input::new(ptt_pin, Pull::Up)),
+        }
+    }
+
+    #[cfg(target_os = "none")]
+    fn spawn_workers(mut self, spawner: SendSpawner) {
+        if let (Some(dit), Some(dah)) = (self.dit.take(), self.dah.take()) {
+            spawner.spawn(cw_keyer_task(dit, dah).unwrap());
+        }
+        if let Some(ptt) = self.ptt.take() {
+            spawner.spawn(ptt_task(ptt).unwrap());
+        }
+    }
+}
 
 struct PaddleDebounce {
     dit_count: u8,
@@ -51,13 +88,10 @@ impl PaddleDebounce {
     }
 }
 
-pub fn create_task(spawner: SendSpawner, paddle: CwPaddle) {
-    spawner.spawn(cw_keyer_task(paddle).unwrap());
-}
-
+#[cfg(target_os = "none")]
 #[instrumented(TaskId::CwKeyer)]
 #[embassy_executor::task]
-async fn cw_keyer_task(paddle: CwPaddle) {
+async fn cw_keyer_task(dit: Input<'static>, dah: Input<'static>) {
     let mut keyer = CwKeyer::new();
     let mut debounce = PaddleDebounce::new();
     let mut swap = false;
@@ -72,8 +106,6 @@ async fn cw_keyer_task(paddle: CwPaddle) {
     let mut cw_active = false;
 
     loop {
-        Timer::after_millis(1).await;
-
         if let Some(m) = mode_rcv.try_changed() {
             keyer.set_mode(m);
         }
@@ -94,11 +126,14 @@ async fn cw_keyer_task(paddle: CwPaddle) {
         }
 
         if !cw_active {
+            Timer::after_millis(50).await;
             continue;
         }
 
-        let dit_raw = paddle.dit_pressed();
-        let dah_raw = paddle.dah_pressed();
+        Timer::after_millis(1).await;
+
+        let dit_raw = dit.is_low();
+        let dah_raw = dah.is_low();
 
         let (dit_in, dah_in) = if swap {
             (dah_raw, dit_raw)
@@ -118,6 +153,34 @@ async fn cw_keyer_task(paddle: CwPaddle) {
                 MODE_CMD.signal(ModeCommand::CwKeyDown);
             } else {
                 MODE_CMD.signal(ModeCommand::CwKeyUp);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "none")]
+#[instrumented(TaskId::Ptt)]
+#[embassy_executor::task]
+async fn ptt_task(ptt: Input<'static>) {
+    let mut stable = false;
+    let mut count: u8 = 0;
+
+    loop {
+        Timer::after_millis(5).await;
+
+        let raw = ptt.is_low();
+        if raw == stable {
+            count = 0;
+        } else {
+            count += 1;
+            if count >= PTT_DEBOUNCE_THRESHOLD {
+                stable = raw;
+                count = 0;
+                if stable {
+                    MODE_CMD.signal(ModeCommand::PttRearPress);
+                } else {
+                    MODE_CMD.signal(ModeCommand::PttRearRelease);
+                }
             }
         }
     }

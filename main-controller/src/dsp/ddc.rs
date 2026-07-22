@@ -1,6 +1,7 @@
+use super::nco_lut::SinCosLut;
 use super::types::{IqBuffer, DSP_BLOCK_SIZE, NCO_CENTER_HZ};
 use crate::consts::ADC_BUFFER_SIZE;
-use crate::cordic_math::{with_cordic, CordicMutex};
+use crate::cordic_math::CordicMutex;
 
 const CIC_GAIN: f32 = 64.0;
 const DECIMATION: usize = 4;
@@ -95,7 +96,7 @@ pub struct Ddc {
     comp_i: CicCompFir,
     comp_q: CicCompFir,
     decim_counter: usize,
-    cordic: &'static CordicMutex,
+    lut: SinCosLut,
 }
 
 impl Ddc {
@@ -111,7 +112,7 @@ impl Ddc {
             comp_i: CicCompFir::new(),
             comp_q: CicCompFir::new(),
             decim_counter: 0,
-            cordic,
+            lut: SinCosLut::new(cordic),
         }
     }
 
@@ -147,8 +148,7 @@ impl Ddc {
             let raw = adc_buffer[frame * 2];
             let signed_24 = ((raw << 8) as i32) >> 8;
 
-            let phase_rad = Self::phase_to_radians(self.nco_phase);
-            let (sin_val, cos_val) = with_cordic(self.cordic, |c| c.sin_cos(phase_rad));
+            let (sin_val, cos_val) = self.lut.sin_cos(self.nco_phase);
             self.nco_phase = self.nco_phase.wrapping_add(self.nco_phase_step);
 
             let input_f = signed_24 as f32;
@@ -176,10 +176,5 @@ impl Ddc {
 
     fn compute_phase_step(freq_hz: u32, sample_rate: u32) -> u32 {
         ((freq_hz as u64 * (1u64 << 32)) / sample_rate as u64) as u32
-    }
-
-    fn phase_to_radians(phase: u32) -> f32 {
-        let signed = phase as i32;
-        signed as f32 * (core::f32::consts::PI / 2_147_483_648.0)
     }
 }

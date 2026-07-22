@@ -1,10 +1,14 @@
 pub mod config;
 pub mod events;
-pub mod front_panel_subsystem;
+#[cfg(target_os = "none")]
+pub mod front_panel;
 #[cfg(target_os = "none")]
 pub mod fw_proxy;
+#[cfg(target_os = "none")]
 pub mod modules;
+#[cfg(target_os = "none")]
 pub mod tasks;
 pub mod types;
 
-pub use front_panel_subsystem::FrontPanelSubsystem;
+#[cfg(target_os = "none")]
+pub use front_panel::FrontPanel;

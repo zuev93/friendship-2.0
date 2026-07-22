@@ -17,18 +17,14 @@ const FW_VERSION: u32 = 2;
 #[instrumented(TaskId::CliTask)]
 #[embassy_executor::task]
 pub async fn cli_task(mut cdc: CdcAcmClass<'static, UsbDriver>) {
-    crate::fw_update::sticky_mark(201);
     let mut text_buf = [0u8; 128];
     let mut bin_buf = [0u8; 8 + 4 + MAX_CHUNK];
-    let mut bin_len: usize = 0;
     let mut session = FwSession::new();
 
     loop {
-        crate::fw_update::sticky_mark(202);
         cdc.wait_connection().await;
-        crate::fw_update::sticky_mark(203);
         let mut text_pos: usize = 0;
-        bin_len = 0;
+        let mut bin_len: usize = 0;
         session.abort();
 
         loop {
@@ -308,6 +304,15 @@ async fn write_text_response(
         cdc.write_packet(b"\r\n").await
     } else if cmd == b"stats" {
         write_stats(cdc).await
+    } else if cmd == b"vol" || cmd.starts_with(b"vol ") {
+        write_vol(cdc, cmd).await
+    } else if cmd == b"mode" {
+        write_mode(cdc).await
+    } else if cmd == b"power" {
+        use crate::app::events::MODE_CMD;
+        use crate::app::tasks::arbiters::mode::ModeCommand;
+        MODE_CMD.signal(ModeCommand::PowerToggle);
+        cdc.write_packet(b"power: toggle\r\n").await
     } else if cmd == b"fwinfo" {
         write_fwinfo(cdc, session).await
     } else if cmd == b"fwtest" {
@@ -318,12 +323,50 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
+            b"Commands: version, status, stats, mode, power, vol [0-1000], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
         )
         .await
     } else {
         cdc.write_packet(b"?\r\n").await
     }
+}
+
+async fn write_mode(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use crate::app::events::MODE;
+    use crate::app::types::Mode;
+
+    let name: &[u8] = match MODE.try_get() {
+        Some(Mode::Booting) => b"mode: Booting\r\n",
+        Some(Mode::StandBy) => b"mode: StandBy\r\n",
+        Some(Mode::WarmUp) => b"mode: WarmUp\r\n",
+        Some(Mode::CoolDown) => b"mode: CoolDown\r\n",
+        Some(Mode::Rx) => b"mode: Rx\r\n",
+        Some(Mode::Tx) => b"mode: Tx\r\n",
+        None => b"mode: ?\r\n",
+    };
+    cdc.write_packet(name).await
+}
+
+async fn write_vol(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+    cmd: &[u8],
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use crate::app::tasks::arbiters::volume::VolumeCmd;
+
+    if cmd.starts_with(b"vol ") {
+        let arg = core::str::from_utf8(&cmd[4..]).unwrap_or("");
+        if let Ok(v) = arg.trim().parse::<i16>() {
+            VolumeCmd::set(v);
+        }
+    }
+
+    let mut line = [0u8; 32];
+    let len = write_u32_line(&mut line, b"vol: ", VolumeCmd::current_raw() as u32);
+    cdc.write_packet(&line[..len]).await?;
+    let len = write_u32_line(&mut line, b"gain: ", VolumeCmd::gain_u8() as u32);
+    cdc.write_packet(&line[..len]).await
 }
 
 async fn write_fwactivate(
@@ -334,7 +377,11 @@ async fn write_fwactivate(
         if !fw_update::inactive_looks_bootable() {
             return cdc.write_packet(b"fwactivate: not_bootable\r\n").await;
         }
-        let before = if fw_update::banks_swapped() { 1u32 } else { 0u32 };
+        let before = if fw_update::banks_swapped() {
+            1u32
+        } else {
+            0u32
+        };
         let mut line = [0u8; 48];
         let len = write_u32_line(&mut line, b"fwactivate: swap_before=", before);
         cdc.write_packet(&line[..len]).await?;
@@ -362,7 +409,11 @@ async fn write_fwbanks(
     #[cfg(target_os = "none")]
     {
         let mut line = [0u8; 64];
-        let swap = if fw_update::banks_swapped() { 1u32 } else { 0u32 };
+        let swap = if fw_update::banks_swapped() {
+            1u32
+        } else {
+            0u32
+        };
         let len = write_u32_line(&mut line, b"swap: ", swap);
         cdc.write_packet(&line[..len]).await?;
         let len = write_u32_hex_line(&mut line, b"optcr: ", fw_update::optcr_raw());
@@ -475,6 +526,25 @@ async fn write_stats(
         cdc.write_packet(&line[..len]).await?;
         let len = write_u32_line(&mut line, b"fps_main: ", f[2] as u32);
         cdc.write_packet(&line[..len]).await?;
+    }
+
+    {
+        use crate::app::audio_path_stats::AudioPathStats;
+        let pairs: [(&[u8], u32); 9] = [
+            (b"spk_sent: ", AudioPathStats::spk_sent()),
+            (b"spk_drop: ", AudioPathStats::spk_drop()),
+            (b"i2s_recv: ", AudioPathStats::i2s_recv()),
+            (b"i2s_underrun: ", AudioPathStats::i2s_underrun()),
+            (b"i2s_write_ok: ", AudioPathStats::i2s_write_ok()),
+            (b"i2s_write_fail: ", AudioPathStats::i2s_write_fail()),
+            (b"i2s_restart: ", AudioPathStats::i2s_restart()),
+            (b"prod_jmax: ", AudioPathStats::prod_bound_jump_max()),
+            (b"i2s_jmax: ", AudioPathStats::i2s_bound_jump_max()),
+        ];
+        for (prefix, val) in pairs {
+            let len = write_u32_line(&mut line, prefix, val);
+            cdc.write_packet(&line[..len]).await?;
+        }
     }
 
     Ok(())

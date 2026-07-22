@@ -9,7 +9,7 @@ When transceiver USB-C data connected to host PC (`VID_1209&PID_0001`, serial `0
 | CAT | **COM7** (`MI_00`) | serial 8N1, any baud (CDC virtual) | Kenwood-like: `ID;`, `IF;`, `FA;`, `MD;`, `TX;`, `RX;` |
 | CLI | **COM6** (`MI_02`) | serial 8N1, line = `\r\n` | text: `help`, `version`, `status`, `stats`, `echo <text>` |
 | UAC TX audio | Speakers: **Druzhba-M Transceiver** | Windows sound output | UAC1 Speaker → `speaker_task` → `USB_AUDIO_TX` |
-| UAC RX audio | — | not implemented | need UAC Microphone later |
+| UAC RX audio | Microphone: **Druzhba-M Transceiver** | Windows sound input | RX mix → `USB_AUDIO_RX` → `mic_task` → UAC1 Mic |
 
 ST-Link VCP is **COM3** — not radio USB.
 
@@ -130,3 +130,4 @@ Front SPI path still staged; needs working main field activate or BL first.
 - FW update: `main-controller/src/fw_update/`
 - CAT: `main-controller/src/control_board/usb/cat/` + `tasks/cat_task.rs`
 - UAC speaker: `.../usb/tasks/speaker_task.rs`
+- UAC mic: `.../usb/uac_mic.rs` + `.../usb/tasks/mic_task.rs` (mono 48 kHz, Synchronous, no feedback — EP budget)

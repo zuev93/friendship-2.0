@@ -5,8 +5,6 @@ pub mod types;
 #[cfg(target_os = "none")]
 pub mod control_board;
 #[cfg(target_os = "none")]
-pub mod tasks;
-#[cfg(target_os = "none")]
 pub(crate) mod usb;
 
 #[cfg(target_os = "none")]

@@ -1,17 +1,29 @@
+#[cfg(target_os = "none")]
+use common::PlatformMutex;
+#[cfg(target_os = "none")]
+use embassy_sync::mutex::Mutex;
 
-use crate::app::{
-    cordic_math::{with_cordic, CordicMath, CordicMutex},
-    spectral_nr::SpectralNr,
-    types::{Compression, EqGain, NrLevel, Volume},
-    vox::VoxProcessor,
+use crate::app::cordic_math::{with_cordic, CordicMath, CordicMutex};
+use crate::app::events::{
+    ANF_ENABLED, COMPRESSION, NR_ENABLED, NR_LEVEL, RX_EQ_ENABLED, RX_EQ_HIGH, RX_EQ_LOW,
+    RX_EQ_MID, SQUELCH, TRANSMIT_MODE, TX_EQ_ENABLED, TX_EQ_HIGH, TX_EQ_LOW, TX_EQ_MID, VOLUME,
+    VOX_ANTI_TRIP, VOX_DELAY, VOX_ENABLED, VOX_GAIN,
 };
-
+use crate::app::mixer_pcm;
+use crate::app::spectral_nr::SpectralNr;
+use crate::app::types::{
+    Compression, EqGain, NrLevel, Squelch, TransmitMode, Volume, VoxAntiTrip, VoxDelay, VoxGain,
+};
+use crate::app::vox::VoxProcessor;
 use crate::consts::AUDIO_BUFFER_SIZE;
+use crate::front_panel::events::HEADPHONES_CONNECTED;
+use crate::main_board::events::CURRENT_RSSI2;
+use crate::main_board::types::RssiDbm;
+
+
 const ANF_TAPS: usize = 48;
 const ANF_DELAY: usize = 8;
 const SAMPLE_RATE: f32 = 48000.0;
-
-const MAX_VOLUME_RAW: i16 = 1000;
 
 #[derive(Copy, Clone)]
 struct Gains {
@@ -83,14 +95,11 @@ impl BiquadState {
     }
 }
 
-pub struct AudioMixer {
-    rx: [u16; AUDIO_BUFFER_SIZE],
-    generator: [u16; AUDIO_BUFFER_SIZE],
-    mic: [u16; AUDIO_BUFFER_SIZE],
-    out_headphones: [u16; AUDIO_BUFFER_SIZE],
-    out_tx: [u16; AUDIO_BUFFER_SIZE],
-    out_speakers: [u16; AUDIO_BUFFER_SIZE],
-    volume_gain: u8,
+#[derive(Debug, defmt::Format)]
+pub enum MixerModuleError {}
+
+#[druzhba_macros::module(error = MixerModuleError)]
+pub struct MixerModule {
     headphones_connected: bool,
     squelch_open: bool,
     squelch_threshold_dbm: i8,
@@ -100,7 +109,6 @@ pub struct AudioMixer {
     gain_reduction: u8,
     nr_enabled: bool,
     spectral_nr: SpectralNr,
-    usb_tx: [u16; AUDIO_BUFFER_SIZE],
     usb_tx_active: bool,
     usb_tx_timeout: u16,
     anf_enabled: bool,
@@ -119,19 +127,55 @@ pub struct AudioMixer {
     rx_eq_biquads: [BiquadState; 3],
     cordic: &'static CordicMutex,
     vox: VoxProcessor,
+
+    #[dep(VOLUME)]
+    pub volume: Volume,
+    #[dep(HEADPHONES_CONNECTED)]
+    headphones_connected_dep: bool,
+    #[dep(SQUELCH)]
+    squelch: Squelch,
+    #[dep(CURRENT_RSSI2)]
+    rssi: RssiDbm,
+    #[dep(COMPRESSION)]
+    compression: Compression,
+    #[dep(NR_ENABLED)]
+    nr_enabled_dep: bool,
+    #[dep(NR_LEVEL)]
+    nr_level: NrLevel,
+    #[dep(ANF_ENABLED)]
+    anf_enabled_dep: bool,
+    #[dep(TX_EQ_ENABLED)]
+    tx_eq_enabled_dep: bool,
+    #[dep(TX_EQ_LOW)]
+    tx_eq_low: EqGain,
+    #[dep(TX_EQ_MID)]
+    tx_eq_mid: EqGain,
+    #[dep(TX_EQ_HIGH)]
+    tx_eq_high: EqGain,
+    #[dep(RX_EQ_ENABLED)]
+    rx_eq_enabled_dep: bool,
+    #[dep(RX_EQ_LOW)]
+    rx_eq_low: EqGain,
+    #[dep(RX_EQ_MID)]
+    rx_eq_mid: EqGain,
+    #[dep(RX_EQ_HIGH)]
+    rx_eq_high: EqGain,
+    #[dep(VOX_ENABLED)]
+    vox_enabled: bool,
+    #[dep(VOX_GAIN)]
+    vox_gain: VoxGain,
+    #[dep(VOX_DELAY)]
+    vox_delay: VoxDelay,
+    #[dep(VOX_ANTI_TRIP)]
+    vox_anti_trip: VoxAntiTrip,
+    #[dep(TRANSMIT_MODE)]
+    transmit_mode: TransmitMode,
 }
 
-impl AudioMixer {
+impl MixerModule {
     pub fn new(cordic: &'static CordicMutex) -> Self {
         Self {
-            rx: [0; AUDIO_BUFFER_SIZE],
-            generator: [0; AUDIO_BUFFER_SIZE],
-            mic: [0; AUDIO_BUFFER_SIZE],
-            out_headphones: [0; AUDIO_BUFFER_SIZE],
-            out_tx: [0; AUDIO_BUFFER_SIZE],
-            out_speakers: [0; AUDIO_BUFFER_SIZE],
-            volume_gain: 255,
-            headphones_connected: true,
+            headphones_connected: false,
             squelch_open: true,
             squelch_threshold_dbm: -120,
             gains: GAINS,
@@ -140,7 +184,6 @@ impl AudioMixer {
             gain_reduction: 0,
             nr_enabled: false,
             spectral_nr: SpectralNr::new(cordic),
-            usb_tx: [32768; AUDIO_BUFFER_SIZE],
             usb_tx_active: false,
             usb_tx_timeout: 0,
             anf_enabled: false,
@@ -159,36 +202,77 @@ impl AudioMixer {
             rx_eq_biquads: [BiquadState::zero(); 3],
             cordic,
             vox: VoxProcessor::new(),
+            volume: Volume::new(crate::app::tasks::arbiters::volume::DEFAULT_VOLUME_RAW),
+            headphones_connected_dep: false,
+            squelch: Squelch::new(0),
+            rssi: RssiDbm { dbm: -120 },
+            compression: Compression::new(0),
+            nr_enabled_dep: false,
+            nr_level: NrLevel::new(0),
+            anf_enabled_dep: false,
+            tx_eq_enabled_dep: false,
+            tx_eq_low: EqGain::new(0),
+            tx_eq_mid: EqGain::new(0),
+            tx_eq_high: EqGain::new(0),
+            rx_eq_enabled_dep: false,
+            rx_eq_low: EqGain::new(0),
+            rx_eq_mid: EqGain::new(0),
+            rx_eq_high: EqGain::new(0),
+            vox_enabled: false,
+            vox_gain: VoxGain::new(500),
+            vox_delay: VoxDelay::new(500),
+            vox_anti_trip: VoxAntiTrip::new(500),
+            transmit_mode: TransmitMode::Usb,
         }
     }
 
-    pub fn get_buffer_headphones(&self) -> [u16; AUDIO_BUFFER_SIZE] {
-        self.out_headphones
+    pub fn buffer_headphones(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        &mixer_pcm::pcm().out_headphones
     }
 
-    pub fn get_buffer_tx(&self) -> [u16; AUDIO_BUFFER_SIZE] {
-        self.out_tx
+    pub fn buffer_tx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        &mixer_pcm::pcm().out_tx
     }
 
-    pub fn get_buffer_speakers(&self) -> [u16; AUDIO_BUFFER_SIZE] {
-        self.out_speakers
+    pub fn buffer_speakers(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        &mixer_pcm::pcm().out_speakers
     }
 
-    pub fn set_buffer_rx(&mut self, buffer: [u16; AUDIO_BUFFER_SIZE]) {
-        self.rx = buffer;
+    pub fn buffer_usb_rx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        &mixer_pcm::pcm().out_usb_rx
     }
 
-    pub fn set_buffer_generator(&mut self, buffer: [u16; AUDIO_BUFFER_SIZE]) {
-        self.generator = buffer;
+    pub fn get_buffer_headphones(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        self.buffer_headphones()
     }
 
-    pub fn set_buffer_mic(&mut self, buffer: [u16; AUDIO_BUFFER_SIZE]) {
-        self.mic = buffer;
+    pub fn get_buffer_tx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        self.buffer_tx()
     }
 
-    pub fn set_volume(&mut self, volume: Volume) {
-        let raw = volume.raw().max(0) as u32;
-        self.volume_gain = ((raw * 255) / MAX_VOLUME_RAW as u32) as u8;
+    pub fn get_buffer_speakers(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        self.buffer_speakers()
+    }
+
+    pub fn get_buffer_usb_rx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        self.buffer_usb_rx()
+    }
+
+    pub fn set_buffer_rx(&mut self, buffer: &[u16; AUDIO_BUFFER_SIZE]) {
+        mixer_pcm::pcm_mut().rx.copy_from_slice(buffer);
+    }
+
+    pub fn set_buffer_generator(&mut self, buffer: &[u16; AUDIO_BUFFER_SIZE]) {
+        mixer_pcm::pcm_mut().generator.copy_from_slice(buffer);
+    }
+
+    pub fn set_buffer_mic(&mut self, buffer: &[u16; AUDIO_BUFFER_SIZE]) {
+        mixer_pcm::pcm_mut().mic.copy_from_slice(buffer);
+    }
+
+    #[inline(always)]
+    fn volume_gain(&self) -> u8 {
+        crate::app::tasks::arbiters::volume::VolumeCmd::gain_u8()
     }
 
     pub fn set_headphones_connected(&mut self, connected: bool) {
@@ -211,8 +295,8 @@ impl AudioMixer {
         self.nr_enabled = enabled;
     }
 
-    pub fn set_buffer_usb_tx(&mut self, buffer: [u16; AUDIO_BUFFER_SIZE]) {
-        self.usb_tx = buffer;
+    pub fn set_buffer_usb_tx(&mut self, buffer: &[u16; AUDIO_BUFFER_SIZE]) {
+        mixer_pcm::pcm_mut().usb_tx.copy_from_slice(buffer);
         self.usb_tx_active = true;
         self.usb_tx_timeout = 0;
     }
@@ -299,9 +383,10 @@ impl AudioMixer {
     }
 
     pub fn process_vox(&mut self) -> Option<bool> {
-        let result = self.vox.process(&self.mic, &self.rx, self.usb_tx_active);
+        let pcm = mixer_pcm::pcm_mut();
+        let result = self.vox.process(&pcm.mic, &pcm.rx, self.usb_tx_active);
         if self.vox.is_active() {
-            self.mic = result.delayed_mic;
+            pcm.mic = result.delayed_mic;
         }
         result.transition
     }
@@ -433,15 +518,15 @@ impl AudioMixer {
         if !self.nr_enabled {
             return;
         }
-        let mut buf = [0.0f32; AUDIO_BUFFER_SIZE];
-        for (i, sample) in self.rx.iter().enumerate() {
-            buf[i] = *sample as f32 / 32768.0 - 1.0;
+        let pcm = mixer_pcm::pcm_mut();
+        for (i, sample) in pcm.rx.iter().enumerate() {
+            pcm.scratch_f32[i] = *sample as f32 / 32768.0 - 1.0;
         }
 
-        self.spectral_nr.process(&mut buf);
+        self.spectral_nr.process(&mut pcm.scratch_f32);
 
-        for (i, sample) in self.rx.iter_mut().enumerate() {
-            *sample = ((buf[i] + 1.0) * 32768.0).clamp(0.0, 65535.0) as u16;
+        for (i, sample) in pcm.rx.iter_mut().enumerate() {
+            *sample = ((pcm.scratch_f32[i] + 1.0) * 32768.0).clamp(0.0, 65535.0) as u16;
         }
     }
 
@@ -450,13 +535,13 @@ impl AudioMixer {
             return;
         }
         let mu = 0.003f32;
-        let mut buf = [0.0f32; AUDIO_BUFFER_SIZE];
-        for (i, sample) in self.rx.iter().enumerate() {
-            buf[i] = *sample as f32 / 32768.0 - 1.0;
+        let pcm = mixer_pcm::pcm_mut();
+        for (i, sample) in pcm.rx.iter().enumerate() {
+            pcm.scratch_f32[i] = *sample as f32 / 32768.0 - 1.0;
         }
 
         Self::lms_filter(
-            &mut buf,
+            &mut pcm.scratch_f32,
             &mut self.anf_weights,
             &mut self.anf_history,
             &mut self.anf_hist_idx,
@@ -467,8 +552,8 @@ impl AudioMixer {
             0.0,
         );
 
-        for (i, sample) in self.rx.iter_mut().enumerate() {
-            *sample = ((buf[i] + 1.0) * 32768.0).clamp(0.0, 65535.0) as u16;
+        for (i, sample) in pcm.rx.iter_mut().enumerate() {
+            *sample = ((pcm.scratch_f32[i] + 1.0) * 32768.0).clamp(0.0, 65535.0) as u16;
         }
     }
 
@@ -476,7 +561,8 @@ impl AudioMixer {
         if !self.rx_eq_enabled {
             return;
         }
-        for sample in &mut self.rx {
+        let pcm = mixer_pcm::pcm_mut();
+        for sample in &mut pcm.rx {
             let mut x = *sample as f32 / 32768.0 - 1.0;
             for bq in &mut self.rx_eq_biquads {
                 x = bq.process(x);
@@ -489,7 +575,8 @@ impl AudioMixer {
         if !self.tx_eq_enabled {
             return;
         }
-        for sample in &mut self.mic {
+        let pcm = mixer_pcm::pcm_mut();
+        for sample in &mut pcm.mic {
             let mut x = *sample as f32 / 32768.0 - 1.0;
             for bq in &mut self.tx_eq_biquads {
                 x = bq.process(x);
@@ -504,8 +591,9 @@ impl AudioMixer {
             return;
         }
 
+        let pcm = mixer_pcm::pcm_mut();
         let mut peak: u32 = 0;
-        for &sample in &self.mic {
+        for &sample in &pcm.mic {
             let signed = (sample as i32) - 32768;
             let abs = signed.unsigned_abs();
             if abs > peak {
@@ -541,7 +629,7 @@ impl AudioMixer {
             self.gain_reduction = (256 - gain).min(255) as u8;
         }
 
-        for sample in &mut self.mic {
+        for sample in &mut pcm.mic {
             let signed = *sample as i32 - 32768;
             let compressed = signed * gain as i32 / 256;
             *sample = (compressed + 32768).clamp(0, 65535) as u16;
@@ -599,10 +687,25 @@ impl AudioMixer {
 
     #[inline(always)]
     fn sat_add(a: u16, b: u16) -> u16 {
-        a.saturating_add(b)
+        let sum = (a as i32 - 32768) + (b as i32 - 32768);
+        (sum + 32768).clamp(0, 65535) as u16
     }
 
     pub fn mix(&mut self) {
+        let raw = crate::app::tasks::arbiters::volume::VolumeCmd::current_raw();
+        self.volume = Volume::new(raw);
+        let gain = self.volume_gain();
+        let pcm = mixer_pcm::pcm_mut();
+        for i in 0..AUDIO_BUFFER_SIZE {
+            let gen = Self::scale_u8(pcm.generator[i], gain);
+            pcm.out_headphones[i] = gen;
+            pcm.out_speakers[i] = gen;
+            pcm.out_usb_rx[i] = gen;
+            pcm.out_tx[i] = 32768;
+        }
+    }
+
+    pub fn mix_full(&mut self) {
         self.compress_mic();
         self.apply_tx_eq();
 
@@ -619,13 +722,17 @@ impl AudioMixer {
 
         let g = self.gains;
         let rx_gain = if self.squelch_open { 255 } else { 0u8 };
+        let vol = self.volume_gain();
+        let hp_conn = self.headphones_connected;
+        let usb_tx_active = self.usb_tx_active;
+        let pcm = mixer_pcm::pcm_mut();
         for i in 0..AUDIO_BUFFER_SIZE {
-            let rx = Self::scale_u8(self.rx[i], rx_gain);
-            let gen = self.generator[i];
-            let mic_or_usb = if self.usb_tx_active {
-                self.usb_tx[i]
+            let rx = Self::scale_u8(pcm.rx[i], rx_gain);
+            let gen = pcm.generator[i];
+            let mic_or_usb = if usb_tx_active {
+                pcm.usb_tx[i]
             } else {
-                self.mic[i]
+                pcm.mic[i]
             };
 
             let hp = Self::sat_add(
@@ -637,16 +744,68 @@ impl AudioMixer {
                     Self::scale_u8(rx, g.rx_to_spk),
                     Self::scale_u8(gen, g.gen_to_spk),
                 ),
-                self.volume_gain,
+                vol,
             );
             let tx = Self::sat_add(
                 Self::scale_u8(mic_or_usb, g.mic_to_tx),
                 Self::scale_u8(gen, g.gen_to_tx),
             );
 
-            self.out_headphones[i] = if self.headphones_connected { hp } else { 0 };
-            self.out_speakers[i] = if !self.headphones_connected { spk } else { 0 };
-            self.out_tx[i] = tx;
+            pcm.out_headphones[i] = if hp_conn { hp } else { 32768 };
+            pcm.out_speakers[i] = if !hp_conn { spk } else { 32768 };
+            pcm.out_usb_rx[i] = hp;
+            pcm.out_tx[i] = tx;
         }
+    }
+
+    #[cfg(target_os = "none")]
+    fn spawn_workers(
+        mutex: &'static Mutex<PlatformMutex, Self>,
+        _spawner: embassy_executor::SendSpawner,
+    ) {
+        crate::app::audio_module::attach_mixer(mutex);
+    }
+
+
+    async fn update(&mut self, change: MixerModuleDepChange) -> Result<(), MixerModuleError> {
+        match change {
+            MixerModuleDepChange::volume { .. } => {}
+            MixerModuleDepChange::headphones_connected_dep { to, .. } => {
+                self.set_headphones_connected(to)
+            }
+            MixerModuleDepChange::squelch { to, .. } => {
+                const DBM_MIN: i32 = -120;
+                const DBM_MAX: i32 = -20;
+                const RAW_MAX: i32 = 1000;
+                let dbm = if to.raw() <= 0 {
+                    -128
+                } else {
+                    (DBM_MIN + (to.raw() as i32 * (DBM_MAX - DBM_MIN) / RAW_MAX)) as i8
+                };
+                self.set_squelch_threshold(dbm);
+            }
+            MixerModuleDepChange::rssi { to, .. } => self.update_squelch(to.dbm),
+            MixerModuleDepChange::compression { to, .. } => self.set_compression(to),
+            MixerModuleDepChange::nr_enabled_dep { to, .. } => self.set_nr_enabled(to),
+            MixerModuleDepChange::nr_level { to, .. } => self.set_nr_level(to),
+            MixerModuleDepChange::anf_enabled_dep { to, .. } => self.set_anf_enabled(to),
+            MixerModuleDepChange::tx_eq_enabled_dep { to, .. } => self.set_tx_eq_enabled(to),
+            MixerModuleDepChange::tx_eq_low { to, .. } => self.set_tx_eq_low(to),
+            MixerModuleDepChange::tx_eq_mid { to, .. } => self.set_tx_eq_mid(to),
+            MixerModuleDepChange::tx_eq_high { to, .. } => self.set_tx_eq_high(to),
+            MixerModuleDepChange::rx_eq_enabled_dep { to, .. } => self.set_rx_eq_enabled(to),
+            MixerModuleDepChange::rx_eq_low { to, .. } => self.set_rx_eq_low(to),
+            MixerModuleDepChange::rx_eq_mid { to, .. } => self.set_rx_eq_mid(to),
+            MixerModuleDepChange::rx_eq_high { to, .. } => self.set_rx_eq_high(to),
+            MixerModuleDepChange::vox_enabled { to, .. } => self.set_vox_enabled(to),
+            MixerModuleDepChange::vox_gain { to, .. } => self.set_vox_gain(to.raw() as u16),
+            MixerModuleDepChange::vox_delay { to, .. } => self.set_vox_delay(to.ms()),
+            MixerModuleDepChange::vox_anti_trip { to, .. } => self.set_vox_anti_trip(to.raw() as u16),
+            MixerModuleDepChange::transmit_mode { to, .. } => {
+                let voice = matches!(to, TransmitMode::Usb | TransmitMode::Lsb);
+                self.set_vox_voice_mode(voice);
+            }
+        }
+        Ok(())
     }
 }

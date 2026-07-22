@@ -8,7 +8,7 @@ use embassy_stm32::Peri;
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex};
 use static_cell::StaticCell;
 
-use super::session::{BANK_SIZE, ERASE_SIZE, FwError, WRITE_SIZE};
+use super::session::{FwError, BANK_SIZE, ERASE_SIZE, WRITE_SIZE};
 
 type FlashMutex =
     Mutex<CriticalSectionRawMutex, RefCell<Option<Flash<'static, embassy_stm32::flash::Blocking>>>>;
@@ -46,30 +46,6 @@ pub fn read_flash_words(abs_addr: u32, out: &mut [u32]) {
     }
 }
 
-const STICKY_MAGIC: u32 = 0x4657_424B;
-
-#[repr(C)]
-struct StickyBankState {
-    magic: u32,
-    swap: u32,
-    optcr: u32,
-    optsr: u32,
-    b0: [u32; 4],
-    b1: [u32; 4],
-    step: u32,
-}
-
-#[link_section = ".uninit.fwbank_sticky"]
-static mut STICKY: StickyBankState = StickyBankState {
-    magic: 0,
-    swap: 0,
-    optcr: 0,
-    optsr: 0,
-    b0: [0; 4],
-    b1: [0; 4],
-    step: 0,
-};
-
 pub fn invalidate_icache() {
     let icache = embassy_stm32::pac::ICACHE;
     if icache.cr().read().en() {
@@ -86,47 +62,15 @@ pub fn invalidate_icache() {
 
 pub fn log_boot_bank_state() {
     invalidate_icache();
-    sticky_mark_force(0);
 
-    let swap = banks_swapped();
-    let optcr = optcr_raw();
-    let optsr = optsr_cur_raw();
+    let _swap = banks_swapped();
+    let _optcr = optcr_raw();
+    let _optsr = optsr_cur_raw();
     let mut b0 = [0u32; 4];
     let mut b1 = [0u32; 4];
     read_flash_words(0x0800_0000, &mut b0);
     read_flash_words(0x0810_0000, &mut b1);
-
-    unsafe {
-        STICKY = StickyBankState {
-            magic: STICKY_MAGIC,
-            swap: swap as u32,
-            optcr,
-            optsr,
-            b0,
-            b1,
-            step: 1,
-        };
-    }
-    sticky_mark(1);
-}
-
-pub fn sticky_mark(step: u32) {
-    unsafe {
-        if STICKY.magic == STICKY_MAGIC {
-            STICKY.step = step;
-        }
-    }
-}
-
-fn sticky_mark_force(step: u32) {
-    unsafe {
-        STICKY.magic = STICKY_MAGIC;
-        STICKY.step = step;
-    }
-}
-
-pub fn sticky_ptr() -> u32 {
-    core::ptr::addr_of!(STICKY) as u32
+    let _ = (b0, b1);
 }
 
 fn inactive_offset() -> u32 {
@@ -195,13 +139,8 @@ pub fn test_inactive_write() -> Result<u32, FwError> {
     erase_inactive_bank(ERASE_SIZE)?;
     write_inactive_unit(0, &pattern)?;
     let mut readback = [0u8; WRITE_SIZE];
-    with_flash(|flash| {
-        map_err(
-            flash.blocking_read(inactive_offset(), &mut readback),
-            false,
-        )
-    })
-    .unwrap_or(Err(FwError::Busy))?;
+    with_flash(|flash| map_err(flash.blocking_read(inactive_offset(), &mut readback), false))
+        .unwrap_or(Err(FwError::Busy))?;
     if readback != pattern {
         return Err(FwError::FlashWrite);
     }

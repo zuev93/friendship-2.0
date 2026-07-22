@@ -6,23 +6,23 @@
  * ADS1015: AIN0 = forward voltage (AD8310 log detector), AIN1 = reflected voltage (AD8310 log detector)
  */
 
-use crate::app::cordic_math::{with_cordic, CordicMutex};
+#[cfg(target_os = "none")]
+use crate::runtime_stats::TaskId;
 use crate::app::events::{FREQUENCY, MODE};
 use crate::app::types::Frequency;
-use crate::app::types::{CouplerMetrics, Mode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
-use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
-use embassy_time::Duration;
-use embassy_time::Timer;
+#[cfg(target_os = "none")]
+use embassy_time::{Duration, Timer};
 
 const ADC_V_PER_COUNT: f32 = 4.096 / 2048.0;
 
 const AD8310_SLOPE_V_PER_DB: f32 = 0.025;
 const AD8310_INTERCEPT_DBM: f32 = -84.0;
 const COUPLER_DB: f32 = 20.0;
+#[cfg(target_os = "none")]
 const COUPLER_SAMPLE_PERIOD: Duration = Duration::from_millis(200);
 
 const FORWARD_OFFSET_RAW: i16 = 165;
@@ -115,7 +115,7 @@ pub enum LpfError {
     AdcRead(crate::peripherals::types::I2cError),
 }
 
-#[druzhba_macros::module(task_id = TaskId::LpfControl, error = LpfError, skip_spawnable)]
+#[druzhba_macros::module(error = LpfError)]
 pub struct Lpf {
     config: LpfConfig,
     gpio: TCA9555<PeripheralsI2C>,
@@ -153,17 +153,11 @@ impl Lpf {
     fn is_off(mode: crate::app::types::Mode) -> bool {
         matches!(
             mode,
-            crate::app::types::Mode::Booting | crate::app::types::Mode::StandBy
+            crate::app::types::Mode::Booting | crate::app::types::Mode::StandBy | crate::app::types::Mode::CoolDown
         )
     }
 
-    async fn update(&mut self, change: LpfDepChange) -> Result<(), LpfError> {
-        if let LpfDepChange::mode { from, to } = change {
-            if Self::is_off(from) && !Self::is_off(to) {
-                self.initialize().await?;
-            }
-        }
-
+    async fn update(&mut self, _change: LpfDepChange) -> Result<(), LpfError> {
         if Self::is_off(self.mode) || self.frequency == 0 {
             return Ok(());
         }
@@ -178,7 +172,6 @@ impl Lpf {
 
         if port0 != self.last_port0 || port1 != self.last_port1 {
             self.write_ports(port0, port1).await?;
-            common::log_debug!(mod: "Lpf", "Writing ports freq {} {} {}", port0, port1, self.frequency);
             self.last_port0 = port0;
             self.last_port1 = port1;
         }
@@ -225,30 +218,26 @@ impl Lpf {
         })
     }
 
-    async fn initialize(&mut self) -> Result<(), LpfError> {
-        let result = async {
-            embassy_time::Timer::after_millis(15).await;
-            self.gpio.init().await.map_err(LpfError::GpioInit)?;
-            self.adc.init().await.map_err(LpfError::AdcRead)?;
+    async fn init(&mut self) -> Result<(), LpfError> {
+        embassy_time::Timer::after_millis(15).await;
+        self.gpio.init().await.map_err(LpfError::GpioInit)?;
+        self.adc.init().await.map_err(LpfError::AdcRead)?;
 
-            self.gpio
-                .set_port_direction(TcaPort::Port0, 0x00)
-                .await
-                .map_err(LpfError::GpioWrite)?;
-            self.gpio
-                .set_port_direction(TcaPort::Port1, 0x00)
-                .await
-                .map_err(LpfError::GpioWrite)?;
+        self.gpio
+            .set_port_direction(TcaPort::Port0, 0x00)
+            .await
+            .map_err(LpfError::GpioWrite)?;
+        self.gpio
+            .set_port_direction(TcaPort::Port1, 0x00)
+            .await
+            .map_err(LpfError::GpioWrite)?;
 
-            self.last_port0 = 0xFF;
-            self.last_port1 = 0xFF;
-            Ok(())
-        }
-        .await;
-
-        Self::signal_ready();
-        result
+        self.last_port0 = 0xFF;
+        self.last_port1 = 0xFF;
+        Ok(())
     }
+
+
 
     async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), LpfError> {
         self.gpio
@@ -342,17 +331,15 @@ mod tests {
 mod firmware {
     use super::*;
     use crate::app::events::COUPLER_METRICS;
-    use common::module::Spawnable;
     use common::PlatformMutex;
     use embassy_executor::SendSpawner;
     use embassy_sync::mutex::Mutex;
-    use static_cell::StaticCell;
 
-    impl Spawnable for Lpf {
-        fn spawn_tasks(self, spawner: SendSpawner) {
-            static LPF: StaticCell<Mutex<PlatformMutex, Lpf>> = StaticCell::new();
-            let mutex = LPF.init(Mutex::new(self));
-            Self::spawn_primary_task(mutex, spawner);
+    impl Lpf {
+        pub(super) fn spawn_workers(
+            mutex: &'static Mutex<PlatformMutex, Lpf>,
+            spawner: SendSpawner,
+        ) {
             spawner.spawn(lpf_data_task(mutex).unwrap());
         }
     }
@@ -365,7 +352,7 @@ mod firmware {
             {
                 let lpf = mutex.lock().await;
                 if lpf.mode == crate::app::types::Mode::Booting
-                    || lpf.mode == crate::app::types::Mode::StandBy
+                    || lpf.mode == crate::app::types::Mode::StandBy || lpf.mode == crate::app::types::Mode::CoolDown
                 {
                     continue;
                 }

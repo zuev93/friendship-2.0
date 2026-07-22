@@ -3,6 +3,7 @@ use crate::app::types::{Frequency, TransmitMode};
 pub enum CatResponse {
     Id,
     Frequency(Frequency),
+    FrequencyB(Frequency),
     ModeValue(TransmitMode),
     Info {
         frequency: Frequency,
@@ -11,6 +12,9 @@ pub enum CatResponse {
     },
     Tx,
     Rx,
+    VfoRx,
+    VfoTx,
+    Ok,
 }
 
 impl CatResponse {
@@ -19,6 +23,12 @@ impl CatResponse {
             CatResponse::Id => copy_to_buf(buf, b"ID023;"),
             CatResponse::Frequency(freq) => {
                 let mut pos = copy_to_buf(buf, b"FA");
+                pos += format_frequency(*freq, &mut buf[pos..]);
+                buf[pos] = b';';
+                pos + 1
+            }
+            CatResponse::FrequencyB(freq) => {
+                let mut pos = copy_to_buf(buf, b"FB");
                 pos += format_frequency(*freq, &mut buf[pos..]);
                 buf[pos] = b';';
                 pos + 1
@@ -33,6 +43,9 @@ impl CatResponse {
             } => format_if_response(buf, *frequency, *mode, *transmitting),
             CatResponse::Tx => copy_to_buf(buf, b"TX0;"),
             CatResponse::Rx => copy_to_buf(buf, b"RX0;"),
+            CatResponse::VfoRx => copy_to_buf(buf, b"FR0;"),
+            CatResponse::VfoTx => copy_to_buf(buf, b"FT0;"),
+            CatResponse::Ok => 0,
         }
     }
 }
@@ -87,7 +100,7 @@ fn format_if_response(
     buf[15] = b' ';
     buf[16] = b' ';
     buf[17] = b' ';
-    buf[18] = b'+';
+    buf[18] = b'0';
     buf[19] = b'0';
     buf[20] = b'0';
     buf[21] = b'0';
@@ -97,9 +110,9 @@ fn format_if_response(
     buf[25] = b'0';
     buf[26] = b'0';
     buf[27] = b'0';
-    buf[28] = b'0';
-    buf[29] = if transmitting { b'1' } else { b'0' };
-    buf[30] = mode_to_byte(mode);
+    buf[28] = if transmitting { b'1' } else { b'0' };
+    buf[29] = mode_to_byte(mode);
+    buf[30] = b'0';
     buf[31] = b'0';
     buf[32] = b'0';
     buf[33] = b'0';

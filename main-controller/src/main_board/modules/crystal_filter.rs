@@ -1,9 +1,9 @@
+#[cfg(target_os = "none")]
+use crate::runtime_stats::TaskId;
 use crate::app::events::{MODE, NB_ENABLED, NB_LEVEL};
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
-use crate::main_board::events::CURRENT_RSSI1;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
-use crate::runtime_stats::TaskId;
 use common::drivers::mcp4725::MCP4725;
 use common::drivers::pca9536::{Pca9536Error, Pin, PCA9536};
 use crate::main_board::types::I2cError;
@@ -28,11 +28,7 @@ pub enum CrystalFilterError {
     SetNbThresholdDac(I2cError),
 }
 
-#[druzhba_macros::module(
-    task_id = TaskId::CrystalFilter,
-    error = CrystalFilterError,
-    skip_spawnable
-)]
+#[druzhba_macros::module(error = CrystalFilterError)]
 pub struct CrystalFilter {
     io: PCA9536<MainBoardI2C>,
     nb_dac: MCP4725<MainBoardI2C>,
@@ -45,9 +41,6 @@ pub struct CrystalFilter {
 
     #[dep(NB_LEVEL)]
     nb_level: NbLevel,
-
-    #[dep(CURRENT_RSSI1)]
-    last_rssi: RssiDbm,
 }
 
 impl CrystalFilter {
@@ -64,26 +57,19 @@ impl CrystalFilter {
             mode: Mode::StandBy,
             nb_enabled: false,
             nb_level: NbLevel::new(0),
-            last_rssi: RssiDbm { dbm: -120 },
         }
     }
 
     pub async fn read_nb_activity(&self) -> Result<bool, CrystalFilterError> {
+
         self.io
             .read_pin(IO_NB_OK)
             .await
             .map_err(CrystalFilterError::ReadNbActivity)
     }
 
-    async fn update(&mut self, change: CrystalFilterDepChange) -> Result<(), CrystalFilterError> {
-        if let CrystalFilterDepChange::mode { from, to } = change {
-            if matches!(from, Mode::Booting | Mode::StandBy)
-                && matches!(to, Mode::WarmUp | Mode::Rx | Mode::Tx)
-            {
-                self.init().await?;
-            }
-        }
-        if self.mode == Mode::StandBy || self.mode == Mode::Booting {
+    async fn update(&mut self, _change: CrystalFilterDepChange) -> Result<(), CrystalFilterError> {
+        if self.mode == Mode::StandBy || self.mode == Mode::CoolDown || self.mode == Mode::Booting {
             return Ok(());
         }
         let nb_on = self.nb_enabled && self.mode == Mode::Rx;
@@ -95,7 +81,7 @@ impl CrystalFilter {
     }
 
     async fn update_nb_threshold(&mut self) -> Result<(), CrystalFilterError> {
-        if !self.nb_enabled || self.mode == Mode::Tx || self.mode == Mode::StandBy {
+        if !self.nb_enabled || self.mode == Mode::Tx || self.mode == Mode::StandBy || self.mode == Mode::CoolDown {
             self.nb_dac
                 .set_raw(DAC_12BIT_MAX as u16)
                 .await
@@ -103,7 +89,10 @@ impl CrystalFilter {
             return Ok(());
         }
 
-        let rssi_mv = Self::rssi_to_mv(self.last_rssi);
+        let rssi = crate::main_board::events::CURRENT_RSSI1
+            .try_get()
+            .unwrap_or(RssiDbm { dbm: -120 });
+        let rssi_mv = Self::rssi_to_mv(rssi);
         let delta_mv = Self::nb_delta_mv(self.nb_level);
         let threshold_mv = rssi_mv + delta_mv;
         let dac_code = (threshold_mv * DAC_12BIT_MAX / VDD_MV).min(DAC_12BIT_MAX);
@@ -120,10 +109,10 @@ impl CrystalFilter {
         self.io
             .init(IO_CONFIG)
             .await
-            .map_err(CrystalFilterError::InitIo)?;
-        CRYSTAL_FILTER_READY.signal(());
-        Ok(())
+            .map_err(CrystalFilterError::InitIo)
     }
+
+
 
     fn rssi_to_mv(rssi: RssiDbm) -> u32 {
         let raw_estimate = ((rssi.dbm as i32 + 120) * ADC_MAX_RAW / 100).max(0);
@@ -141,17 +130,15 @@ impl CrystalFilter {
 mod firmware {
     use super::*;
     use crate::app::events::NB_ACTIVE;
-    use common::module::Spawnable;
     use common::PlatformMutex;
     use embassy_executor::SendSpawner;
     use embassy_sync::mutex::Mutex;
-    use static_cell::StaticCell;
 
-    impl Spawnable for CrystalFilter {
-        fn spawn_tasks(self, spawner: SendSpawner) {
-            static MODULE: StaticCell<Mutex<PlatformMutex, CrystalFilter>> = StaticCell::new();
-            let mutex = MODULE.init(Mutex::new(self));
-            Self::spawn_primary_task(mutex, spawner);
+    impl CrystalFilter {
+        pub(super) fn spawn_workers(
+            mutex: &'static Mutex<PlatformMutex, CrystalFilter>,
+            spawner: SendSpawner,
+        ) {
             spawner.spawn(nb_activity_task(mutex).unwrap());
         }
     }
@@ -160,18 +147,23 @@ mod firmware {
     #[embassy_executor::task]
     async fn nb_activity_task(mutex: &'static Mutex<PlatformMutex, CrystalFilter>) {
         loop {
-            let mode = mutex.lock().await.mode;
+            let mode = {
+                let m = mutex.lock().await;
+                m.mode
+            };
             if mode == Mode::Rx || mode == Mode::Tx {
                 match mutex.lock().await.read_nb_activity().await {
                     Ok(active) => {
                         NB_ACTIVE.sender().send(!active);
                     }
-                    Err(e) => {
+                    Err(_e) => {
                         common::log_error!(mod: "Xtal", "NB activity read error");
                     }
                 }
+                embassy_time::Timer::after_millis(100).await;
+            } else {
+                embassy_time::Timer::after_millis(500).await;
             }
-            embassy_time::Timer::after_millis(100).await;
         }
     }
 }

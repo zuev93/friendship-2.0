@@ -1,5 +1,3 @@
-use super::protocol::crc32_ieee;
-
 pub const BANK_SIZE: u32 = 1024 * 1024;
 pub const ERASE_SIZE: u32 = 8192;
 pub const WRITE_SIZE: usize = 16;
@@ -230,13 +228,13 @@ impl FwSession {
     }
 }
 
-pub fn image_crc32(data: &[u8]) -> u32 {
-    crc32_ieee(data)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn image_crc32(data: &[u8]) -> u32 {
+        super::super::protocol::crc32_ieee(data)
+    }
 
     #[test]
     fn begin_and_data_crc() {

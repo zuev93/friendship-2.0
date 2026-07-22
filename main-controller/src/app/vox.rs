@@ -16,6 +16,24 @@ pub struct VoxResult {
     pub transition: Option<bool>,
 }
 
+struct VoxDelayRing {
+    buf: [[u16; AUDIO_BUFFER_SIZE]; VOX_AUDIO_DELAY_BUFFERS],
+}
+
+impl VoxDelayRing {
+    const fn new() -> Self {
+        Self {
+            buf: [[32768; AUDIO_BUFFER_SIZE]; VOX_AUDIO_DELAY_BUFFERS],
+        }
+    }
+}
+
+static mut VOX_RING: VoxDelayRing = VoxDelayRing::new();
+
+fn ring() -> &'static mut VoxDelayRing {
+    unsafe { &mut *core::ptr::addr_of_mut!(VOX_RING) }
+}
+
 pub struct VoxProcessor {
     state: VoxState,
     hang_counter: u32,
@@ -23,7 +41,6 @@ pub struct VoxProcessor {
     noise_floor: u32,
     calibration_counter: u8,
 
-    delay_ring: [[u16; AUDIO_BUFFER_SIZE]; VOX_AUDIO_DELAY_BUFFERS],
     delay_idx: usize,
 
     enabled: bool,
@@ -42,7 +59,6 @@ impl VoxProcessor {
             noise_floor: 500,
             calibration_counter: 0,
 
-            delay_ring: [[32768; AUDIO_BUFFER_SIZE]; VOX_AUDIO_DELAY_BUFFERS],
             delay_idx: 0,
 
             enabled: false,
@@ -59,10 +75,11 @@ impl VoxProcessor {
         rx: &[u16; AUDIO_BUFFER_SIZE],
         usb_tx_active: bool,
     ) -> VoxResult {
+        let r = ring();
         let oldest_idx = self.delay_idx;
-        let delayed_mic = self.delay_ring[oldest_idx];
+        let delayed_mic = r.buf[oldest_idx];
 
-        self.delay_ring[self.delay_idx] = *mic;
+        r.buf[self.delay_idx] = *mic;
         self.delay_idx = (self.delay_idx + 1) % VOX_AUDIO_DELAY_BUFFERS;
 
         if !self.enabled || !self.voice_mode || usb_tx_active {

@@ -1,5 +1,4 @@
 use common::PlatformMutex;
-use embassy_executor::SendSpawner;
 use embassy_stm32::{
     dma::InterruptHandler,
     i2c::{
@@ -25,37 +24,25 @@ use super::modules::mixer::Mixer;
 #[derive(Debug, defmt::Format)]
 pub enum MainBoardError {}
 
+#[druzhba_macros::module(error = MainBoardError)]
 pub struct MainBoard {
-    // #[submodule]
-    // pub mixer: Mixer,
+    #[submodule(enabled = false)]
+    pub mixer: Mixer,
 
-    // #[submodule]
-    // pub crystal_filter: CrystalFilter,
+    #[submodule(enabled = false)]
+    pub crystal_filter: CrystalFilter,
 
-    // #[submodule]
-    // pub if_amplifier: IfAmplifier,
-    // #[submodule]
-    // pub audio_panel: AudioPanel,
-}
+    #[submodule(enabled = false)]
+    pub if_amplifier: IfAmplifier,
 
-pub static MAIN_BOARD_READY: embassy_sync::signal::Signal<common::PlatformMutex, ()> =
-    embassy_sync::signal::Signal::new();
-
-impl MainBoard {
-    pub fn signal_ready() {
-        MAIN_BOARD_READY.signal(());
-    }
-
-    pub fn reset_ready() {
-        MAIN_BOARD_READY.reset();
-    }
-
-    pub async fn wait_ready() {
-        MAIN_BOARD_READY.wait().await;
-    }
+    #[submodule(enabled = false)]
+    pub audio_panel: AudioPanel,
 }
 
 impl MainBoard {
+    #[cfg(target_os = "none")]
+    fn spawn_workers(_spawner: embassy_executor::SendSpawner) {}
+
     pub fn new<
         T1: i2c::Instance,
         D1: TxDma<T1>,
@@ -90,51 +77,37 @@ impl MainBoard {
         static I2C4_BUS: StaticCell<
             Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
         > = StaticCell::new();
-        let _i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
-        let (_sai_a, _sai_b) = sai::split_subblocks(sai_peri);
+        let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
+        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
 
-        Self {}
-    }
-
-    pub fn init_audio_sai(&mut self, spawner: SendSpawner) {
-        // let (sai_tx, sai_rx) = self.audio_panel.split_sai();
-        // crate::main_board::tasks::audio::audio_panel_task::create_sai_tasks(spawner, sai_tx, sai_rx);
-    }
-}
-
-impl common::module::Module for MainBoard {
-    type Error = MainBoardError;
-    type Change = ();
-
-    fn update(
-        &mut self,
-        _change: Self::Change,
-    ) -> impl core::future::Future<Output = Result<(), Self::Error>> + Send {
-        async { Ok(()) }
-    }
-}
-
-impl common::module::Spawnable for MainBoard {
-    fn spawn_tasks(self, spawner: SendSpawner) {
-        spawner.spawn(main_board_ready_task().unwrap());
-    }
-}
-
-#[cfg(target_os = "none")]
-#[embassy_executor::task]
-async fn main_board_ready_task() {
-    use crate::app::events::MODE;
-    use crate::app::types::Mode;
-
-    let mut mode_rx = MODE.receiver().unwrap();
-    let mut prev = Mode::Booting;
-    loop {
-        let mode = mode_rx.changed().await;
-        if matches!(mode, Mode::WarmUp)
-            && matches!(prev, Mode::StandBy | Mode::Booting)
-        {
-            MainBoard::signal_ready();
+        Self {
+            mixer: Mixer::new(main_i2c_map.si5351, i2c_mutex),
+            crystal_filter: CrystalFilter::new(
+                i2c_mutex,
+                main_i2c_map.filter_pca9536,
+                main_i2c_map.filter_nb_mcp4725,
+            ),
+            if_amplifier: IfAmplifier::new(
+                i2c_mutex,
+                main_i2c_map.if_amp_mcp4728,
+                main_i2c_map.if_amp_ads1015_rssi,
+            ),
+            audio_panel: AudioPanel::new(
+                i2c_mutex,
+                main_i2c_map.audio_cs4272,
+                main_i2c_map.audio_panel_pca9534,
+                sai_a,
+                sai_b,
+                sai_sck,
+                sai_sd_a,
+                sai_sd_b,
+                sai_fs,
+                sai_mclk,
+                sai_dma_a,
+                sai_dma_b,
+                irqs,
+            ),
         }
-        prev = mode;
     }
+
 }

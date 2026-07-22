@@ -5,8 +5,11 @@ use common::log::{LogRecord, Severity, Source, MODULE_LEN, TEXT_LEN};
 pub const RAM_CAPACITY: usize = 32;
 pub const FLASH_CAPACITY: usize = 64;
 
+#[cfg(target_os = "none")]
 const FLASH_MAGIC: u32 = 0x4C4F4752;
+#[cfg(target_os = "none")]
 const FLASH_VERSION: u32 = 1;
+#[cfg(target_os = "none")]
 const RECORD_BYTES: usize = 2 + MODULE_LEN + 4 + TEXT_LEN + 4;
 
 #[cfg(target_os = "none")]
@@ -167,6 +170,7 @@ fn write_flash_records(records: &[LogRecord]) {
     }
 }
 
+#[cfg(target_os = "none")]
 fn encode_record(rec: LogRecord) -> [u8; RECORD_BYTES] {
     let mut raw = [0u8; RECORD_BYTES];
     raw[0] = rec.severity as u8;
@@ -189,6 +193,7 @@ fn encode_record(rec: LogRecord) -> [u8; RECORD_BYTES] {
     raw
 }
 
+#[cfg(target_os = "none")]
 fn decode_record(raw: &[u8; RECORD_BYTES]) -> Option<LogRecord> {
     let severity = Severity::from_u8(raw[0])?;
     let source = Source::from_u8(raw[1])?;

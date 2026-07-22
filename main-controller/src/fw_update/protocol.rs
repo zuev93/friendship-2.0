@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn roundtrip_info_frame() {
-        let mut payload = [0u8; 0];
+        let payload = [0u8; 0];
         let mut frame = [0u8; 64];
         frame[0] = FRAME_SOF;
         frame[1] = 0x01;
