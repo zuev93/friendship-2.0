@@ -11,8 +11,8 @@ use heapless::String;
 
 use crate::state::input::{IfGainMode, Mode, RadioState, RfGainMode, TransmitMode};
 use crate::ui::{
-    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, RED, WHITE,
-    YELLOW,
+    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, RED,
+    WHITE, YELLOW,
 };
 
 const DBM_MIN: i8 = -120;
@@ -27,16 +27,87 @@ const BAR_X: i32 = 2;
 const BAR_WIDTH: u32 = 170;
 const BAR_HEIGHT: u32 = 14;
 
+const TEXT_DIM: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
+const TEXT_WHITE: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, WHITE);
+const TEXT_GRAY: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, GRAY);
+
+pub mod dirty {
+    pub const STATUS: u8 = 1 << 0;
+    pub const SCALE: u8 = 1 << 1;
+    pub const SMETER: u8 = 1 << 2;
+    pub const POWER: u8 = 1 << 3;
+    pub const SWR: u8 = 1 << 4;
+    pub const DETAIL: u8 = 1 << 5;
+    pub const ALL: u8 = STATUS | SCALE | SMETER | POWER | SWR | DETAIL;
+}
+
+pub fn dirty_mask(
+    prev: Option<&RadioState>,
+    next: &RadioState,
+    prev_peak: i8,
+    next_peak: i8,
+) -> u8 {
+    let Some(p) = prev else {
+        return dirty::ALL;
+    };
+    let mut m = 0u8;
+    if p.mode != next.mode
+        || p.transmit_mode != next.transmit_mode
+        || p.agc_mode != next.agc_mode
+        || p.rf_gain_mode != next.rf_gain_mode
+        || p.filter_bw_hz != next.filter_bw_hz
+        || p.cursor_index != next.cursor_index
+        || p.cursor_editing != next.cursor_editing
+    {
+        m |= dirty::STATUS;
+    }
+    if p.rssi_dbm != next.rssi_dbm || prev_peak != next_peak {
+        m |= dirty::SMETER;
+    }
+    if p.forward_power_mw != next.forward_power_mw
+        || p.rf_power_centipercent != next.rf_power_centipercent
+    {
+        m |= dirty::POWER | dirty::DETAIL;
+    }
+    if p.vswr_x100 != next.vswr_x100 {
+        m |= dirty::SWR | dirty::DETAIL;
+    }
+    m
+}
+
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState, peak_dbm: i8) {
     let _ = target.clear(BLACK);
+    render_content(target, state, peak_dbm, dirty::ALL);
+}
 
-    draw_status_bar(target, state);
-    draw_scale(target);
-    draw_smeter_bar(target, state.rssi_dbm, peak_dbm);
-    draw_smeter_readout(target, state.rssi_dbm);
-    draw_power_bar(target, state.forward_power_mw, state.rf_power_centipercent);
-    draw_swr_bar(target, state.vswr_x100);
-    draw_detail_bar(target, state.forward_power_mw, state.vswr_x100);
+pub fn render_content(
+    target: &mut impl DrawTarget<Color = Rgb565>,
+    state: &RadioState,
+    peak_dbm: i8,
+    mask: u8,
+) {
+    if mask == 0 {
+        return;
+    }
+    if mask & dirty::STATUS != 0 {
+        draw_status_bar(target, state);
+    }
+    if mask & dirty::SCALE != 0 {
+        draw_scale(target);
+    }
+    if mask & dirty::SMETER != 0 {
+        draw_smeter_bar(target, state.rssi_dbm, peak_dbm);
+        draw_smeter_readout(target, state.rssi_dbm);
+    }
+    if mask & dirty::POWER != 0 {
+        draw_power_bar(target, state.forward_power_mw, state.rf_power_centipercent);
+    }
+    if mask & dirty::SWR != 0 {
+        draw_swr_bar(target, state.vswr_x100);
+    }
+    if mask & dirty::DETAIL != 0 {
+        draw_detail_bar(target, state.forward_power_mw, state.vswr_x100);
+    }
 }
 
 fn dbm_to_bar(dbm: i8) -> u16 {
@@ -77,8 +148,8 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
         .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
         .draw(target);
 
-    let style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-    let mode_style = MonoTextStyle::new(&FONT_6X10, WHITE);
+    let style = TEXT_DIM;
+    let mode_style = TEXT_WHITE;
 
     let tx_mode = match state.transmit_mode {
         TransmitMode::Usb => "USB",
@@ -146,6 +217,7 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
         Mode::Tx => ("TX", RED),
         Mode::Booting => ("BOOT", CYAN),
         Mode::WarmUp => ("WARM", YELLOW),
+        Mode::CoolDown => ("COOL", ORANGE),
     };
     let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
     Text::new(mode_label, Point::new(210, 10), mode_rx_style)
@@ -154,7 +226,10 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
 }
 
 fn draw_scale(target: &mut impl DrawTarget<Color = Rgb565>) {
-    let style = MonoTextStyle::new(&FONT_6X10, GRAY);
+    let _ = Rectangle::new(Point::new(0, 14), Size::new(240, 16))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
+    let style = TEXT_GRAY;
 
     let labels: &[(i32, &str)] = &[
         (0, "1"),
@@ -185,6 +260,10 @@ fn draw_smeter_bar(target: &mut impl DrawTarget<Color = Rgb565>, dbm: i8, peak_d
     let value = dbm_to_bar(dbm);
     let peak = dbm_to_bar(peak_dbm);
 
+    let _ = Rectangle::new(Point::new(BAR_X, y), Size::new(BAR_WIDTH, height))
+        .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
+        .draw(target);
+
     meter_bar::draw_gradient_meter(
         target,
         BAR_X,
@@ -213,8 +292,8 @@ fn draw_smeter_readout(target: &mut impl DrawTarget<Color = Rgb565>, dbm: i8) {
         .into_styled(PrimitiveStyle::with_fill(BLACK))
         .draw(target);
 
-    let style = MonoTextStyle::new(&FONT_6X10, WHITE);
-    let dim_style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
+    let style = TEXT_WHITE;
+    let dim_style = TEXT_DIM;
 
     let mut s_str: String<12> = String::new();
 
@@ -247,8 +326,12 @@ fn draw_power_bar(
     let y: i32 = 78;
     let bar_x: i32 = 26;
     let bar_w: u32 = 144;
-    let label_style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-    let val_style = MonoTextStyle::new(&FONT_6X10, WHITE);
+    let label_style = TEXT_DIM;
+    let val_style = TEXT_WHITE;
+
+    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
 
     Text::new("PWR", Point::new(2, y + 10), label_style)
         .draw(target)
@@ -286,8 +369,12 @@ fn draw_power_bar(
 
 fn draw_swr_bar(target: &mut impl DrawTarget<Color = Rgb565>, vswr_x100: u16) {
     let y: i32 = 96;
-    let label_style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-    let val_style = MonoTextStyle::new(&FONT_6X10, WHITE);
+    let label_style = TEXT_DIM;
+    let val_style = TEXT_WHITE;
+
+    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
 
     Text::new("SWR", Point::new(2, y + 10), label_style)
         .draw(target)
@@ -317,7 +404,7 @@ fn draw_detail_bar(
     vswr_x100: u16,
 ) {
     let y: i32 = 125;
-    let style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
+    let style = TEXT_DIM;
 
     let _ = Rectangle::new(Point::new(0, y - 10), Size::new(240, 14))
         .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))

@@ -13,7 +13,6 @@ pub use led::*;
 pub use spi_link::*;
 
 use druzhba_common::drivers::wm8940::Wm8940;
-use druzhba_common::PlatformMutex;
 use embassy_executor::{InterruptExecutor, SendSpawner};
 use embassy_stm32::{
     bind_interrupts, dma,
@@ -26,8 +25,6 @@ use embassy_stm32::{
     timer::qei::Qei,
     Config,
 };
-use embassy_sync::mutex::Mutex;
-
 use embassy_stm32::rcc::{
     mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
     Sysclk, VoltageScale,
@@ -103,7 +100,7 @@ pub struct Hardware {
     pub leds: Leds,
     pub spi_link: SpiLink,
     pub headphones_detect: ExtiInput<'static, Async>,
-    pub displays: &'static Mutex<PlatformMutex, Displays>,
+    pub displays: &'static Displays,
     pub spawner_high: SendSpawner,
     pub spawner_ui: SendSpawner,
     pub wm8940: Wm8940<I2c<'static, Async, i2c::Master>>,
@@ -266,7 +263,7 @@ pub fn init() -> Hardware {
             p.PA0,
             irqs,
         )
-        .as_mutex(),
+        .leak(),
         spawner_high,
         spawner_ui,
     }

@@ -244,26 +244,30 @@ where
     }
 
     async fn send_command(&mut self, cmd: u8) -> Result<(), Error> {
+        let mut spi = self.spi.lock().await;
+        let mut dc = self.dc.lock().await;
         self.cs.set_low().map_err(|_| Error::Gpio)?;
-        {
-            let mut spi = self.spi.lock().await;
-            let mut dc = self.dc.lock().await;
+        let result = async {
             dc.set_low().map_err(|_| Error::Gpio)?;
             spi.write(&[cmd]).await.map_err(|_| Error::Spi)?;
+            Ok(())
         }
-        self.cs.set_high().map_err(|_| Error::Gpio)?;
-        Ok(())
+        .await;
+        let _ = self.cs.set_high();
+        result
     }
 
     async fn send_data(&mut self, data: &[u8]) -> Result<(), Error> {
+        let mut spi = self.spi.lock().await;
+        let mut dc = self.dc.lock().await;
         self.cs.set_low().map_err(|_| Error::Gpio)?;
-        {
-            let mut spi = self.spi.lock().await;
-            let mut dc = self.dc.lock().await;
+        let result = async {
             dc.set_high().map_err(|_| Error::Gpio)?;
             spi.write(data).await.map_err(|_| Error::Spi)?;
+            Ok(())
         }
-        self.cs.set_high().map_err(|_| Error::Gpio)?;
-        Ok(())
+        .await;
+        let _ = self.cs.set_high();
+        result
     }
 }

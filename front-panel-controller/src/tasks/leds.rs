@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use embassy_executor::SendSpawner;
 
 use crate::hardware::{Led, Leds};
@@ -24,6 +25,7 @@ fn set_led(state: LedState, led: &mut Led) {
     }
 }
 
+#[druzhba_macros::instrumented(TaskId::Leds)]
 #[embassy_executor::task]
 async fn leds_task(mut leds: Leds, signal: &'static LedSignal) {
     loop {

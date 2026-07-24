@@ -51,26 +51,26 @@ fn mix_peak_follows_volume_cmd_not_stale_field() {
     let cordic = make_cordic();
     let gen = tone_gen(cordic);
     let mut mixer = MixerModule::new(cordic);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
 
     VolumeCmd::set(0);
     mixer.mix();
-    assert_eq!(peak(&mixer.get_buffer_speakers()), 0, "vol0 must silence");
+    assert_eq!(peak(mixer.get_buffer_speakers()), 0, "vol0 must silence");
 
     VolumeCmd::set(250);
     mixer.mix();
-    let p25 = peak(&mixer.get_buffer_speakers());
+    let p25 = peak(mixer.get_buffer_speakers());
     assert!(p25 > 0, "vol250 silent");
 
     VolumeCmd::set(500);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
-    let p50 = peak(&mixer.get_buffer_speakers());
+    let p50 = peak(mixer.get_buffer_speakers());
 
     VolumeCmd::set(1000);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
-    let p100 = peak(&mixer.get_buffer_speakers());
+    let p100 = peak(mixer.get_buffer_speakers());
 
     assert!(
         p50 > p25,
@@ -99,14 +99,14 @@ fn mix_speakers_usb_same_peak_under_volume() {
     let cordic = make_cordic();
     let gen = tone_gen(cordic);
     let mut mixer = MixerModule::new(cordic);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
 
     for vol in [0i16, 100, 500, 1000] {
         VolumeCmd::set(vol);
-        mixer.set_buffer_generator(gen);
+        mixer.set_buffer_generator(&gen);
         mixer.mix();
-        let spk = peak(&mixer.get_buffer_speakers());
-        let usb = peak(&mixer.get_buffer_usb_rx());
+        let spk = peak(mixer.get_buffer_speakers());
+        let usb = peak(mixer.get_buffer_usb_rx());
         assert_eq!(spk, usb, "speakers/usb mismatch at vol={vol}");
     }
 
@@ -119,7 +119,7 @@ fn volume_zero_is_exact_midpoint_silence() {
     let cordic = make_cordic();
     let gen = tone_gen(cordic);
     let mut mixer = MixerModule::new(cordic);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     VolumeCmd::set(0);
     mixer.mix();
     assert!(

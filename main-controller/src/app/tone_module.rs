@@ -63,6 +63,15 @@ impl ToneModule {
         }
     }
 
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+    }
+
+    pub fn set_tone_active(&mut self, active: bool) {
+        self.tone_button = active;
+        self.tone_active = active;
+    }
+
     pub fn next_buffer(&mut self) -> [u16; AUDIO_BUFFER_SIZE] {
         let mut buffer = [32768u16; AUDIO_BUFFER_SIZE];
 

@@ -49,22 +49,22 @@ fn volume_field_drives_mix_output_not_stale_gain() {
 
     let mut mixer = MixerModule::new(cordic);
     mixer.set_headphones_connected(false);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
 
     VolumeCmd::set(0);
     mixer.mix();
-    assert_eq!(peak_signed(&mixer.get_buffer_speakers()), 0);
+    assert_eq!(peak_signed(mixer.get_buffer_speakers()), 0);
 
     VolumeCmd::set(1000);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
-    let full = peak_signed(&mixer.get_buffer_speakers());
+    let full = peak_signed(mixer.get_buffer_speakers());
     assert!(full > 20_000, "full vol peak={full}");
 
     VolumeCmd::set(250);
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
-    let low = peak_signed(&mixer.get_buffer_speakers());
+    let low = peak_signed(mixer.get_buffer_speakers());
     assert!(low > 0, "low vol silent");
     assert!(
         low < full / 2,
@@ -108,7 +108,7 @@ fn chain_tone_mixer_i2s_stable_frequency() {
     let mut pcm = Vec::new();
     for _ in 0..30 {
         let gen = tone.next_buffer();
-        mixer.set_buffer_generator(gen);
+        mixer.set_buffer_generator(&gen);
         mixer.mix();
         let spk = mixer.get_buffer_speakers();
         let mut stereo = [0u32; AUDIO_BUFFER_SIZE * 2];
@@ -143,21 +143,21 @@ fn volume_zero_then_up_changes_peak() {
 
     let mut m = MixerModule::new(cordic);
     m.set_headphones_connected(false);
-    m.set_buffer_generator(gen);
+    m.set_buffer_generator(&gen);
 
     VolumeCmd::set(0);
     m.mix();
-    let p0 = peak_signed(&m.get_buffer_speakers());
+    let p0 = peak_signed(m.get_buffer_speakers());
 
     VolumeCmd::set(100);
-    m.set_buffer_generator(gen);
+    m.set_buffer_generator(&gen);
     m.mix();
-    let p1 = peak_signed(&m.get_buffer_speakers());
+    let p1 = peak_signed(m.get_buffer_speakers());
 
     VolumeCmd::set(900);
-    m.set_buffer_generator(gen);
+    m.set_buffer_generator(&gen);
     m.mix();
-    let p2 = peak_signed(&m.get_buffer_speakers());
+    let p2 = peak_signed(m.get_buffer_speakers());
 
     assert_eq!(p0, 0);
     assert!(p1 > 0);

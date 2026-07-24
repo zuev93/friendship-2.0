@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use druzhba_common::drivers::wm8940::{Register, Wm8940};
 use embassy_executor::SendSpawner;
 use embassy_stm32::i2c::{self, I2c};
@@ -14,6 +15,7 @@ pub fn spawn_tasks(
     spawner.spawn(wm8940_task(wm8940, wm8940_signal, radio_state_signal).unwrap());
 }
 
+#[druzhba_macros::instrumented(TaskId::Wm8940)]
 #[embassy_executor::task]
 async fn wm8940_task(
     mut wm8940: Wm8940<I2c<'static, mode::Async, i2c::Master>>,
@@ -27,11 +29,12 @@ async fn wm8940_task(
         let state = radio_rx.changed().await;
 
         match state.mode {
-            Mode::WarmUp | Mode::Rx | Mode::Tx => {
+            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown => {
                 if !is_initialized {
                     match wm8940.init().await {
                         Ok(_) => {
                             is_initialized = true;
+                            druzhba_common::log_info!(mod: "WM8940", "init success");
                         }
                         Err(_e) => {
                             druzhba_common::log_error!(mod: "WM8940", "init failed");

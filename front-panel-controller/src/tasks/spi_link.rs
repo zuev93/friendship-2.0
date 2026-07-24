@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use core::cell::RefCell;
 
 use druzhba_common::log::Source;
@@ -36,6 +37,7 @@ pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'stati
     spawner.spawn(fw_erase_task().unwrap());
 }
 
+#[druzhba_macros::instrumented(TaskId::SpiPrepareTx)]
 #[embassy_executor::task]
 async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
     loop {
@@ -53,6 +55,7 @@ async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
     }
 }
 
+#[druzhba_macros::instrumented(TaskId::FwErase)]
 #[embassy_executor::task]
 async fn fw_erase_task() {
     loop {
@@ -70,6 +73,7 @@ async fn fw_erase_task() {
     }
 }
 
+#[druzhba_macros::instrumented(TaskId::SpiLink)]
 #[embassy_executor::task]
 async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) {
     let mut spi = spi;

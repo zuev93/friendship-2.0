@@ -24,10 +24,8 @@ impl BufferedDisplay {
         Self { buffers, back: 0 }
     }
 
-    pub fn swap(&mut self) -> &[u8; BUFFER_SIZE] {
-        let front = self.back as usize;
-        self.back = 1 - self.back;
-        &self.buffers[front]
+    pub fn pixels(&self) -> &[u8; BUFFER_SIZE] {
+        &self.buffers[self.back as usize]
     }
 
     fn back_buffer_mut(&mut self) -> &mut [u8; BUFFER_SIZE] {

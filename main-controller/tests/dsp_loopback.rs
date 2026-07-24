@@ -111,7 +111,7 @@ fn tx_then_rx(
     let mut raw_samples: Vec<f32> = Vec::with_capacity(audio_blocks.len() * DSP_BLOCK_SIZE);
     for if_buf in &tx_if_buffers {
         let block = dsp_rx.process_rx_raw(if_buf);
-        raw_samples.extend_from_slice(&block);
+        raw_samples.extend_from_slice(block);
     }
 
     let skip_samples = AUDIO_BUFFER_SIZE * 4;
@@ -363,7 +363,7 @@ fn test_dsp_loopback_cw() {
 
     let (if_samples, rx_samples) = tx_then_rx(cordic, DemodMode::Cw, &blocks, true);
 
-    let out = output_dir("cw");
+    let out = output_dir("loopback-cw");
 
     write_wav(&out.join("cw-tx.wav"), &if_samples, ADC_SAMPLE_RATE);
     write_wav(&out.join("cw-rx.wav"), &rx_samples, 48000);

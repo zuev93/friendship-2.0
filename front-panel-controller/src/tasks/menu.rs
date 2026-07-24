@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, Either};
 
@@ -18,6 +19,7 @@ pub fn spawn_tasks(
     spawner.spawn(menu_task(menu_screen_signal, error_log, power_menu_data).unwrap());
 }
 
+#[druzhba_macros::instrumented(TaskId::Menu)]
 #[embassy_executor::task]
 async fn menu_task(
     menu_screen_signal: &'static MenuScreenSignal,

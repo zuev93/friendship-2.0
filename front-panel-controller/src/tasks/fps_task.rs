@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use core::sync::atomic::Ordering;
 use embassy_executor::SendSpawner;
 use embassy_time::Timer;
@@ -9,6 +10,7 @@ pub fn spawn_tasks(spawner: SendSpawner) {
     spawner.spawn(fps_task().unwrap());
 }
 
+#[druzhba_macros::instrumented(TaskId::Fps)]
 #[embassy_executor::task]
 async fn fps_task() {
     loop {

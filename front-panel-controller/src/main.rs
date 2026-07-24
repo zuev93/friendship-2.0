@@ -4,6 +4,7 @@
 mod constants;
 mod fw_update;
 mod hardware;
+mod runtime_stats;
 mod tasks;
 
 use defmt as _;

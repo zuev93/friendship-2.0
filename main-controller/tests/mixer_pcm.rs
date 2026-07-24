@@ -72,8 +72,8 @@ fn make_mixer(cordic: &'static CordicMutex) -> MixerModule {
     m.set_rx_eq_enabled(false);
     m.set_tx_eq_enabled(false);
     m.set_compression(druzhba_main_controller::app::types::Compression::new(0));
-    m.set_buffer_rx(silence());
-    m.set_buffer_mic(silence());
+    m.set_buffer_rx(&silence());
+    m.set_buffer_mic(&silence());
     m
 }
 
@@ -93,12 +93,12 @@ fn mixer_gen_passthrough_speakers_full_volume() {
     let mut mixer = make_mixer(cordic);
 
     let gen = tone.next_buffer();
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
     let spk = mixer.get_buffer_speakers();
 
-    let max_d = max_abs_diff(&gen, &spk);
-    let err = rms_err(&gen, &spk);
+    let max_d = max_abs_diff(&gen, spk);
+    let err = rms_err(&gen, spk);
     assert!(
         max_d <= 2,
         "speakers != gen at full volume: max_diff={max_d} rms_err={err}"
@@ -118,12 +118,12 @@ fn mixer_gen_shape_preserved_across_blocks() {
     let mut spk_pcm = Vec::new();
     for _ in 0..16 {
         let gen = tone.next_buffer();
-        mixer.set_buffer_rx(silence());
-        mixer.set_buffer_mic(silence());
-        mixer.set_buffer_generator(gen);
+        mixer.set_buffer_rx(&silence());
+        mixer.set_buffer_mic(&silence());
+        mixer.set_buffer_generator(&gen);
         mixer.mix();
         gen_pcm.extend_from_slice(&gen);
-        spk_pcm.extend_from_slice(&mixer.get_buffer_speakers());
+        spk_pcm.extend_from_slice(mixer.get_buffer_speakers());
     }
 
     let g = to_signed(&gen_pcm);
@@ -144,13 +144,13 @@ fn mixer_volume_scales_gen_linear() {
 
     let mut m_full = make_mixer(cordic);
     VolumeCmd::set(1000);
-    m_full.set_buffer_generator(gen);
+    m_full.set_buffer_generator(&gen);
     m_full.mix();
     let full = m_full.get_buffer_speakers();
 
     let mut m_half = make_mixer(cordic);
     VolumeCmd::set(500);
-    m_half.set_buffer_generator(gen);
+    m_half.set_buffer_generator(&gen);
     m_half.mix();
     let half = m_half.get_buffer_speakers();
 
@@ -161,11 +161,11 @@ fn mixer_volume_scales_gen_linear() {
         expected[i] = ((c * gain_u8 / 255) + 32768).clamp(0, 65535) as u16;
     }
 
-    let err = rms_err(&half, &expected);
+    let err = rms_err(half, &expected);
     assert!(err < 2.0, "half volume not linear: rms_err={err}");
 
-    let full_s = to_signed(&full);
-    let half_s = to_signed(&half);
+    let full_s = to_signed(full);
+    let half_s = to_signed(half);
     let peak_full = full_s.iter().map(|x| x.unsigned_abs()).max().unwrap() as f64;
     let peak_half = half_s.iter().map(|x| x.unsigned_abs()).max().unwrap() as f64;
     let ratio = peak_half / peak_full;
@@ -182,7 +182,7 @@ fn mixer_zero_volume_is_silence() {
     let mut tone = make_tone(cordic);
     let mut mixer = make_mixer(cordic);
     VolumeCmd::set(0);
-    mixer.set_buffer_generator(tone.next_buffer());
+    mixer.set_buffer_generator(&tone.next_buffer());
     mixer.mix();
     let spk = mixer.get_buffer_speakers();
     assert!(spk.iter().all(|&s| s == MID));
@@ -197,13 +197,13 @@ fn mixer_speakers_and_hp_both_carry_gen() {
     let mut mixer = make_mixer(cordic);
     mixer.set_headphones_connected(true);
     let gen = tone.next_buffer();
-    mixer.set_buffer_generator(gen);
+    mixer.set_buffer_generator(&gen);
     mixer.mix();
 
     let spk = mixer.get_buffer_speakers();
     let hp = mixer.get_buffer_headphones();
-    assert!(corr(&to_signed(&gen), &to_signed(&spk)) > 0.999);
-    assert!(corr(&to_signed(&gen), &to_signed(&hp)) > 0.999);
+    assert!(corr(&to_signed(&gen), &to_signed(spk)) > 0.999);
+    assert!(corr(&to_signed(&gen), &to_signed(hp)) > 0.999);
 }
 
 #[test]
@@ -217,11 +217,11 @@ fn mixer_gen_freq_unchanged() {
     let mut spk_pcm = Vec::new();
     for _ in 0..32 {
         let gen = tone.next_buffer();
-        mixer.set_buffer_rx(silence());
-        mixer.set_buffer_mic(silence());
-        mixer.set_buffer_generator(gen);
+        mixer.set_buffer_rx(&silence());
+        mixer.set_buffer_mic(&silence());
+        mixer.set_buffer_generator(&gen);
         mixer.mix();
-        spk_pcm.extend_from_slice(&mixer.get_buffer_speakers());
+        spk_pcm.extend_from_slice(mixer.get_buffer_speakers());
     }
 
     let s = to_signed(&spk_pcm[AUDIO_BUFFER_SIZE..]);

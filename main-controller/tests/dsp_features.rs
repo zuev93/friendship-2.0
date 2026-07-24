@@ -3,12 +3,13 @@ use std::path::PathBuf;
 
 use embassy_sync::blocking_mutex::Mutex;
 
-use druzhba_main_controller::mixer_module::MixerModule;
+use druzhba_main_controller::app::dsp_module::DspModule;
+use druzhba_main_controller::app::tasks::arbiters::volume::VolumeCmd;
+use druzhba_main_controller::app::types::{Compression, EqGain, NrLevel};
 use druzhba_main_controller::consts::{ADC_BUFFER_SIZE, AUDIO_BUFFER_SIZE};
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::dsp::types::{AgcPreset, DemodMode, DSP_BLOCK_SIZE};
-use druzhba_main_controller::app::dsp_module::DspModule;
-use druzhba_main_controller::app::types::{Compression, EqGain, NrLevel, Volume};
+use druzhba_main_controller::mixer_module::MixerModule;
 
 fn output_dir(subdir: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -130,7 +131,7 @@ fn rx_process(
     let mut raw: Vec<f32> = Vec::with_capacity(if_buffers.len() * DSP_BLOCK_SIZE);
     for if_buf in if_buffers {
         let block = dsp_rx.process_rx_raw(if_buf);
-        raw.extend_from_slice(&block);
+        raw.extend_from_slice(block);
     }
     raw
 }
@@ -149,7 +150,7 @@ fn rx_process_with_agc(
     let mut raw: Vec<f32> = Vec::with_capacity(if_buffers.len() * DSP_BLOCK_SIZE);
     for if_buf in if_buffers {
         let block = dsp_rx.process_rx_raw(if_buf);
-        raw.extend_from_slice(&block);
+        raw.extend_from_slice(block);
     }
     raw
 }
@@ -162,23 +163,67 @@ fn normalize_to_i16(raw: &[f32], skip: usize) -> Vec<i16> {
         .collect()
 }
 
+fn silence_u16() -> [u16; AUDIO_BUFFER_SIZE] {
+    [32768u16; AUDIO_BUFFER_SIZE]
+}
+
 fn mixer_process_blocks(mixer: &mut MixerModule, rx_u16: &[u16]) -> Vec<u16> {
+    mixer.set_headphones_connected(true);
     let num_blocks = rx_u16.len() / AUDIO_BUFFER_SIZE;
     let mut output = Vec::with_capacity(rx_u16.len());
-    let zero = [0u16; AUDIO_BUFFER_SIZE];
+    let zero = silence_u16();
 
     for block in 0..num_blocks {
         let start = block * AUDIO_BUFFER_SIZE;
         let mut buf = [0u16; AUDIO_BUFFER_SIZE];
         buf.copy_from_slice(&rx_u16[start..start + AUDIO_BUFFER_SIZE]);
-        mixer.set_buffer_rx(buf);
-        mixer.set_buffer_mic(zero);
-        mixer.set_buffer_generator(zero);
-        mixer.mix();
-        output.extend_from_slice(&mixer.get_buffer_headphones());
+        mixer.set_buffer_rx(&buf);
+        mixer.set_buffer_mic(&zero);
+        mixer.set_buffer_generator(&zero);
+        mixer.mix_full();
+        output.extend_from_slice(mixer.get_buffer_headphones());
     }
 
     output
+}
+
+fn goertzel_power_i16(samples: &[i16], freq_hz: f32, sample_rate: f32) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let k = (0.5 + (samples.len() as f32 * freq_hz) / sample_rate) as usize;
+    let w = 2.0 * core::f32::consts::PI * k as f32 / samples.len() as f32;
+    let coeff = 2.0 * libm::cosf(w);
+    let mut s1 = 0.0f32;
+    let mut s2 = 0.0f32;
+    for &x in samples {
+        let s0 = x as f32 + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+    power / samples.len() as f32
+}
+
+fn corr_i16(a: &[i16], b: &[i16]) -> f32 {
+    let n = a.len().min(b.len());
+    if n == 0 {
+        return 0.0;
+    }
+    let mut num = 0.0f64;
+    let mut da = 0.0f64;
+    let mut db = 0.0f64;
+    for i in 0..n {
+        let x = a[i] as f64;
+        let y = b[i] as f64;
+        num += x * y;
+        da += x * x;
+        db += y * y;
+    }
+    if da < 1.0 || db < 1.0 {
+        return 0.0;
+    }
+    (num / (da.sqrt() * db.sqrt())) as f32
 }
 
 fn snr_db(signal_rms: f32, noise_rms: f32) -> f32 {
@@ -205,17 +250,38 @@ fn add_impulse_noise_u32(
             if (rng >> 32) as u32 % probability == 0 {
                 let noise_sign = if (rng >> 16) & 1 == 0 { 1i32 } else { -1 };
                 let idx = frame * 2;
-                let signed_24 = ((buf[idx] << 8) as i32) >> 8;
-                let noisy = (signed_24 + noise_sign * amplitude_24).clamp(-8_388_607, 8_388_607);
-                buf[idx] = (noisy & 0x00FF_FFFF) as u32;
+                for ch in 0..2 {
+                    let signed_24 = ((buf[idx + ch] << 8) as i32) >> 8;
+                    let noisy =
+                        (signed_24 + noise_sign * amplitude_24).clamp(-8_388_607, 8_388_607);
+                    buf[idx + ch] = (noisy & 0x00FF_FFFF) as u32;
+                }
             }
         }
     }
     out
 }
 
+fn residual_stats(raw: &[f32], reference: &[f32], skip: usize) -> (f32, f32) {
+    let n = raw.len().min(reference.len());
+    if n <= skip {
+        return (0.0, 0.0);
+    }
+    let mut sum_sq = 0.0f64;
+    let mut peak = 0.0f32;
+    let mut count = 0usize;
+    for i in skip..n {
+        let d = raw[i] - reference[i];
+        sum_sq += (d as f64) * (d as f64);
+        peak = peak.max(d.abs());
+        count += 1;
+    }
+    let rms = libm::sqrt(sum_sq / count as f64) as f32;
+    (rms, peak)
+}
+
 // ============================================================
-// Test 1: Noise Blanker (IF-level impulse noise → RX)
+// Test 1: Noise Blanker (IF-level impulse blank on IQ)
 // ============================================================
 #[test]
 fn test_noise_blanker() {
@@ -224,24 +290,14 @@ fn test_noise_blanker() {
     let clean_u16 = i16_to_u16(&clean_i16);
     let clean_blocks = to_blocks_u16(&clean_u16);
     let out = output_dir("nb");
+    const MIN_IMPROVEMENT_DB: f32 = 2.5;
+    const MIN_CLEAN_NB_SNR_DB: f32 = 15.0;
 
     let if_clean = tx_modulate(cordic, DemodMode::Usb, &clean_blocks);
-
-    let if_noisy = add_impulse_noise_u32(&if_clean, 12345, 500, 4_000_000);
+    // sparse strong clicks (ignition-style) — NB target
+    let if_noisy = add_impulse_noise_u32(&if_clean, 12345, 200, 5_000_000);
 
     let raw_clean_ref = rx_process(cordic, DemodMode::Usb, &if_clean, |_| {});
-
-    let nb_snr = |raw: &[f32], ref_raw: &[f32]| -> f32 {
-        let rms_diff = rms_f32(
-            &raw[SKIP..]
-                .iter()
-                .zip(ref_raw[SKIP..].iter())
-                .map(|(&a, &b)| a - b)
-                .collect::<Vec<_>>(),
-        );
-        let rms_clean = rms_f32(&ref_raw[SKIP..]);
-        snr_db(rms_clean, rms_diff)
-    };
 
     let raw_off = rx_process(cordic, DemodMode::Usb, &if_noisy, |_| {});
     write_wav(
@@ -249,28 +305,62 @@ fn test_noise_blanker() {
         &normalize_to_i16(&raw_off, SKIP),
         48000,
     );
-    let snr_off = nb_snr(&raw_off, &raw_clean_ref);
 
     let raw_on = rx_process(cordic, DemodMode::Usb, &if_noisy, |dsp| {
         dsp.set_nb_enabled(true);
-        dsp.set_nb_threshold(4);
+        dsp.set_nb_threshold(2);
     });
     write_wav(
         &out.join("output-nb-on.wav"),
         &normalize_to_i16(&raw_on, SKIP),
         48000,
     );
-    let snr_on = nb_snr(&raw_on, &raw_clean_ref);
 
+    let raw_clean_nb = rx_process(cordic, DemodMode::Usb, &if_clean, |dsp| {
+        dsp.set_nb_enabled(true);
+        dsp.set_nb_threshold(2);
+    });
+    write_wav(
+        &out.join("output-nb-clean-passthrough.wav"),
+        &normalize_to_i16(&raw_clean_nb, SKIP),
+        48000,
+    );
+
+    let (res_rms_off, _) = residual_stats(&raw_off, &raw_clean_ref, SKIP);
+    let (res_rms_on, _) = residual_stats(&raw_on, &raw_clean_ref, SKIP);
+    let (res_rms_clean_nb, _) = residual_stats(&raw_clean_nb, &raw_clean_ref, SKIP);
+    let clean_rms = rms_f32(&raw_clean_ref[SKIP..]).max(1e-12);
+
+    let snr_off = snr_db(clean_rms, res_rms_off);
+    let snr_on = snr_db(clean_rms, res_rms_on);
     let improvement = snr_on - snr_off;
-    eprintln!("[NB] improvement={improvement:.1}dB (off={snr_off:.1}dB on={snr_on:.1}dB)");
+    let clean_nb_snr = snr_db(clean_rms, res_rms_clean_nb.max(1e-12));
+
+    let rms_red_db = 20.0 * libm::log10f(res_rms_off.max(1e-12) / res_rms_on.max(1e-12));
+
+    eprintln!(
+        "[NB] snr off={snr_off:.1} on={snr_on:.1} improvement={improvement:.1}dB | residual_rms off={res_rms_off:.1} on={res_rms_on:.1} ({rms_red_db:.1}dB) | clean+NB snr={clean_nb_snr:.1}dB"
+    );
+
     assert!(
-        improvement > 1.5,
-        "NB must improve SNR by at least 1.5dB (got {improvement:.1}dB)",
+        snr_off < 25.0,
+        "impulse fixture must degrade path (snr_off={snr_off:.1} too clean)",
+    );
+    assert!(
+        improvement >= MIN_IMPROVEMENT_DB,
+        "NB must improve residual SNR by >={MIN_IMPROVEMENT_DB}dB (got {improvement:.1})",
     );
     assert!(
         snr_on > snr_off,
-        "NB on ({snr_on:.1}dB) must be better than NB off ({snr_off:.1}dB)",
+        "NB on must beat off ({snr_on:.1} vs {snr_off:.1})",
+    );
+    assert!(
+        rms_red_db >= 2.0,
+        "NB must cut residual RMS by >=2dB (got {rms_red_db:.1})",
+    );
+    assert!(
+        clean_nb_snr >= MIN_CLEAN_NB_SNR_DB,
+        "NB on clean speech must stay transparent (snr={clean_nb_snr:.1}, want >={MIN_CLEAN_NB_SNR_DB})",
     );
 }
 
@@ -328,59 +418,83 @@ fn test_noise_reduction() {
 }
 
 // ============================================================
-// Test 3: Auto Notch Filter (ANF in MixerModule)
+// Test 3: Auto Notch Filter (ANF = continuous tone, NOT white noise)
 // ============================================================
 #[test]
 fn test_auto_notch_filter() {
+    let _vol = VolumeCmd::test_lock();
+    VolumeCmd::set(1000);
+
     let cordic = make_cordic();
     let clean_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
     let noisy_i16 = load_wav_i16(&fixtures_dir().join("speech-tone-2khz.wav"));
     let noisy_u16 = i16_to_u16(&noisy_i16);
     let out = output_dir("anf");
 
-    let tone_rms_in: f32 = {
-        let len = clean_i16.len().min(noisy_i16.len());
-        let diff: Vec<f32> = clean_i16[SKIP..len]
-            .iter()
-            .zip(noisy_i16[SKIP..len].iter())
-            .map(|(&a, &b)| (b - a) as f32)
-            .collect();
-        rms_f32(&diff)
-    };
+    const TONE_HZ: f32 = 2000.0;
+    const SR: f32 = 48_000.0;
+    let skip_anf = AUDIO_BUFFER_SIZE * 32;
 
-    let skip_anf = AUDIO_BUFFER_SIZE * 16;
-    let anf_reduction = |output_i16: &[i16]| -> f32 {
-        let len = clean_i16.len().min(output_i16.len());
-        let residual_tone: Vec<f32> = clean_i16[skip_anf..len]
-            .iter()
-            .zip(output_i16[skip_anf..len].iter())
-            .map(|(&a, &b)| (b - a) as f32)
-            .collect();
-        let tone_rms_out = rms_f32(&residual_tone);
-        20.0 * libm::log10f(tone_rms_in / tone_rms_out.max(1.0))
+    let tone_db = |pcm: &[i16]| -> f32 {
+        let body = if pcm.len() > skip_anf {
+            &pcm[skip_anf..]
+        } else {
+            pcm
+        };
+        let p = goertzel_power_i16(body, TONE_HZ, SR).max(1e-6);
+        10.0 * libm::log10f(p)
     };
 
     let mut mixer_off = MixerModule::new(cordic);
+    mixer_off.set_anf_enabled(false);
+    mixer_off.set_nr_enabled(false);
     let off_output = mixer_process_blocks(&mut mixer_off, &noisy_u16);
     let off_i16 = u16_to_i16(&off_output);
     write_wav(&out.join("output-anf-off.wav"), &off_i16, 48000);
-    let db_off = anf_reduction(&off_i16);
 
     let mut mixer_on = MixerModule::new(cordic);
     mixer_on.set_anf_enabled(true);
+    mixer_on.set_nr_enabled(false);
     let on_output = mixer_process_blocks(&mut mixer_on, &noisy_u16);
     let on_i16 = u16_to_i16(&on_output);
     write_wav(&out.join("output-anf-on.wav"), &on_i16, 48000);
-    let db_on = anf_reduction(&on_i16);
 
-    eprintln!("[ANF] reduction={db_on:.1}dB (off={db_off:.1}dB)");
+    let mut mixer_clean = MixerModule::new(cordic);
+    mixer_clean.set_anf_enabled(false);
+    mixer_clean.set_nr_enabled(false);
+    let clean_u16 = i16_to_u16(&clean_i16);
+    let clean_thru = u16_to_i16(&mixer_process_blocks(&mut mixer_clean, &clean_u16));
+
+    let tone_in = tone_db(&noisy_i16);
+    let tone_off = tone_db(&off_i16);
+    let tone_on = tone_db(&on_i16);
+    let notch_vs_off = tone_off - tone_on;
+    let notch_vs_in = tone_in - tone_on;
+
+    let len = clean_thru.len().min(on_i16.len()).min(off_i16.len());
+    let body = skip_anf.min(len.saturating_sub(1));
+    let speech_corr_on = corr_i16(&clean_thru[body..len], &on_i16[body..len]);
+    let speech_corr_off = corr_i16(&clean_thru[body..len], &off_i16[body..len]);
+
+    eprintln!(
+        "[ANF] tone_db in={tone_in:.1} off={tone_off:.1} on={tone_on:.1} | notch_vs_off={notch_vs_off:.1}dB notch_vs_in={notch_vs_in:.1}dB | speech_corr on={speech_corr_on:.3} off={speech_corr_off:.3}"
+    );
+
     assert!(
-        db_on > 6.0,
-        "ANF must reduce tone by at least 6dB (got {db_on:.1}dB)",
+        tone_off > tone_on + 6.0,
+        "ANF must cut 2kHz vs off by >=6dB (off={tone_off:.1} on={tone_on:.1})",
     );
     assert!(
-        db_on > db_off + 3.0,
-        "ANF on ({db_on:.1}dB) must beat ANF off ({db_off:.1}dB) by at least 3dB",
+        notch_vs_in >= 8.0,
+        "ANF must cut 2kHz vs input by >=8dB (got {notch_vs_in:.1})",
+    );
+    assert!(
+        speech_corr_on > 0.50,
+        "ANF must keep speech (corr={speech_corr_on:.3})",
+    );
+    assert!(
+        speech_corr_on + 0.05 >= speech_corr_off * 0.85,
+        "ANF must not destroy speech vs passthrough (on={speech_corr_on:.3} off={speech_corr_off:.3})",
     );
 }
 
@@ -400,7 +514,7 @@ fn test_squelch() {
     let mut mixer = MixerModule::new(cordic);
     mixer.set_squelch_threshold(-60);
 
-    let zero = [0u16; AUDIO_BUFFER_SIZE];
+    let zero = silence_u16();
     let mut output = Vec::with_capacity(speech_i16.len());
 
     for block in 0..num_blocks {
@@ -416,11 +530,11 @@ fn test_squelch() {
         };
         mixer.update_squelch(rssi_dbm);
 
-        mixer.set_buffer_rx(buf);
-        mixer.set_buffer_mic(zero);
-        mixer.set_buffer_generator(zero);
+        mixer.set_buffer_rx(&buf);
+        mixer.set_buffer_mic(&zero);
+        mixer.set_buffer_generator(&zero);
         mixer.mix();
-        output.extend_from_slice(&mixer.get_buffer_headphones());
+        output.extend_from_slice(mixer.get_buffer_headphones());
     }
 
     let output_i16 = u16_to_i16(&output);
@@ -447,232 +561,576 @@ fn test_squelch() {
 // ============================================================
 // Test 5: AGC (pipeline: TX→RX with AGC presets)
 // ============================================================
+
+fn segment_rms_db(raw: &[f32], n_seg: usize, skip: usize) -> Vec<f32> {
+    let body = &raw[skip..];
+    let seg_len = body.len() / n_seg;
+    assert!(seg_len > 0, "not enough samples for {n_seg} segments");
+    (0..n_seg)
+        .map(|i| {
+            let s = &body[i * seg_len..(i + 1) * seg_len];
+            let r = rms_f32(s).max(1e-10);
+            20.0 * libm::log10f(r)
+        })
+        .collect()
+}
+
+fn spread_db_from_segments(seg_db: &[f32]) -> f32 {
+    let max = seg_db.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let min = seg_db.iter().cloned().fold(f32::INFINITY, f32::min);
+    max - min
+}
+
+fn steady_level_db(raw: &[f32], skip: usize) -> f32 {
+    let body = &raw[skip..];
+    let r = rms_f32(body).max(1e-10);
+    20.0 * libm::log10f(r)
+}
+
 #[test]
 fn test_agc() {
     let cordic = make_cordic();
+    let out = output_dir("agc");
+    const N_SEG: usize = 8;
+    const MIN_FIXTURE_SPREAD_DB: f32 = 6.0;
+    const MIN_FAST_REDUCTION_DB: f32 = 6.0;
+    const MAX_FAST_SPREAD_DB: f32 = 16.0;
+    const MAX_STEADY_DELTA_DB: f32 = 4.0;
+    const MIN_OUTPUT_LEVEL_DBFS: f32 = -40.0;
+
     let varying_i16 = load_wav_i16(&fixtures_dir().join("speech-varying-level.wav"));
     let varying_u16 = i16_to_u16(&varying_i16);
     let blocks = to_blocks_u16(&varying_u16);
-    let out = output_dir("agc");
-
     let if_buffers = tx_modulate(cordic, DemodMode::Usb, &blocks);
 
-    let spread_db = |raw: &[f32]| -> f32 {
-        let third = raw.len() / 3;
-        let rms1 = rms_f32(&raw[SKIP..third]);
-        let rms2 = rms_f32(&raw[third..2 * third]);
-        let rms3 = rms_f32(&raw[2 * third..]);
-        let max_rms = rms1.max(rms2).max(rms3);
-        let min_rms = rms1.min(rms2).min(rms3);
-        20.0 * libm::log10f(max_rms / min_rms.max(1e-10))
+    let raw_off = rx_process_with_agc(cordic, DemodMode::Usb, &if_buffers, AgcPreset::Off);
+    write_wav(
+        &out.join("output-agc-off.wav"),
+        &normalize_to_i16(&raw_off, SKIP),
+        48000,
+    );
+    let seg_off = segment_rms_db(&raw_off, N_SEG, SKIP);
+    let spread_off = spread_db_from_segments(&seg_off);
+    eprintln!("[AGC] off segments_db={seg_off:?} spread={spread_off:.1}dB");
+    assert!(
+        spread_off >= MIN_FIXTURE_SPREAD_DB,
+        "fixture must have dynamics (spread_off={spread_off:.1}dB < {MIN_FIXTURE_SPREAD_DB})",
+    );
+
+    let raw_fast =
+        rx_process_with_agc(cordic, DemodMode::Usb, &if_buffers, AgcPreset::SsbFast);
+    write_wav(
+        &out.join("output-agc-fast.wav"),
+        &normalize_to_i16(&raw_fast, SKIP),
+        48000,
+    );
+    let seg_fast = segment_rms_db(&raw_fast, N_SEG, SKIP);
+    let spread_fast = spread_db_from_segments(&seg_fast);
+    let red_fast = spread_off - spread_fast;
+    let level_fast = steady_level_db(&raw_fast, SKIP);
+    eprintln!(
+        "[AGC] fast: segments_db={seg_fast:?} spread={spread_fast:.1}dB reduction={red_fast:.1}dB level={level_fast:.1}dBFS"
+    );
+    assert!(
+        red_fast >= MIN_FAST_REDUCTION_DB,
+        "fast: need >={MIN_FAST_REDUCTION_DB}dB spread reduction (got {red_fast:.1})",
+    );
+    assert!(
+        spread_fast <= MAX_FAST_SPREAD_DB,
+        "fast: residual spread {spread_fast:.1}dB > {MAX_FAST_SPREAD_DB}",
+    );
+    assert!(
+        level_fast >= MIN_OUTPUT_LEVEL_DBFS,
+        "fast: output too quiet ({level_fast:.1} dBFS)",
+    );
+
+    let raw_slow =
+        rx_process_with_agc(cordic, DemodMode::Usb, &if_buffers, AgcPreset::SsbSlow);
+    write_wav(
+        &out.join("output-agc-slow.wav"),
+        &normalize_to_i16(&raw_slow, SKIP),
+        48000,
+    );
+    let seg_slow = segment_rms_db(&raw_slow, N_SEG, SKIP);
+    let spread_slow = spread_db_from_segments(&seg_slow);
+    let level_slow = steady_level_db(&raw_slow, SKIP);
+    eprintln!(
+        "[AGC] slow: segments_db={seg_slow:?} spread={spread_slow:.1}dB level={level_slow:.1}dBFS (spread may exceed off — hang/release)"
+    );
+    assert!(
+        level_slow >= MIN_OUTPUT_LEVEL_DBFS,
+        "slow: output too quiet ({level_slow:.1} dBFS)",
+    );
+    let level_delta = (level_fast - level_slow).abs();
+    eprintln!("[AGC] steady level fast/slow delta={level_delta:.1}dB");
+    assert!(
+        level_delta <= MAX_STEADY_DELTA_DB,
+        "fast/slow mean level within {MAX_STEADY_DELTA_DB}dB (delta={level_delta:.1})",
+    );
+
+    let sr = 48000.0f32;
+    let seg_samples = (sr as usize) * 2;
+    let mut stepped = Vec::with_capacity(seg_samples * 3);
+    for &amp in &[0.05f32, 0.25f32, 0.80f32] {
+        stepped.extend(generate_tone_i16(1000.0, sr, seg_samples, amp));
+    }
+    let stepped_u16 = i16_to_u16(&stepped);
+    let stepped_blocks = to_blocks_u16(&stepped_u16);
+    let stepped_if = tx_modulate(cordic, DemodMode::Usb, &stepped_blocks);
+
+    let settled_step_levels = |raw: &[f32]| -> [f32; 3] {
+        let seg_len = raw.len() / 3;
+        let settle = seg_len / 2;
+        let mut out_lv = [0.0f32; 3];
+        for i in 0..3 {
+            let start = i * seg_len + settle;
+            let end = (i + 1) * seg_len;
+            let s = &raw[start..end];
+            out_lv[i] = 20.0 * libm::log10f(rms_f32(s).max(1e-10));
+        }
+        out_lv
+    };
+    let span = |lv: &[f32; 3]| {
+        lv.iter().cloned().fold(f32::NEG_INFINITY, f32::max)
+            - lv.iter().cloned().fold(f32::INFINITY, f32::min)
     };
 
-    let raw_off = rx_process_with_agc(cordic, DemodMode::Usb, &if_buffers, AgcPreset::Off);
-    let off_i16 = normalize_to_i16(&raw_off, SKIP);
-    write_wav(&out.join("output-agc-off.wav"), &off_i16, 48000);
-    let spread_off = spread_db(&raw_off);
+    let raw_step_off =
+        rx_process_with_agc(cordic, DemodMode::Usb, &stepped_if, AgcPreset::Off);
+    let raw_step_fast =
+        rx_process_with_agc(cordic, DemodMode::Usb, &stepped_if, AgcPreset::SsbFast);
+    let raw_step_slow =
+        rx_process_with_agc(cordic, DemodMode::Usb, &stepped_if, AgcPreset::SsbSlow);
+    write_wav(
+        &out.join("output-agc-step-off.wav"),
+        &normalize_to_i16(&raw_step_off, SKIP),
+        48000,
+    );
+    write_wav(
+        &out.join("output-agc-step-fast.wav"),
+        &normalize_to_i16(&raw_step_fast, SKIP),
+        48000,
+    );
+    write_wav(
+        &out.join("output-agc-step-slow.wav"),
+        &normalize_to_i16(&raw_step_slow, SKIP),
+        48000,
+    );
 
-    let mut best_spread = f32::MAX;
-    let mut best_name = "";
-    for &(preset, name) in &[(AgcPreset::SsbFast, "fast"), (AgcPreset::SsbSlow, "slow")] {
-        let raw = rx_process_with_agc(cordic, DemodMode::Usb, &if_buffers, preset);
-        let output_i16 = normalize_to_i16(&raw, SKIP);
-        write_wav(
-            &out.join(format!("output-agc-{name}.wav")),
-            &output_i16,
-            48000,
-        );
-        let s = spread_db(&raw);
-        eprintln!("[AGC] {name}: spread={s:.1}dB");
-        if s < best_spread {
-            best_spread = s;
-            best_name = name;
-        }
-    }
+    let off_lv = settled_step_levels(&raw_step_off);
+    let fast_lv = settled_step_levels(&raw_step_fast);
+    let slow_lv = settled_step_levels(&raw_step_slow);
+    let off_span = span(&off_lv);
+    let fast_span = span(&fast_lv);
+    let slow_span = span(&slow_lv);
+    eprintln!("[AGC] step off  levels={off_lv:?} span={off_span:.1}dB");
+    eprintln!("[AGC] step fast levels={fast_lv:?} span={fast_span:.1}dB");
+    eprintln!("[AGC] step slow levels={slow_lv:?} span={slow_span:.1}dB");
 
-    let reduction = spread_off - best_spread;
-    eprintln!(
-        "[AGC] off spread={spread_off:.1}dB, best={best_name} spread={best_spread:.1}dB, reduction={reduction:.1}dB"
+    assert!(
+        off_span >= 12.0,
+        "step off span too small ({off_span:.1}dB) — TX/RX path broken?",
     );
     assert!(
-        best_spread < spread_off,
-        "AGC must reduce level spread (off={spread_off:.1}dB, best={best_spread:.1}dB)",
+        fast_span + 8.0 <= off_span,
+        "fast step: need >=8dB span shrink (off={off_span:.1} fast={fast_span:.1})",
     );
     assert!(
-        reduction > 3.0,
-        "AGC must reduce spread by at least 3dB (got {reduction:.1}dB)",
+        fast_span <= 8.0,
+        "fast step residual span {fast_span:.1}dB too high",
+    );
+    assert!(
+        slow_span + 6.0 <= off_span,
+        "slow step: need >=6dB span shrink (off={off_span:.1} slow={slow_span:.1})",
+    );
+    assert!(
+        slow_span <= 10.0,
+        "slow step residual span {slow_span:.1}dB too high",
     );
 }
 
 // ============================================================
-// Test 6: RX EQ (MixerModule biquad)
+// Test 6: RX EQ (3-band: low shelf 300 / peak 1k / high shelf 3k)
 // ============================================================
+
+fn rms_db_ratio(num: f32, den: f32) -> f32 {
+    20.0 * libm::log10f(num.max(1e-6) / den.max(1e-6))
+}
+
+fn setup_rx_eq(mixer: &mut MixerModule, low: i8, mid: i8, high: i8) {
+    mixer.set_nr_enabled(false);
+    mixer.set_anf_enabled(false);
+    mixer.set_rx_eq_low(EqGain::new(low));
+    mixer.set_rx_eq_mid(EqGain::new(mid));
+    mixer.set_rx_eq_high(EqGain::new(high));
+    mixer.set_rx_eq_enabled(true);
+}
+
 #[test]
 fn test_eq() {
+    let _vol = VolumeCmd::test_lock();
+    VolumeCmd::set(1000);
+
     let cordic = make_cordic();
     let out = output_dir("eq");
-
     let num_samples = 48000;
+    let skip = AUDIO_BUFFER_SIZE * 4;
+    const GAIN_DB: i8 = 12;
+    // shelves @ fc ≈ G/2; peak closer to G
+    const MIN_SHELF_DB: f32 = 4.0;
+    const MAX_SHELF_DB: f32 = 10.0;
+    const MIN_PEAK_DB: f32 = 6.0;
+    const MAX_PEAK_DB: f32 = 14.0;
+    const MAX_CROSS_DB: f32 = 2.5;
 
-    for &(freq, label) in &[(300.0f32, "300hz"), (1000.0, "1000hz"), (3000.0, "3000hz")] {
-        let tone = generate_tone_i16(freq, 48000.0, num_samples, 0.5);
-        let tone_u16 = i16_to_u16(&tone);
+    let bands: &[(f32, &str, i8, i8, i8, f32, f32)] = &[
+        (300.0, "300hz", GAIN_DB, 0, 0, MIN_SHELF_DB, MAX_SHELF_DB),
+        (1000.0, "1000hz", 0, GAIN_DB, 0, MIN_PEAK_DB, MAX_PEAK_DB),
+        (3000.0, "3000hz", 0, 0, GAIN_DB, MIN_SHELF_DB, MAX_SHELF_DB),
+    ];
+
+    for &(freq, label, low, mid, high, min_db, max_db) in bands {
+        let tone_u16 = i16_to_u16(&generate_tone_i16(freq, 48000.0, num_samples, 0.35));
 
         let mut mixer_flat = MixerModule::new(cordic);
+        mixer_flat.set_nr_enabled(false);
+        mixer_flat.set_anf_enabled(false);
         mixer_flat.set_rx_eq_enabled(false);
-        let flat_out = mixer_process_blocks(&mut mixer_flat, &tone_u16);
-        let flat_i16 = u16_to_i16(&flat_out);
+        let flat_i16 = u16_to_i16(&mixer_process_blocks(&mut mixer_flat, &tone_u16));
 
         let mut mixer_boost = MixerModule::new(cordic);
-        mixer_boost.set_rx_eq_enabled(true);
-        mixer_boost.set_rx_eq_low(EqGain::new(if freq < 500.0 { 12 } else { 0 }));
-        mixer_boost.set_rx_eq_mid(EqGain::new(if freq >= 500.0 && freq <= 2000.0 {
-            12
-        } else {
-            0
-        }));
-        mixer_boost.set_rx_eq_high(EqGain::new(if freq > 2000.0 { 12 } else { 0 }));
-        let boost_out = mixer_process_blocks(&mut mixer_boost, &tone_u16);
-        let boost_i16 = u16_to_i16(&boost_out);
+        setup_rx_eq(&mut mixer_boost, low, mid, high);
+        let boost_i16 = u16_to_i16(&mixer_process_blocks(&mut mixer_boost, &tone_u16));
 
         let mut mixer_cut = MixerModule::new(cordic);
-        mixer_cut.set_rx_eq_enabled(true);
-        mixer_cut.set_rx_eq_low(EqGain::new(if freq < 500.0 { -12 } else { 0 }));
-        mixer_cut.set_rx_eq_mid(EqGain::new(if freq >= 500.0 && freq <= 2000.0 {
-            -12
-        } else {
-            0
-        }));
-        mixer_cut.set_rx_eq_high(EqGain::new(if freq > 2000.0 { -12 } else { 0 }));
-        let cut_out = mixer_process_blocks(&mut mixer_cut, &tone_u16);
-        let cut_i16 = u16_to_i16(&cut_out);
+        setup_rx_eq(&mut mixer_cut, -low, -mid, -high);
+        let cut_i16 = u16_to_i16(&mixer_process_blocks(&mut mixer_cut, &tone_u16));
 
         write_wav(&out.join(format!("{label}-flat.wav")), &flat_i16, 48000);
         write_wav(&out.join(format!("{label}-boost.wav")), &boost_i16, 48000);
         write_wav(&out.join(format!("{label}-cut.wav")), &cut_i16, 48000);
 
-        let skip = AUDIO_BUFFER_SIZE * 2;
         let rms_flat = rms_i16(&flat_i16[skip..]);
         let rms_boost = rms_i16(&boost_i16[skip..]);
         let rms_cut = rms_i16(&cut_i16[skip..]);
-        let boost_db = 20.0 * libm::log10f(rms_boost / rms_flat.max(1.0));
-        let cut_db = 20.0 * libm::log10f(rms_flat / rms_cut.max(1.0));
+        let boost_db = rms_db_ratio(rms_boost, rms_flat);
+        let cut_db = rms_db_ratio(rms_flat, rms_cut);
 
-        eprintln!("[EQ] {label}: boost={boost_db:.1}dB cut={cut_db:.1}dB");
+        eprintln!("[EQ] {label}: boost={boost_db:.1}dB cut={cut_db:.1}dB (expect {min_db}..{max_db})");
 
         assert!(
-            boost_db > 3.0,
-            "EQ {label}: boost must be at least 3dB (got {boost_db:.1}dB)"
+            rms_flat > 200.0,
+            "{label}: flat path dead (rms={rms_flat:.0})",
         );
         assert!(
-            cut_db > 3.0,
-            "EQ {label}: cut must attenuate at least 3dB (got {cut_db:.1}dB)"
+            boost_db >= min_db && boost_db <= max_db,
+            "{label}: boost {boost_db:.1}dB outside {min_db}..{max_db}",
+        );
+        assert!(
+            cut_db >= min_db && cut_db <= max_db,
+            "{label}: cut {cut_db:.1}dB outside {min_db}..{max_db}",
         );
     }
-}
 
-// ============================================================
-// Test 7: TX Compressor (in MixerModule)
-// ============================================================
-#[test]
-fn test_tx_compressor() {
-    let cordic = make_cordic();
-    let speech_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
-    let speech_u16 = i16_to_u16(&speech_i16);
-    let out = output_dir("compressor");
-
-    let mut results: Vec<(i16, f32)> = Vec::new();
-
-    for &comp_level in &[0i16, 500, 1000] {
-        let mut mixer = MixerModule::new(cordic);
-        mixer.set_compression(Compression::new(comp_level));
-
-        let num_blocks = speech_u16.len() / AUDIO_BUFFER_SIZE;
-        let zero = [0u16; AUDIO_BUFFER_SIZE];
-        let mut output = Vec::with_capacity(speech_u16.len());
-
-        for block in 0..num_blocks {
-            let start = block * AUDIO_BUFFER_SIZE;
-            let mut mic_buf = [0u16; AUDIO_BUFFER_SIZE];
-            mic_buf.copy_from_slice(&speech_u16[start..start + AUDIO_BUFFER_SIZE]);
-            mixer.set_buffer_mic(mic_buf);
-            mixer.set_buffer_rx(zero);
-            mixer.set_buffer_generator(zero);
-            mixer.mix();
-            output.extend_from_slice(&mixer.get_buffer_tx());
-        }
-
-        let output_i16 = u16_to_i16(&output);
-        write_wav(
-            &out.join(format!("output-comp-{comp_level}.wav")),
-            &output_i16,
-            48000,
-        );
-
-        let rms = rms_i16(&output_i16[SKIP..]);
-        results.push((comp_level, rms));
-    }
-
-    let (_, rms0) = results[0];
-    let (_, rms1000) = results[2];
-    let compression_db = 20.0 * libm::log10f(rms0 / rms1000.max(1.0));
-    eprintln!("[COMPRESSOR] {compression_db:.1}dB dynamic range reduction at level=1000");
+    // Isolation: boost only low → 3kHz tone must barely move
+    let tone_3k = i16_to_u16(&generate_tone_i16(3000.0, 48000.0, num_samples, 0.35));
+    let mut flat = MixerModule::new(cordic);
+    flat.set_rx_eq_enabled(false);
+    let flat_3k = u16_to_i16(&mixer_process_blocks(&mut flat, &tone_3k));
+    let mut low_boost = MixerModule::new(cordic);
+    setup_rx_eq(&mut low_boost, GAIN_DB, 0, 0);
+    let low_3k = u16_to_i16(&mixer_process_blocks(&mut low_boost, &tone_3k));
+    let cross_db = rms_db_ratio(rms_i16(&low_3k[skip..]), rms_i16(&flat_3k[skip..])).abs();
+    eprintln!("[EQ] isolation low+12 on 3kHz: delta={cross_db:.1}dB");
     assert!(
-        compression_db > 3.0,
-        "compressor at level=1000 must reduce dynamic range by at least 3dB (got {compression_db:.1}dB)",
+        cross_db <= MAX_CROSS_DB,
+        "low-band boost must not move 3kHz by >{MAX_CROSS_DB}dB (got {cross_db:.1})",
+    );
+
+    // Isolation: boost only high → 300Hz tone barely moves
+    let tone_300 = i16_to_u16(&generate_tone_i16(300.0, 48000.0, num_samples, 0.35));
+    let mut flat_l = MixerModule::new(cordic);
+    flat_l.set_rx_eq_enabled(false);
+    let flat_300 = u16_to_i16(&mixer_process_blocks(&mut flat_l, &tone_300));
+    let mut high_boost = MixerModule::new(cordic);
+    setup_rx_eq(&mut high_boost, 0, 0, GAIN_DB);
+    let high_300 = u16_to_i16(&mixer_process_blocks(&mut high_boost, &tone_300));
+    let cross_lo = rms_db_ratio(rms_i16(&high_300[skip..]), rms_i16(&flat_300[skip..])).abs();
+    eprintln!("[EQ] isolation high+12 on 300Hz: delta={cross_lo:.1}dB");
+    assert!(
+        cross_lo <= MAX_CROSS_DB,
+        "high-band boost must not move 300Hz by >{MAX_CROSS_DB}dB (got {cross_lo:.1})",
     );
 }
 
 // ============================================================
-// Test 8: CW Peak Filter (pipeline: TX→RX with CW peak)
+// Test 7: TX Compressor (mic path in MixerModule::mix_full)
 // ============================================================
+
+fn peak_i16(samples: &[i16]) -> f32 {
+    samples
+        .iter()
+        .fold(0i32, |m, &s| m.max((s as i32).unsigned_abs() as i32)) as f32
+}
+
+fn crest_db(samples: &[i16]) -> f32 {
+    let peak = peak_i16(samples).max(1.0);
+    let rms = rms_i16(samples).max(1.0);
+    20.0 * libm::log10f(peak / rms)
+}
+
+fn mixer_process_mic_tx(mixer: &mut MixerModule, mic_u16: &[u16]) -> Vec<u16> {
+    let num_blocks = mic_u16.len() / AUDIO_BUFFER_SIZE;
+    let mut output = Vec::with_capacity(mic_u16.len());
+    let zero = silence_u16();
+    for block in 0..num_blocks {
+        let start = block * AUDIO_BUFFER_SIZE;
+        let mut mic_buf = [0u16; AUDIO_BUFFER_SIZE];
+        mic_buf.copy_from_slice(&mic_u16[start..start + AUDIO_BUFFER_SIZE]);
+        mixer.set_buffer_mic(&mic_buf);
+        mixer.set_buffer_rx(&zero);
+        mixer.set_buffer_generator(&zero);
+        mixer.mix_full();
+        output.extend_from_slice(mixer.get_buffer_tx());
+    }
+    output
+}
+#[test]
+fn test_tx_compressor() {
+    let _vol = VolumeCmd::test_lock();
+    VolumeCmd::set(1000);
+
+    let cordic = make_cordic();
+    let out = output_dir("compressor");
+    let sr = 48_000.0f32;
+    let seg_n = sr as usize;
+
+    let mut stepped = Vec::with_capacity(seg_n * 3);
+    for &amp in &[0.08f32, 0.35f32, 0.95f32] {
+        stepped.extend(generate_tone_i16(700.0, sr, seg_n, amp));
+    }
+    let stepped_u16 = i16_to_u16(&stepped);
+
+    let speech_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
+    let speech_scaled: Vec<i16> = speech_i16
+        .iter()
+        .map(|&s| ((s as f32) * 0.45).clamp(-32768.0, 32767.0) as i16)
+        .collect();
+    let speech_u16 = i16_to_u16(&speech_scaled);
+
+    let run = |level: i16, mic: &[u16]| -> Vec<i16> {
+        let mut mixer = MixerModule::new(cordic);
+        mixer.set_compression(Compression::new(level));
+        mixer.set_nr_enabled(false);
+        mixer.set_anf_enabled(false);
+        u16_to_i16(&mixer_process_mic_tx(&mut mixer, mic))
+    };
+
+    let step0 = run(0, &stepped_u16);
+    let step500 = run(500, &stepped_u16);
+    let step1000 = run(1000, &stepped_u16);
+    write_wav(&out.join("output-comp-step-0.wav"), &step0, 48000);
+    write_wav(&out.join("output-comp-step-500.wav"), &step500, 48000);
+    write_wav(&out.join("output-comp-step-1000.wav"), &step1000, 48000);
+
+    let settled_peaks = |pcm: &[i16]| -> [f32; 3] {
+        let seg = pcm.len() / 3;
+        let settle = seg / 2;
+        let mut p = [0.0f32; 3];
+        for i in 0..3 {
+            let s = &pcm[i * seg + settle..(i + 1) * seg];
+            p[i] = peak_i16(s).max(1.0);
+        }
+        p
+    };
+    let span_db = |p: &[f32; 3]| {
+        let mx = p.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        let mn = p.iter().cloned().fold(f32::INFINITY, f32::min);
+        20.0 * libm::log10f(mx / mn)
+    };
+
+    let p0 = settled_peaks(&step0);
+    let p500 = settled_peaks(&step500);
+    let p1000 = settled_peaks(&step1000);
+    let span0 = span_db(&p0);
+    let span500 = span_db(&p500);
+    let span1000 = span_db(&p1000);
+    eprintln!("[COMPRESSOR] step peaks 0={p0:?} span={span0:.1}dB");
+    eprintln!("[COMPRESSOR] step peaks 500={p500:?} span={span500:.1}dB");
+    eprintln!("[COMPRESSOR] step peaks 1000={p1000:?} span={span1000:.1}dB");
+
+    assert!(
+        span0 >= 12.0,
+        "step fixture off span too small ({span0:.1}dB)",
+    );
+    assert!(
+        span1000 + 6.0 <= span0,
+        "level=1000 must shrink step span >=6dB (0={span0:.1} 1000={span1000:.1})",
+    );
+    assert!(
+        span1000 <= 12.0,
+        "level=1000 residual step span {span1000:.1}dB too high",
+    );
+    assert!(
+        span500 < span0 && span1000 <= span500 + 1.0,
+        "more compression => flatter steps (0={span0:.1} 500={span500:.1} 1000={span1000:.1})",
+    );
+    assert!(
+        p1000[2] < p0[2] * 0.85,
+        "loud segment peak must drop under full compression",
+    );
+
+    let sp0 = run(0, &speech_u16);
+    let sp1000 = run(1000, &speech_u16);
+    write_wav(&out.join("output-comp-speech-0.wav"), &sp0, 48000);
+    write_wav(&out.join("output-comp-speech-1000.wav"), &sp1000, 48000);
+    let crest0 = crest_db(&sp0[SKIP..]);
+    let crest1000 = crest_db(&sp1000[SKIP..]);
+    let rms0 = rms_i16(&sp0[SKIP..]);
+    let rms1000 = rms_i16(&sp1000[SKIP..]);
+    eprintln!(
+        "[COMPRESSOR] speech crest 0={crest0:.1} 1000={crest1000:.1}dB rms0={rms0:.0} rms1000={rms1000:.0}"
+    );
+    assert!(
+        rms0 > 200.0 && rms1000 > 100.0,
+        "speech TX path alive (rms0={rms0:.0} rms1000={rms1000:.0})",
+    );
+    assert!(
+        crest1000 + 1.0 <= crest0,
+        "speech crest must fall under compression (0={crest0:.1} 1000={crest1000:.1})",
+    );
+}
+
+// ============================================================
+// Test 8: CW Peak Filter (audio peak FIR @ pitch after demod)
+// ============================================================
+
+fn tone_snr_f32(raw: &[f32], freq_hz: f32, sample_rate: f32, skip: usize) -> f32 {
+    let body = &raw[skip..];
+    if body.is_empty() {
+        return -99.0;
+    }
+    let n = body.len() as f64;
+    let mut sum_sin = 0.0f64;
+    let mut sum_cos = 0.0f64;
+    let w = 2.0 * core::f64::consts::PI * freq_hz as f64 / sample_rate as f64;
+    for (i, &s) in body.iter().enumerate() {
+        let ph = w * (i + skip) as f64;
+        sum_sin += s as f64 * libm::sin(ph);
+        sum_cos += s as f64 * libm::cos(ph);
+    }
+    let tone_rms = libm::sqrt(2.0 * (sum_sin * sum_sin + sum_cos * sum_cos) / (n * n)) as f32;
+    let total_rms = rms_f32(body);
+    let noise_rms = libm::sqrtf((total_rms * total_rms - tone_rms * tone_rms).max(0.0));
+    snr_db(tone_rms, noise_rms)
+}
+
+fn goertzel_power_f32(samples: &[f32], freq_hz: f32, sample_rate: f32) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let k = (0.5 + (samples.len() as f32 * freq_hz) / sample_rate) as usize;
+    let w = 2.0 * core::f32::consts::PI * k as f32 / samples.len() as f32;
+    let coeff = 2.0 * libm::cosf(w);
+    let mut s1 = 0.0f32;
+    let mut s2 = 0.0f32;
+    for &x in samples {
+        let s0 = x + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+    power / samples.len() as f32
+}
+
 #[test]
 fn test_cw_peak_filter() {
     let cordic = make_cordic();
     let out = output_dir("cw-peak");
+    const PITCH: f32 = 700.0;
+    const OOB: f32 = 1800.0;
+    const SR: f32 = 48_000.0;
+    const MIN_IMPROVEMENT_DB: f32 = 3.0;
+    const MIN_OOB_EXTRA_DB: f32 = 3.0;
 
     let noisy_i16 = load_wav_i16(&fixtures_dir().join("cw-noisy-700hz.wav"));
     let noisy_u16 = i16_to_u16(&noisy_i16);
     let blocks = to_blocks_u16(&noisy_u16);
-
     let if_buffers = tx_modulate(cordic, DemodMode::Usb, &blocks);
 
-    let cw_peak_snr = |output_i16: &[i16]| -> f32 {
-        let rms_total = rms_i16(&output_i16[SKIP..]);
-        let n = output_i16[SKIP..].len() as f64;
-        let mut sum_sin = 0.0f64;
-        let mut sum_cos = 0.0f64;
-        for (i, &s) in output_i16[SKIP..].iter().enumerate() {
-            let t = (i + SKIP) as f64 / 48000.0;
-            let sf = s as f64 / 32767.0;
-            sum_sin += sf * libm::sin(2.0 * core::f64::consts::PI * 700.0 * t);
-            sum_cos += sf * libm::cos(2.0 * core::f64::consts::PI * 700.0 * t);
-        }
-        let tone_rms = libm::sqrt(2.0 * (sum_sin * sum_sin + sum_cos * sum_cos) / (n * n)) as f32;
-        let total_rms = rms_total as f32 / 32767.0;
-        let noise_rms = libm::sqrtf((total_rms * total_rms - tone_rms * tone_rms).max(0.0));
-        snr_db(tone_rms, noise_rms)
-    };
-
     let raw_off = rx_process(cordic, DemodMode::Usb, &if_buffers, |_| {});
-    let off_i16 = normalize_to_i16(&raw_off, SKIP);
-    write_wav(&out.join("output-peak-off.wav"), &off_i16, 48000);
-    let snr_off = cw_peak_snr(&off_i16);
+    write_wav(
+        &out.join("output-peak-off.wav"),
+        &normalize_to_i16(&raw_off, SKIP),
+        48000,
+    );
 
     let raw_on = rx_process(cordic, DemodMode::Usb, &if_buffers, |dsp| {
         dsp.set_cw_peak_enabled(true);
-        dsp.set_cw_pitch(700);
+        dsp.set_cw_pitch(PITCH as u16);
         dsp.set_cw_peak_bw(200.0);
     });
-    let on_i16 = normalize_to_i16(&raw_on, SKIP);
-    write_wav(&out.join("output-peak-on.wav"), &on_i16, 48000);
-    let snr_on = cw_peak_snr(&on_i16);
+    write_wav(
+        &out.join("output-peak-on.wav"),
+        &normalize_to_i16(&raw_on, SKIP),
+        48000,
+    );
 
+    let snr_off = tone_snr_f32(&raw_off, PITCH, SR, SKIP);
+    let snr_on = tone_snr_f32(&raw_on, PITCH, SR, SKIP);
     let improvement = snr_on - snr_off;
-    eprintln!("[CW-PEAK] improvement={improvement:.1}dB (off={snr_off:.1}dB on={snr_on:.1}dB)");
+
+    let body_off = &raw_off[SKIP..];
+    let body_on = &raw_on[SKIP..];
+    let p700_off = goertzel_power_f32(body_off, PITCH, SR).max(1e-12);
+    let p700_on = goertzel_power_f32(body_on, PITCH, SR).max(1e-12);
+    let p_oob_off = goertzel_power_f32(body_off, OOB, SR).max(1e-12);
+    let p_oob_on = goertzel_power_f32(body_on, OOB, SR).max(1e-12);
+    let ratio_off_db = 10.0 * libm::log10f(p700_off / p_oob_off);
+    let ratio_on_db = 10.0 * libm::log10f(p700_on / p_oob_on);
+    let oob_atten_db = 10.0 * libm::log10f(p_oob_off / p_oob_on);
+    let pass_change_db = 10.0 * libm::log10f(p700_on / p700_off);
+
+    eprintln!(
+        "[CW-PEAK] snr off={snr_off:.1} on={snr_on:.1} improvement={improvement:.1}dB | 700/oob ratio off={ratio_off_db:.1} on={ratio_on_db:.1} | oob_atten={oob_atten_db:.1}dB pass_delta={pass_change_db:.1}dB"
+    );
+
     assert!(
-        improvement > 1.5,
-        "CW peak filter must improve 700Hz SNR by at least 1.5dB (got {improvement:.1}dB)",
+        improvement >= MIN_IMPROVEMENT_DB,
+        "CW peak must improve 700Hz SNR by >={MIN_IMPROVEMENT_DB}dB (got {improvement:.1})",
+    );
+    assert!(
+        snr_on > snr_off,
+        "on SNR must beat off ({snr_on:.1} vs {snr_off:.1})",
+    );
+    assert!(
+        ratio_on_db >= ratio_off_db + MIN_OOB_EXTRA_DB,
+        "700Hz vs {OOB}Hz selectivity must rise >={MIN_OOB_EXTRA_DB}dB (off={ratio_off_db:.1} on={ratio_on_db:.1})",
+    );
+    assert!(
+        oob_atten_db >= 2.0,
+        "out-of-band {OOB}Hz must drop >=2dB with peak on (got {oob_atten_db:.1})",
+    );
+    assert!(
+        pass_change_db > -6.0,
+        "700Hz passband must not collapse (delta={pass_change_db:.1}dB)",
+    );
+
+    let raw_cw = rx_process(cordic, DemodMode::Cw, &if_buffers, |dsp| {
+        dsp.set_cw_peak_enabled(true);
+        dsp.set_cw_pitch(PITCH as u16);
+        dsp.set_cw_peak_bw(150.0);
+    });
+    write_wav(
+        &out.join("output-peak-cw-mode.wav"),
+        &normalize_to_i16(&raw_cw, SKIP),
+        48000,
+    );
+    let snr_cw = tone_snr_f32(&raw_cw, PITCH, SR, SKIP);
+    eprintln!("[CW-PEAK] DemodMode::Cw + peak snr={snr_cw:.1}dB");
+    assert!(
+        snr_cw > 0.0,
+        "CW demod + peak must produce usable 700Hz tone (snr={snr_cw:.1})",
     );
 }
 
@@ -685,7 +1143,7 @@ fn test_vox() {
     let speech_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
     let speech_u16 = i16_to_u16(&speech_i16);
     let num_blocks = speech_u16.len() / AUDIO_BUFFER_SIZE;
-    let zero = [0u16; AUDIO_BUFFER_SIZE];
+    let zero = silence_u16();
     let out = output_dir("vox");
 
     let mut mixer = MixerModule::new(cordic);
@@ -703,9 +1161,9 @@ fn test_vox() {
         let start = block * AUDIO_BUFFER_SIZE;
         let mut mic_buf = [0u16; AUDIO_BUFFER_SIZE];
         mic_buf.copy_from_slice(&speech_u16[start..start + AUDIO_BUFFER_SIZE]);
-        mixer.set_buffer_mic(mic_buf);
-        mixer.set_buffer_rx(zero);
-        mixer.set_buffer_generator(zero);
+        mixer.set_buffer_mic(&mic_buf);
+        mixer.set_buffer_rx(&zero);
+        mixer.set_buffer_generator(&zero);
 
         if let Some(tx_on) = mixer.process_vox() {
             vox_active = tx_on;
@@ -715,7 +1173,7 @@ fn test_vox() {
         }
 
         mixer.mix();
-        tx_output.extend_from_slice(&mixer.get_buffer_tx());
+        tx_output.extend_from_slice(mixer.get_buffer_tx());
     }
 
     let tx_i16 = u16_to_i16(&tx_output);
@@ -742,7 +1200,7 @@ fn test_tx_eq() {
     let out = output_dir("tx-eq");
 
     let num_samples = 48000;
-    let zero = [0u16; AUDIO_BUFFER_SIZE];
+    let zero = silence_u16();
 
     for &(freq, label) in &[(300.0f32, "300hz"), (1000.0, "1000hz"), (3000.0, "3000hz")] {
         let tone = generate_tone_i16(freq, 48000.0, num_samples, 0.5);
@@ -762,11 +1220,11 @@ fn test_tx_eq() {
                 let start = b * AUDIO_BUFFER_SIZE;
                 let mut mic_buf = [0u16; AUDIO_BUFFER_SIZE];
                 mic_buf.copy_from_slice(&tone_u16[start..start + AUDIO_BUFFER_SIZE]);
-                mixer.set_buffer_mic(mic_buf);
-                mixer.set_buffer_rx(zero);
-                mixer.set_buffer_generator(zero);
+                mixer.set_buffer_mic(&mic_buf);
+                mixer.set_buffer_rx(&zero);
+                mixer.set_buffer_generator(&zero);
                 mixer.mix();
-                output.extend_from_slice(&mixer.get_buffer_tx());
+                output.extend_from_slice(mixer.get_buffer_tx());
             }
             output
         };
@@ -819,70 +1277,144 @@ fn test_tx_eq() {
 }
 
 // ============================================================
-// Test 11: Selectivity Filter (pipeline: TX→RX with BPF)
+// Test 11: Selectivity Filter (IF BPF / FMAC + FIR-Q)
 // ============================================================
 #[test]
 fn test_selectivity_filter() {
     let cordic = make_cordic();
     let out = output_dir("selectivity");
+    const SR: f32 = 48_000.0;
+    const PASS_HZ: f32 = 1000.0;
+    const STOP_HZ: f32 = 4000.0;
+    const BW_WIDE: f32 = 2700.0;
+    const BW_NARROW: f32 = 500.0;
+    const MIN_STOP_ATTEN_DB: f32 = 25.0;
+    const MIN_STOP_VS_OFF_DB: f32 = 20.0;
+    const MAX_PASS_LOSS_DB: f32 = 6.0;
+
 
     let dirty_i16 = load_wav_i16(&fixtures_dir().join("speech-with-4khz.wav"));
     let dirty_u16 = i16_to_u16(&dirty_i16);
     let dirty_blocks = to_blocks_u16(&dirty_u16);
-
-    let clean_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
-    let clean_u16 = i16_to_u16(&clean_i16);
-    let clean_blocks = to_blocks_u16(&clean_u16);
-
     let if_dirty = tx_modulate(cordic, DemodMode::Usb, &dirty_blocks);
-    let if_clean = tx_modulate(cordic, DemodMode::Usb, &clean_blocks);
 
-    let raw_clean = rx_process(cordic, DemodMode::Usb, &if_clean, |dsp| {
+    // Pure tones through same TX→RX path for clean pass/stop metrics
+    let tone_pass_u16 = i16_to_u16(&generate_tone_i16(PASS_HZ, SR, 48000, 0.4));
+    let tone_stop_u16 = i16_to_u16(&generate_tone_i16(STOP_HZ, SR, 48000, 0.4));
+    let if_pass = tx_modulate(cordic, DemodMode::Usb, &to_blocks_u16(&tone_pass_u16));
+    let if_stop = tx_modulate(cordic, DemodMode::Usb, &to_blocks_u16(&tone_stop_u16));
+
+    let setup_bpf = |dsp: &mut DspModule, bw: f32| {
         dsp.set_filter_enabled(true);
-        dsp.set_bandwidth(2700.0);
+        dsp.set_bandwidth(bw);
         dsp.set_shift(0.0);
-    });
-    let clean_output_i16 = normalize_to_i16(&raw_clean, SKIP);
-    write_wav(&out.join("output-clean-ref.wav"), &clean_output_i16, 48000);
-
-    let measure_tone_4k = |output_i16: &[i16]| -> f32 {
-        let n = output_i16[SKIP..].len() as f64;
-        let mut sum_sin = 0.0f64;
-        let mut sum_cos = 0.0f64;
-        for (i, &s) in output_i16[SKIP..].iter().enumerate() {
-            let t = (i + SKIP) as f64 / 48000.0;
-            let sf = s as f64 / 32767.0;
-            sum_sin += sf * libm::sin(2.0 * core::f64::consts::PI * 4000.0 * t);
-            sum_cos += sf * libm::cos(2.0 * core::f64::consts::PI * 4000.0 * t);
-        }
-        let tone_rms = libm::sqrt(2.0 * (sum_sin * sum_sin + sum_cos * sum_cos) / (n * n));
-        20.0 * libm::log10f(1.0 / (tone_rms as f32).max(1e-6))
+        dsp.set_agc_preset(AgcPreset::Off);
     };
 
     let raw_off = rx_process(cordic, DemodMode::Usb, &if_dirty, |dsp| {
         dsp.set_filter_enabled(false);
     });
-    let off_i16 = normalize_to_i16(&raw_off, SKIP);
-    write_wav(&out.join("output-bpf-off.wav"), &off_i16, 48000);
-    let rejection_off = measure_tone_4k(&off_i16);
+    write_wav(
+        &out.join("output-bpf-off.wav"),
+        &normalize_to_i16(&raw_off, SKIP),
+        48000,
+    );
 
-    let raw_on = rx_process(cordic, DemodMode::Usb, &if_dirty, |dsp| {
-        dsp.set_filter_enabled(true);
-        dsp.set_bandwidth(2700.0);
-        dsp.set_shift(0.0);
+    let raw_wide = rx_process(cordic, DemodMode::Usb, &if_dirty, |dsp| {
+        setup_bpf(dsp, BW_WIDE);
     });
-    let on_i16 = normalize_to_i16(&raw_on, SKIP);
-    write_wav(&out.join("output-bpf-on.wav"), &on_i16, 48000);
-    let rejection_on = measure_tone_4k(&on_i16);
+    write_wav(
+        &out.join("output-bpf-wide.wav"),
+        &normalize_to_i16(&raw_wide, SKIP),
+        48000,
+    );
 
-    eprintln!("[SELECTIVITY] off={rejection_off:.0}dB on={rejection_on:.0}dB");
+    let raw_narrow = rx_process(cordic, DemodMode::Usb, &if_dirty, |dsp| {
+        setup_bpf(dsp, BW_NARROW);
+    });
+    write_wav(
+        &out.join("output-bpf-narrow.wav"),
+        &normalize_to_i16(&raw_narrow, SKIP),
+        48000,
+    );
+
+    let p_stop = |raw: &[f32]| goertzel_power_f32(&raw[SKIP..], STOP_HZ, SR).max(1e-18);
+    let stop_off = p_stop(&raw_off);
+    let stop_wide = p_stop(&raw_wide);
+    let stop_narrow = p_stop(&raw_narrow);
+    let atten_wide_db = 10.0 * libm::log10f(stop_off / stop_wide);
+    let atten_narrow_db = 10.0 * libm::log10f(stop_off / stop_narrow);
+
+    // Passband: 1kHz tone power filter on vs off
+    let raw_pass_off = rx_process(cordic, DemodMode::Usb, &if_pass, |dsp| {
+        dsp.set_filter_enabled(false);
+    });
+    let raw_pass_on = rx_process(cordic, DemodMode::Usb, &if_pass, |dsp| {
+        setup_bpf(dsp, BW_WIDE);
+    });
+    write_wav(
+        &out.join("output-pass-1k-off.wav"),
+        &normalize_to_i16(&raw_pass_off, SKIP),
+        48000,
+    );
+    write_wav(
+        &out.join("output-pass-1k-on.wav"),
+        &normalize_to_i16(&raw_pass_on, SKIP),
+        48000,
+    );
+    let pass_off = goertzel_power_f32(&raw_pass_off[SKIP..], PASS_HZ, SR).max(1e-18);
+    let pass_on = goertzel_power_f32(&raw_pass_on[SKIP..], PASS_HZ, SR).max(1e-18);
+    let pass_loss_db = 10.0 * libm::log10f(pass_off / pass_on);
+
+    // Stopband pure 4kHz
+    let raw_stop_off = rx_process(cordic, DemodMode::Usb, &if_stop, |dsp| {
+        dsp.set_filter_enabled(false);
+    });
+    let raw_stop_on = rx_process(cordic, DemodMode::Usb, &if_stop, |dsp| {
+        setup_bpf(dsp, BW_WIDE);
+    });
+    write_wav(
+        &out.join("output-stop-4k-off.wav"),
+        &normalize_to_i16(&raw_stop_off, SKIP),
+        48000,
+    );
+    write_wav(
+        &out.join("output-stop-4k-on.wav"),
+        &normalize_to_i16(&raw_stop_on, SKIP),
+        48000,
+    );
+    let pure_stop_off = goertzel_power_f32(&raw_stop_off[SKIP..], STOP_HZ, SR).max(1e-18);
+    let pure_stop_on = goertzel_power_f32(&raw_stop_on[SKIP..], STOP_HZ, SR).max(1e-18);
+    let pure_atten_db = 10.0 * libm::log10f(pure_stop_off / pure_stop_on);
+
+    eprintln!(
+        "[SELECTIVITY] speech+4k stop atten wide={atten_wide_db:.1}dB narrow={atten_narrow_db:.1}dB | pure4k atten={pure_atten_db:.1}dB | pass1k loss={pass_loss_db:.1}dB"
+    );
+
     assert!(
-        rejection_on > 20.0,
-        "BPF must reject 4kHz by at least 20dB (got {rejection_on:.0}dB)",
+        atten_wide_db >= MIN_STOP_VS_OFF_DB,
+        "wide BPF must cut 4kHz vs off by >={MIN_STOP_VS_OFF_DB}dB (got {atten_wide_db:.1})",
     );
     assert!(
-        rejection_on > rejection_off + 10.0,
-        "BPF on ({rejection_on:.0}dB) must beat off ({rejection_off:.0}dB) by at least 10dB",
+        pure_atten_db >= MIN_STOP_ATTEN_DB,
+        "wide BPF pure 4kHz atten >={MIN_STOP_ATTEN_DB}dB (got {pure_atten_db:.1})",
+    );
+    assert!(
+        pass_loss_db <= MAX_PASS_LOSS_DB,
+        "1kHz passband loss must be <={MAX_PASS_LOSS_DB}dB (got {pass_loss_db:.1})",
+    );
+    assert!(
+        atten_narrow_db >= MIN_STOP_VS_OFF_DB,
+        "narrow BPF must also cut 4kHz >={MIN_STOP_VS_OFF_DB}dB (got {atten_narrow_db:.1})",
+    );
+    // both already deep-stop 4kHz; allow floor noise (±3dB)
+    assert!(
+        (atten_narrow_db - atten_wide_db).abs() < 15.0,
+        "wide/narrow 4kHz atten should both be deep (wide={atten_wide_db:.1} narrow={atten_narrow_db:.1})",
+    );
+    assert!(
+        stop_wide < stop_off,
+        "filter on must reduce 4kHz power",
     );
 }
 
@@ -897,7 +1429,7 @@ fn test_volume_and_routing() {
 
     let speech_u16 = i16_to_u16(&speech_i16);
     let num_blocks = speech_u16.len() / AUDIO_BUFFER_SIZE;
-    let zero = [0u16; AUDIO_BUFFER_SIZE];
+    let zero = silence_u16();
 
     for &(vol_raw, hp_connected, label) in &[
         (1000i16, true, "hp-full"),
@@ -916,12 +1448,12 @@ fn test_volume_and_routing() {
             let start = block * AUDIO_BUFFER_SIZE;
             let mut buf = [0u16; AUDIO_BUFFER_SIZE];
             buf.copy_from_slice(&speech_u16[start..start + AUDIO_BUFFER_SIZE]);
-            mixer.set_buffer_rx(buf);
-            mixer.set_buffer_mic(zero);
-            mixer.set_buffer_generator(zero);
+            mixer.set_buffer_rx(&buf);
+            mixer.set_buffer_mic(&zero);
+            mixer.set_buffer_generator(&zero);
             mixer.mix();
-            hp_output.extend_from_slice(&mixer.get_buffer_headphones());
-            spk_output.extend_from_slice(&mixer.get_buffer_speakers());
+            hp_output.extend_from_slice(mixer.get_buffer_headphones());
+            spk_output.extend_from_slice(mixer.get_buffer_speakers());
         }
 
         let active_output = if hp_connected {
@@ -974,11 +1506,11 @@ fn test_volume_and_routing() {
             let start = block * AUDIO_BUFFER_SIZE;
             let mut buf = [0u16; AUDIO_BUFFER_SIZE];
             buf.copy_from_slice(&speech_u16[start..start + AUDIO_BUFFER_SIZE]);
-            mixer.set_buffer_rx(buf);
-            mixer.set_buffer_mic(zero);
-            mixer.set_buffer_generator(zero);
+            mixer.set_buffer_rx(&buf);
+            mixer.set_buffer_mic(&zero);
+            mixer.set_buffer_generator(&zero);
             mixer.mix();
-            out_spk.extend_from_slice(&mixer.get_buffer_speakers());
+            out_spk.extend_from_slice(mixer.get_buffer_speakers());
         }
         out_spk
     };

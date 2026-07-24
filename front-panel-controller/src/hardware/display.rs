@@ -1,3 +1,5 @@
+use core::sync::atomic::{AtomicBool, Ordering};
+
 use druzhba_common::{
     drivers::st7789::{Rotation, ST7789},
     PlatformMutex,
@@ -35,41 +37,52 @@ const DISPLAY_SPI_FREQUENCY: Hertz = Hertz(15_000_000);
 const BACKLIGHT_PWM_FREQ: Hertz = Hertz(1_000);
 const DISPLAY_RESET_DELAY_MS: u64 = 10;
 
+static DISPLAYS_READY: AtomicBool = AtomicBool::new(false);
+
+pub fn displays_ready() -> bool {
+    DISPLAYS_READY.load(Ordering::Acquire)
+}
+
+pub type DisplayDriver =
+    ST7789<Spi<'static, mode::Async, spi::mode::Master>, Output<'static>, Output<'static>>;
+
 pub struct Display {
-    pub driver:
-        ST7789<Spi<'static, mode::Async, spi::mode::Master>, Output<'static>, Output<'static>>,
+    pub driver: DisplayDriver,
     pub fb: BufferedDisplay,
     index: usize,
 }
 
 impl Display {
-    fn new(
-        driver: ST7789<
-            Spi<'static, mode::Async, spi::mode::Master>,
-            Output<'static>,
-            Output<'static>,
-        >,
-        fb: BufferedDisplay,
-        index: usize,
-    ) -> Self {
+    fn new(driver: DisplayDriver, fb: BufferedDisplay, index: usize) -> Self {
         Self { driver, fb, index }
     }
 
     pub fn count_frame(&self) {
         druzhba_front_panel_controller::state::fps::increment(self.index);
     }
+
+    pub async fn present_back(&mut self) -> bool {
+        let ptr = self.fb.pixels() as *const [u8; BUFFER_SIZE];
+        let pixels = unsafe { &*ptr };
+        self.driver.draw(pixels).await.is_ok()
+    }
 }
 
-pub struct Displays {
-    pub displays: [Display; 3],
+pub type DisplaySlot = Mutex<PlatformMutex, Display>;
+
+struct DisplayControl {
     reset: Output<'static>,
     backlight: SimplePwm<'static, TIM2>,
 }
 
+pub struct Displays {
+    slots: [&'static DisplaySlot; 3],
+    control: &'static Mutex<PlatformMutex, DisplayControl>,
+}
+
 impl Displays {
-    pub fn as_mutex(self) -> &'static Mutex<PlatformMutex, Self> {
-        static DISPLAYS_MUTEX: StaticCell<Mutex<PlatformMutex, Displays>> = StaticCell::new();
-        DISPLAYS_MUTEX.init(Mutex::new(self))
+    pub fn slot(&self, index: usize) -> &'static DisplaySlot {
+        self.slots[index]
     }
 
     pub fn new<T: spi::Instance, D1: TxDma<T>>(
@@ -123,64 +136,105 @@ impl Displays {
             CountingMode::EdgeAlignedUp,
         );
 
-        let display1 = Display::new(
+        let display0 = Display::new(
             ST7789::new(spi2_mutex, dc_mutex, cs1, Rotation::Landscape270),
             BufferedDisplay::new(unsafe { &mut *core::ptr::addr_of_mut!(FB1) }),
             0,
         );
-        let display2 = Display::new(
+        let display1 = Display::new(
             ST7789::new(spi2_mutex, dc_mutex, cs2, Rotation::Landscape270),
             BufferedDisplay::new(unsafe { &mut *core::ptr::addr_of_mut!(FB2) }),
             1,
         );
-        let display3 = Display::new(
+        let display2 = Display::new(
             ST7789::new(spi2_mutex, dc_mutex, cs3, Rotation::Landscape270),
             BufferedDisplay::new(unsafe { &mut *core::ptr::addr_of_mut!(FB3) }),
             2,
         );
 
-        Self {
-            displays: [display1, display2, display3],
-            reset,
-            backlight,
-        }
+        static SLOT0: StaticCell<DisplaySlot> = StaticCell::new();
+        static SLOT1: StaticCell<DisplaySlot> = StaticCell::new();
+        static SLOT2: StaticCell<DisplaySlot> = StaticCell::new();
+        static CONTROL: StaticCell<Mutex<PlatformMutex, DisplayControl>> = StaticCell::new();
+
+        let slots = [
+            &*SLOT0.init(Mutex::new(display0)),
+            &*SLOT1.init(Mutex::new(display1)),
+            &*SLOT2.init(Mutex::new(display2)),
+        ];
+        let control = &*CONTROL.init(Mutex::new(DisplayControl { reset, backlight }));
+
+        Self { slots, control }
     }
 
-    pub fn set_brightness(&mut self, percent: u8) {
+    pub fn leak(self) -> &'static Displays {
+        static CELL: StaticCell<Displays> = StaticCell::new();
+        CELL.init(self)
+    }
+
+    pub async fn set_brightness(&self, percent: u8) {
+        let mut ctl = self.control.lock().await;
         let percent = percent.min(100);
         if percent == 0 {
-            self.backlight.channel(Channel::Ch1).disable();
+            ctl.backlight.channel(Channel::Ch1).disable();
         } else {
-            let mut ch = self.backlight.channel(Channel::Ch1);
+            let mut ch = ctl.backlight.channel(Channel::Ch1);
             ch.set_duty_cycle_percent(percent);
             ch.enable();
         }
     }
 
-    pub async fn flush_all(&mut self) {
-        for display in &mut self.displays {
-            let front = display.fb.swap();
-            let _ = display.driver.draw(front).await;
+    pub async fn flush_all(&self) {
+        for slot in self.slots {
+            let mut d = slot.lock().await;
+            let _ = d.present_back().await;
         }
     }
 
-    pub async fn init(&mut self) {
-        self.reset.set_low();
-        Timer::after_millis(DISPLAY_RESET_DELAY_MS).await;
-        self.reset.set_high();
-        Timer::after_millis(DISPLAY_RESET_DELAY_MS).await;
+    pub async fn init(&self) {
+        DISPLAYS_READY.store(false, Ordering::Release);
+        {
+            let mut ctl = self.control.lock().await;
+            ctl.reset.set_low();
+            Timer::after_millis(DISPLAY_RESET_DELAY_MS).await;
+            ctl.reset.set_high();
+            Timer::after_millis(DISPLAY_RESET_DELAY_MS).await;
+        }
 
-        for (i, display) in self.displays.iter_mut().enumerate() {
-            if let Err(_) = display.driver.init().await {
-                let msg = match i {
-                    0 => "Display 1 init failed",
-                    1 => "Display 2 init failed",
-                    _ => "Display 3 init failed",
-                };
-                druzhba_common::log_error!(mod: "Disp", "{}", msg);
+        let mut any_ok = false;
+        for (i, slot) in self.slots.iter().enumerate() {
+            let mut d = slot.lock().await;
+            match d.driver.init().await {
+                Ok(()) => any_ok = true,
+                Err(_) => {
+                    let msg = match i {
+                        0 => "Display 1 init failed",
+                        1 => "Display 2 init failed",
+                        _ => "Display 3 init failed",
+                    };
+                    druzhba_common::log_error!(mod: "Disp", "{}", msg);
+                }
             }
         }
 
-        self.set_brightness(50);
+        self.set_brightness(50).await;
+        DISPLAYS_READY.store(any_ok, Ordering::Release);
+        if any_ok {
+            druzhba_common::log_info!(mod: "Disp", "init done");
+        }
+    }
+
+    pub fn mark_not_ready(&self) {
+        DISPLAYS_READY.store(false, Ordering::Release);
+    }
+
+    pub async fn paint_fatal_all(
+        &self,
+        render: impl Fn(&mut BufferedDisplay) + Copy,
+    ) {
+        for slot in self.slots {
+            let mut d = slot.lock().await;
+            render(&mut d.fb);
+        }
     }
 }

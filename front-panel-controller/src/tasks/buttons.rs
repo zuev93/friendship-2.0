@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
@@ -13,6 +14,7 @@ pub fn spawn_tasks(spawner: SendSpawner, buttons: Buttons) {
     spawner.spawn(button_poll_task(buttons).unwrap());
 }
 
+#[druzhba_macros::instrumented(TaskId::Buttons)]
 #[embassy_executor::task]
 async fn button_poll_task(buttons: Buttons) {
     let mut stable_state = [false; 15];

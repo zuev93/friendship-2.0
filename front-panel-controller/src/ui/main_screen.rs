@@ -14,8 +14,8 @@ use heapless::String;
 
 use crate::state::input::{IfGainMode, Mode, RadioState, RfGainMode, TransmitMode};
 use crate::ui::{
-    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, RED, WHITE,
-    YELLOW,
+    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, RED,
+    WHITE, YELLOW,
 };
 
 const DBM_MIN: i8 = -120;
@@ -24,14 +24,91 @@ const DBM_MAX: i8 = -13;
 
 const ACCUMULATOR_MAX: i16 = 1000;
 
+pub mod dirty {
+    pub const STATUS: u8 = 1 << 0;
+    pub const FREQ: u8 = 1 << 1;
+    pub const INFO: u8 = 1 << 2;
+    pub const SMETER: u8 = 1 << 3;
+    pub const VOLSQL: u8 = 1 << 4;
+    pub const ALL: u8 = STATUS | FREQ | INFO | SMETER | VOLSQL;
+}
+
+pub fn dirty_mask(
+    prev: Option<&RadioState>,
+    next: &RadioState,
+    prev_err: u32,
+    next_err: u32,
+) -> u8 {
+    let Some(p) = prev else {
+        return dirty::ALL;
+    };
+    let mut m = 0u8;
+    if p.band != next.band
+        || p.transmit_mode != next.transmit_mode
+        || p.agc_mode != next.agc_mode
+        || p.rf_gain_mode != next.rf_gain_mode
+        || p.nb_enabled != next.nb_enabled
+        || p.mode != next.mode
+        || p.cursor_index != next.cursor_index
+        || p.cursor_editing != next.cursor_editing
+        || prev_err != next_err
+    {
+        m |= dirty::STATUS;
+    }
+    if p.frequency != next.frequency {
+        m |= dirty::FREQ;
+    }
+    if p.clarifier_mode != next.clarifier_mode
+        || p.clarifier_raw != next.clarifier_raw
+        || p.filter_bw_hz != next.filter_bw_hz
+        || p.rf_power_centipercent != next.rf_power_centipercent
+        || p.cursor_index != next.cursor_index
+        || p.cursor_editing != next.cursor_editing
+    {
+        m |= dirty::INFO;
+    }
+    if p.rssi_dbm != next.rssi_dbm {
+        m |= dirty::SMETER;
+    }
+    if p.volume_raw != next.volume_raw
+        || p.squelch_raw != next.squelch_raw
+        || p.cursor_index != next.cursor_index
+        || p.cursor_editing != next.cursor_editing
+    {
+        m |= dirty::VOLSQL;
+    }
+    m
+}
+
 pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState, error_count: u32) {
     let _ = target.clear(BLACK);
+    render_content(target, state, error_count, dirty::ALL);
+}
 
-    draw_status_bar(target, state, error_count);
-    draw_frequency(target, state.frequency);
-    draw_info_line(target, state);
-    draw_smeter(target, state.rssi_dbm);
-    draw_vol_sql(target, state);
+pub fn render_content(
+    target: &mut impl DrawTarget<Color = Rgb565>,
+    state: &RadioState,
+    error_count: u32,
+    mask: u8,
+) {
+    if mask == 0 {
+        return;
+    }
+    if mask & dirty::STATUS != 0 {
+        draw_status_bar(target, state, error_count);
+    }
+    if mask & dirty::FREQ != 0 {
+        draw_frequency(target, state.frequency);
+    }
+    if mask & dirty::INFO != 0 {
+        draw_info_line(target, state);
+    }
+    if mask & dirty::SMETER != 0 {
+        draw_smeter(target, state.rssi_dbm);
+    }
+    if mask & dirty::VOLSQL != 0 {
+        draw_vol_sql(target, state);
+    }
 }
 
 fn band_label(band: u8) -> &'static str {
@@ -164,6 +241,7 @@ fn draw_status_bar(
         Mode::Tx => ("TX", RED),
         Mode::Booting => ("BOOT", CYAN),
         Mode::WarmUp => ("WARM", YELLOW),
+        Mode::CoolDown => ("COOL", ORANGE),
     };
     let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
     let mode_x = 240 - (mode_label.len() as i32) * 6 - 2;
@@ -183,6 +261,10 @@ fn draw_status_bar(
 }
 
 fn draw_frequency(target: &mut impl DrawTarget<Color = Rgb565>, frequency: u32) {
+    let _ = Rectangle::new(Point::new(0, 16), Size::new(240, 36))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
+
     let mhz = frequency / 1_000_000;
     let khz = (frequency % 1_000_000) / 1_000;
     let hz = frequency % 1_000;
@@ -205,6 +287,9 @@ fn draw_frequency(target: &mut impl DrawTarget<Color = Rgb565>, frequency: u32) 
 
 fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState) {
     let y: i32 = 70;
+    let _ = Rectangle::new(Point::new(0, y - 12), Size::new(240, 16))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
     let style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
 
     let mut x: i32 = 2;
@@ -291,6 +376,10 @@ fn draw_smeter(target: &mut impl DrawTarget<Color = Rgb565>, dbm: i8) {
     let bar_x: i32 = 4;
     let bar_width: u32 = 160;
 
+    let _ = Rectangle::new(Point::new(0, bar_y), Size::new(240, 24))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
+
     let value = dbm_to_bar(dbm);
 
     meter_bar::draw_gradient_meter(
@@ -335,6 +424,10 @@ fn draw_vol_sql(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState
     let y: i32 = 108;
     let bar_height: u32 = 12;
     let label_style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
+
+    let _ = Rectangle::new(Point::new(0, y), Size::new(240, 28))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
 
     Text::new("VOL", Point::new(2, y + 10), label_style)
         .draw(target)

@@ -1,3 +1,4 @@
+use crate::runtime_stats::TaskId;
 use embassy_executor::SendSpawner;
 use embassy_time::Timer;
 
@@ -25,6 +26,7 @@ pub fn spawn_tasks(
     }
 }
 
+#[druzhba_macros::instrumented(TaskId::EncodersQei)]
 #[embassy_executor::task]
 async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
     let mut last_counts = [0u16; 3];
@@ -65,6 +67,7 @@ async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
     }
 }
 
+#[druzhba_macros::instrumented(TaskId::EncodersSoft)]
 #[embassy_executor::task]
 async fn software_encoders_task(mut encoders: heapless::Vec<SoftwareEncoder, 6>) {
     let qei_count = 3;
