@@ -30,7 +30,6 @@ pub fn spawn_tasks(
 #[embassy_executor::task]
 async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
     let mut last_counts = [0u16; 3];
-    let mut accumulators = [0i16; 3];
 
     loop {
         Timer::after(QEI_POLL_INTERVAL).await;
@@ -44,8 +43,7 @@ async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
                 continue;
             }
 
-            accumulators[i] += delta;
-            let steps = -(accumulators[i] / 2) as i8;
+            let steps = (-delta).clamp(-i8::MAX as i16, i8::MAX as i16);
             if steps == 0 {
                 continue;
             }
@@ -58,11 +56,9 @@ async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
                     } else {
                         EncoderDirection::CounterClockwise
                     },
-                    steps: steps.abs(),
+                    steps: steps.unsigned_abs() as i8,
                 }))
                 .await;
-
-            accumulators[i] %= 2;
         }
     }
 }

@@ -1,4 +1,6 @@
 use embassy_stm32::gpio::Input;
+use embassy_stm32::pac;
+use embassy_stm32::pac::timer::vals::{Ckd, FilterValue};
 use embassy_stm32::timer::qei::{Config as QeiConfig, Qei, QeiMode};
 
 pub enum QeiEncoder {
@@ -15,15 +17,45 @@ impl QeiEncoder {
             QeiEncoder::Tim4(q) => q.count(),
         }
     }
+
+    pub fn apply_input_filter(&self) {
+        match self {
+            QeiEncoder::Tim1(_) => {
+                pac::TIM1.cr1().modify(|w| w.set_ckd(Ckd::Div4));
+                pac::TIM1.ccmr_input(0).modify(|w| {
+                    w.set_icf(0, FilterValue::FdtsDiv32N8);
+                    w.set_icf(1, FilterValue::FdtsDiv32N8);
+                });
+            }
+            QeiEncoder::Tim3(_) => {
+                pac::TIM3.cr1().modify(|w| w.set_ckd(Ckd::Div4));
+                pac::TIM3.ccmr_input(0).modify(|w| {
+                    w.set_icf(0, FilterValue::FdtsDiv32N8);
+                    w.set_icf(1, FilterValue::FdtsDiv32N8);
+                });
+            }
+            QeiEncoder::Tim4(_) => {
+                pac::TIM4.cr1().modify(|w| w.set_ckd(Ckd::Div4));
+                pac::TIM4.ccmr_input(0).modify(|w| {
+                    w.set_icf(0, FilterValue::FdtsDiv32N8);
+                    w.set_icf(1, FilterValue::FdtsDiv32N8);
+                });
+            }
+        }
+    }
 }
 
-pub fn qei_config() -> QeiConfig {
-    let mut cfg = QeiConfig::default();
-    cfg.ch1_pull = embassy_stm32::gpio::Pull::None;
-    cfg.ch2_pull = embassy_stm32::gpio::Pull::None;
-    cfg.mode = QeiMode::Mode3;
-    cfg
+impl QeiSetup {
+    pub fn config() -> QeiConfig {
+        let mut cfg = QeiConfig::default();
+        cfg.ch1_pull = embassy_stm32::gpio::Pull::None;
+        cfg.ch2_pull = embassy_stm32::gpio::Pull::None;
+        cfg.mode = QeiMode::Mode2;
+        cfg
+    }
 }
+
+pub struct QeiSetup;
 
 pub struct SoftwareEncoder {
     pub channel_a: Input<'static>,

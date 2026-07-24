@@ -158,24 +158,21 @@ pub fn init() -> Hardware {
     Hardware {
         qei_encoders: QeiEncoders {
             encoders: [
-                Some(QeiEncoder::Tim1(Qei::new(
-                    p.TIM1,
-                    p.PA8,
-                    p.PA9,
-                    qei_config(),
-                ))), // 2
-                Some(QeiEncoder::Tim4(Qei::new(
-                    p.TIM4,
-                    p.PD13,
-                    p.PD12,
-                    qei_config(),
-                ))), // 5.1
-                Some(QeiEncoder::Tim3(Qei::new(
-                    p.TIM3,
-                    p.PC6,
-                    p.PC7,
-                    qei_config(),
-                ))), // 5.2
+                {
+                    let e = QeiEncoder::Tim1(Qei::new(p.TIM1, p.PA8, p.PA9, QeiSetup::config()));
+                    e.apply_input_filter();
+                    Some(e)
+                }, // 2
+                {
+                    let e = QeiEncoder::Tim4(Qei::new(p.TIM4, p.PD13, p.PD12, QeiSetup::config()));
+                    e.apply_input_filter();
+                    Some(e)
+                }, // 5.1
+                {
+                    let e = QeiEncoder::Tim3(Qei::new(p.TIM3, p.PC6, p.PC7, QeiSetup::config()));
+                    e.apply_input_filter();
+                    Some(e)
+                }, // 5.2
             ],
         },
         software_encoders: SoftwareEncoders {
