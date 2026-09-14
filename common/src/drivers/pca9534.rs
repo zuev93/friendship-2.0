@@ -39,6 +39,7 @@
 
 use core::result::Result;
 use embassy_sync::mutex::Mutex;
+use embassy_time::Timer;
 use crate::PlatformMutex;
 use embedded_hal_async::i2c::I2c;
 
@@ -86,7 +87,7 @@ where
     /// - No polarity inversion
     /// - Output register cleared
     pub async fn init(&mut self) -> Result<(), I2C::Error> {
-        // Configure all pins as inputs (default)
+        Timer::after_millis(10).await;
         self.write_register(REG_CONFIG, 0xFF).await?;
 
         // No polarity inversion

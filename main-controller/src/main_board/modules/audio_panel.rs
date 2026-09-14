@@ -7,12 +7,12 @@ use crate::consts::ADC_BUFFER_SIZE;
 
 use crate::i2c_map::I2cAddress;
 
-use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
+use crate::main_board::types::{I2cError, MainBoardI2C, MainBoardI2cMutex};
 
 
 use common::drivers::cs4272::Cs4272;
 
-use common::drivers::pca9534::{Pin, PCA9534};
+use common::drivers::tca9537::{Pin, Tca9537};
 
 
 use embassy_stm32::peripherals as stm_peripherals;
@@ -32,26 +32,27 @@ static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell
 
 static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI2, u32>> = StaticCell::new();
 
+const PIN_SLCT: Pin = Pin::Pin0;
+const PIN_RST: Pin = Pin::Pin1;
+const PIN_VA_EN: Pin = Pin::Pin2;
+const VA_RAIL_PRE_MS: u64 = 200;
+const VA_RAIL_SETTLE_MS: u64 = 80;
+
 #[derive(Debug, defmt::Format)]
 pub enum AudioPanelError {
-    IoInit,
-    IoConfig,
-    CodecInit,
-    CodecSet,
-    SaiStart,
-}
-
-impl From<&'static str> for AudioPanelError {
-    fn from(_: &'static str) -> Self {
-        AudioPanelError::CodecSet
-    }
+    IoInit(I2cError),
+    IoConfig(I2cError),
+    CodecInit(I2cError),
+    CodecSet(I2cError),
+    SaiMissing,
+    SaiStart(sai::Error),
 }
 
 
 #[druzhba_macros::module(error = AudioPanelError)]
 pub struct AudioPanel {
     audio_codec: Cs4272<MainBoardI2C>,
-    io: PCA9534<MainBoardI2C>,
+    io: Tca9537<MainBoardI2C>,
     sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
     sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI2, u32>>,
 
@@ -66,7 +67,7 @@ impl AudioPanel {
     pub fn new<SaiDmaA: Dma<stm_peripherals::SAI2, sai::A>, SaiDmaB: Dma<stm_peripherals::SAI2, sai::B>>(
         i2c: MainBoardI2cMutex,
         cs4272_addr: I2cAddress,
-        pca9534_addr: I2cAddress,
+        tca9537_addr: I2cAddress,
         sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI2, sai::A>,
         sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI2, sai::B>,
         sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
@@ -81,7 +82,7 @@ impl AudioPanel {
             + 'static,
     ) -> Self {
         let cs4272 = Cs4272::new(cs4272_addr.into(), i2c);
-        let pca9534 = PCA9534::new(pca9534_addr.into(), i2c);
+        let tca9537 = Tca9537::new(tca9537_addr.into(), i2c);
 
         let mut tx_config = sai::Config::new();
         tx_config.mode = sai::Mode::Master;
@@ -140,7 +141,7 @@ impl AudioPanel {
 
         Self {
             audio_codec: cs4272,
-            io: pca9534,
+            io: tca9537,
             sai_tx: Some(sai_tx),
             sai_rx: Some(sai_rx),
             mode: Mode::StandBy,
@@ -162,20 +163,21 @@ impl AudioPanel {
     }
 
     async fn update(&mut self, _change: AudioPanelDepChange) -> Result<(), AudioPanelError> {
-
-
         match self.mode {
             Mode::Rx => {
                 self.set_mute(false).await?;
-                self.set_signal_detector_to_adc().await
+                self.set_signal_detector_to_adc().await?;
+                let atten = Self::volume_to_attenuation(self.volume.raw());
+                self.set_dac_volume(atten).await
             }
-            Mode::Tx => self.set_signal_detector_to_dac().await,
-            Mode::WarmUp => Ok(()),
-            Mode::Booting | Mode::StandBy | Mode::CoolDown => self.set_mute(true).await,
-        }?;
-
-        let atten = Self::volume_to_attenuation(self.volume.raw());
-        self.set_dac_volume(atten).await
+            Mode::Tx => {
+                self.set_signal_detector_to_dac().await?;
+                let atten = Self::volume_to_attenuation(self.volume.raw());
+                self.set_dac_volume(atten).await
+            }
+            Mode::CoolDown => self.set_mute(true).await,
+            Mode::WarmUp | Mode::Booting | Mode::StandBy => Ok(()),
+        }
     }
 
     pub fn split_sai(
@@ -193,36 +195,39 @@ impl AudioPanel {
         self.io
             .init()
             .await
-            .map_err(|_| AudioPanelError::IoInit)?;
+            .map_err(AudioPanelError::IoInit)?;
+
+        self.enable_va_rail().await?;
 
         self.io
-            .set_pin_direction(Pin::Pin0, false)
+            .set_pin_direction(PIN_SLCT, false)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
 
         self.io
-            .set_pin_direction(Pin::Pin1, false)
+            .set_pin_direction(PIN_RST, false)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
+
+        self.sai_tx
+            .as_mut()
+            .ok_or(AudioPanelError::SaiMissing)?
+            .write(&[0u32; 16])
+            .await
+            .map_err(AudioPanelError::SaiStart)?;
+
+        self.sai_rx
+            .as_mut()
+            .ok_or(AudioPanelError::SaiMissing)?
+            .start()
+            .map_err(AudioPanelError::SaiStart)?;
 
         self.reset_codec().await?;
 
         self.audio_codec
             .init()
             .await
-            .map_err(|_| AudioPanelError::CodecInit)?;
-
-        self.sai_tx
-            .as_mut()
-            .ok_or(AudioPanelError::SaiStart)?
-            .start()
-            .map_err(|_| AudioPanelError::SaiStart)?;
-
-        self.sai_rx
-            .as_mut()
-            .ok_or(AudioPanelError::SaiStart)?
-            .start()
-            .map_err(|_| AudioPanelError::SaiStart)?;
+            .map_err(AudioPanelError::CodecInit)?;
 
         self.set_hpf(false).await?;
 
@@ -232,18 +237,34 @@ impl AudioPanel {
 
 
 
+    async fn enable_va_rail(&mut self) -> Result<(), AudioPanelError> {
+        embassy_time::Timer::after_millis(VA_RAIL_PRE_MS).await;
+        self.io
+            .write_pin(PIN_VA_EN, true)
+            .await
+            .map_err(AudioPanelError::IoConfig)?;
+        self.io
+            .set_pin_direction(PIN_VA_EN, false)
+            .await
+            .map_err(AudioPanelError::IoConfig)?;
+        embassy_time::Timer::after_millis(VA_RAIL_SETTLE_MS).await;
+        Ok(())
+    }
+
     async fn reset_codec(&mut self) -> Result<(), AudioPanelError> {
         self.io
-            .write_pin(Pin::Pin0, false)
+            .write_pin(PIN_RST, false)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
 
         embassy_time::Timer::after_millis(10).await;
 
         self.io
-            .write_pin(Pin::Pin0, true)
+            .write_pin(PIN_RST, true)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
+
+        embassy_time::Timer::after_millis(1).await;
 
         Ok(())
     }
@@ -252,36 +273,36 @@ impl AudioPanel {
         self.audio_codec
             .set_dac_volume(attenuation_half_db)
             .await
-            .map_err(|_| AudioPanelError::CodecSet)
+            .map_err(AudioPanelError::CodecSet)
     }
 
     async fn set_mute(&mut self, mute: bool) -> Result<(), AudioPanelError> {
         self.audio_codec
             .set_mute(mute)
             .await
-            .map_err(|_| AudioPanelError::CodecSet)
+            .map_err(AudioPanelError::CodecSet)
     }
 
     async fn set_hpf(&mut self, enabled: bool) -> Result<(), AudioPanelError> {
         self.audio_codec
             .set_hpf(enabled)
             .await
-            .map_err(|_| AudioPanelError::CodecSet)
+            .map_err(AudioPanelError::CodecSet)
     }
 
     async fn set_signal_detector_to_adc(&mut self) -> Result<(), AudioPanelError> {
         self.io
-            .write_pin(Pin::Pin1, false)
+            .write_pin(PIN_SLCT, false)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
         Ok(())
     }
 
     async fn set_signal_detector_to_dac(&mut self) -> Result<(), AudioPanelError> {
         self.io
-            .write_pin(Pin::Pin1, true)
+            .write_pin(PIN_SLCT, true)
             .await
-            .map_err(|_| AudioPanelError::IoConfig)?;
+            .map_err(AudioPanelError::IoConfig)?;
         Ok(())
     }
 

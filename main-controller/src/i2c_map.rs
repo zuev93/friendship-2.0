@@ -23,7 +23,7 @@ pub struct MainI2cMap {
     pub if_amp_mcp4728: I2cAddress,
     pub if_amp_ads1015_rssi: I2cAddress,
     pub audio_cs4272: I2cAddress,
-    pub audio_panel_pca9534: I2cAddress,
+    pub audio_panel_tca9537: I2cAddress,
     pub filter_nb_mcp4725: I2cAddress,
 }
 
@@ -35,7 +35,7 @@ impl MainI2cMap {
             if_amp_mcp4728: I2cAddress::new(0x61),
             if_amp_ads1015_rssi: I2cAddress::new(0x48),
             audio_cs4272: I2cAddress::new(0x10),
-            audio_panel_pca9534: I2cAddress::new(0x23),
+            audio_panel_tca9537: I2cAddress::new(0x49),
             filter_nb_mcp4725: I2cAddress::new(0x62),
         }
     }

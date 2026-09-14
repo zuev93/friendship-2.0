@@ -72,7 +72,7 @@ pub struct Hardware {
     pub app: AppSubsystem,
     #[submodule]
     pub control_board: ControlBoard,
-    #[submodule(enabled = false)]
+    #[submodule(enabled = true)]
     pub main_board: MainBoard,
     #[submodule]
     pub front_panel: FrontPanel,

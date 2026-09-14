@@ -10,5 +10,6 @@ pub mod cs4272;
 pub mod si5351;
 pub mod ssd1315;
 pub mod st7789;
+pub mod tca9537;
 pub mod tca9555;
 pub mod wm8940;

@@ -35,7 +35,7 @@ pub struct MainBoard {
     #[submodule(enabled = false)]
     pub if_amplifier: IfAmplifier,
 
-    #[submodule(enabled = false)]
+    #[submodule(enabled = true)]
     pub audio_panel: AudioPanel,
 }
 
@@ -95,7 +95,7 @@ impl MainBoard {
             audio_panel: AudioPanel::new(
                 i2c_mutex,
                 main_i2c_map.audio_cs4272,
-                main_i2c_map.audio_panel_pca9534,
+                main_i2c_map.audio_panel_tca9537,
                 sai_a,
                 sai_b,
                 sai_sck,
@@ -109,5 +109,4 @@ impl MainBoard {
             ),
         }
     }
-
 }
