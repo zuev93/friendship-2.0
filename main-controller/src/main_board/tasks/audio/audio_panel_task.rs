@@ -39,7 +39,7 @@ async fn audio_panel_sai_rx_task(sai_rx: &'static mut SaiRx) {
         match sai_rx.read(&mut *slot).await {
             Ok(()) => slot.send_done(),
             Err(_) => {
-                common::log_error!(mod: "Audio", "Failed to read audio panel SAI stream");
+                common::log_error!(mod: "ApSai", "Failed to read audio panel SAI stream");
                 slot.fill(0);
                 slot.send_done();
                 embassy_time::Timer::after_millis(1).await;
@@ -57,7 +57,7 @@ async fn audio_panel_sai_tx_task(sai_tx: &'static mut SaiTx) {
         match sai_tx.write(&*slot).await {
             Ok(()) => slot.receive_done(),
             Err(_) => {
-                common::log_error!(mod: "Audio", "Failed to write audio panel SAI stream");
+                common::log_error!(mod: "ApSai", "Failed to write audio panel SAI stream");
                 slot.receive_done();
             }
         }

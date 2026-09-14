@@ -94,8 +94,8 @@ pub enum TaskId {
     RadioState,
     WaterfallSender,
     MenuSender,
-    FrontPanelAudioMic,
-    FrontPanelAudioHeadphones,
+    FrontPanelAudioRx,
+    FrontPanelAudioTx,
     FrontPanelAudio,
     CursorTask,
     PowerMenuSender,
@@ -126,7 +126,7 @@ impl TaskId {
             TaskId::CwKeyer => "CwKeyer",
             TaskId::Scan => "Scan",
             TaskId::IdleCounter => "Idle",
-            TaskId::Audio => "Audio",
+            TaskId::Audio => "DspMix",
             TaskId::MixerModule => "MixerMod",
             TaskId::DspModule => "Dsp",
             TaskId::VoxControls => "VoxCtrl",
@@ -192,8 +192,8 @@ impl TaskId {
             TaskId::RadioState => "RadioSt",
             TaskId::WaterfallSender => "WfSend",
             TaskId::MenuSender => "MenuSend",
-            TaskId::FrontPanelAudioMic => "FpMic",
-            TaskId::FrontPanelAudioHeadphones => "FpHp",
+            TaskId::FrontPanelAudioRx => "FpRx",
+            TaskId::FrontPanelAudioTx => "FpTx",
             TaskId::FrontPanelAudio => "FpAudio",
             TaskId::CursorTask => "Cursor",
             TaskId::PowerMenuSender => "PwrMenu",
@@ -275,140 +275,161 @@ static OTHER_PERIOD_CYCLES: AtomicU32 = AtomicU32::new(0);
 static TOTAL_POLL_CYCLES: AtomicU32 = AtomicU32::new(0);
 
 #[cfg(target_os = "none")]
-static EXECUTOR_BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
-
-#[cfg(target_os = "none")]
-const EXEC_SLOTS: usize = 4;
-
-#[cfg(target_os = "none")]
-static EXEC_ID: [AtomicU32; EXEC_SLOTS] = {
-    const ZERO: AtomicU32 = AtomicU32::new(0);
-    [ZERO; EXEC_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-static EXEC_START: [AtomicU32; EXEC_SLOTS] = {
-    const ZERO: AtomicU32 = AtomicU32::new(0);
-    [ZERO; EXEC_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-static ACTIVE_TASK_PTR: AtomicU32 = AtomicU32::new(0);
+const TASK_STACK: usize = 4;
 
 #[cfg(target_os = "none")]
 const BIND_SLOTS: usize = 128;
 
 #[cfg(target_os = "none")]
-static BIND_PTR: [AtomicU32; BIND_SLOTS] = {
-    const ZERO: AtomicU32 = AtomicU32::new(0);
-    [ZERO; BIND_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-static BIND_TASK: [AtomicU32; BIND_SLOTS] = {
-    const NONE: AtomicU32 = AtomicU32::new(u32::MAX);
-    [NONE; BIND_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-static POLL_START_PTR: [AtomicU32; BIND_SLOTS] = {
-    const ZERO: AtomicU32 = AtomicU32::new(0);
-    [ZERO; BIND_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-static POLL_START_CYC: [AtomicU32; BIND_SLOTS] = {
-    const ZERO: AtomicU32 = AtomicU32::new(0);
-    [ZERO; BIND_SLOTS]
-};
-
-#[cfg(target_os = "none")]
-fn ptr_slot(ptr: u32) -> usize {
-    (ptr as usize).wrapping_mul(2654435761) % BIND_SLOTS
+struct TraceState {
+    exec_depth: u32,
+    busy_segment_start: u32,
+    busy_cycles: u32,
+    active_task_ptr: u32,
+    task_stack_ptr: [u32; TASK_STACK],
+    task_stack_start: [u32; TASK_STACK],
+    task_stack_len: usize,
+    bind_ptr: [u32; BIND_SLOTS],
+    bind_task: [u32; BIND_SLOTS],
 }
 
 #[cfg(target_os = "none")]
-fn store_poll_start(ptr: u32, cycles: u32) {
-    if ptr == 0 {
-        return;
+impl TraceState {
+    const fn new() -> Self {
+        Self {
+            exec_depth: 0,
+            busy_segment_start: 0,
+            busy_cycles: 0,
+            active_task_ptr: 0,
+            task_stack_ptr: [0; TASK_STACK],
+            task_stack_start: [0; TASK_STACK],
+            task_stack_len: 0,
+            bind_ptr: [0; BIND_SLOTS],
+            bind_task: [u32::MAX; BIND_SLOTS],
+        }
     }
-    let slot = ptr_slot(ptr);
-    for i in 0..BIND_SLOTS {
-        let idx = (slot + i) % BIND_SLOTS;
-        let existing = POLL_START_PTR[idx].load(Ordering::Relaxed);
-        if existing == ptr || existing == 0 {
-            POLL_START_PTR[idx].store(ptr, Ordering::Relaxed);
-            POLL_START_CYC[idx].store(cycles, Ordering::Relaxed);
+
+    fn ptr_slot(ptr: u32) -> usize {
+        (ptr as usize).wrapping_mul(2654435761) % BIND_SLOTS
+    }
+
+    fn bind_running_task(&mut self, task_id: TaskId) {
+        let ptr = self.active_task_ptr;
+        if ptr == 0 {
             return;
         }
+        let id = task_id as u32;
+        let slot = Self::ptr_slot(ptr);
+        for i in 0..BIND_SLOTS {
+            let idx = (slot + i) % BIND_SLOTS;
+            let existing = self.bind_ptr[idx];
+            if existing == ptr {
+                self.bind_task[idx] = id;
+                return;
+            }
+            if existing == 0 {
+                self.bind_ptr[idx] = ptr;
+                self.bind_task[idx] = id;
+                return;
+            }
+        }
+    }
+
+    fn lookup_task(&self, ptr: u32) -> Option<TaskId> {
+        if ptr == 0 {
+            return None;
+        }
+        let slot = Self::ptr_slot(ptr);
+        for i in 0..BIND_SLOTS {
+            let idx = (slot + i) % BIND_SLOTS;
+            let existing = self.bind_ptr[idx];
+            if existing == 0 {
+                return None;
+            }
+            if existing == ptr {
+                return TaskId::from_usize(self.bind_task[idx] as usize);
+            }
+        }
+        None
+    }
+
+    fn poll_start(&mut self, now: u32) {
+        if self.exec_depth == 0 {
+            self.busy_segment_start = now;
+        }
+        self.exec_depth = self.exec_depth.saturating_add(1);
+    }
+
+    fn executor_idle(&mut self, now: u32) {
+        if self.exec_depth == 0 {
+            return;
+        }
+        self.exec_depth -= 1;
+        if self.exec_depth == 0 {
+            self.busy_cycles = self
+                .busy_cycles
+                .wrapping_add(now.wrapping_sub(self.busy_segment_start));
+        }
+    }
+
+    fn take_busy_cycles(&mut self, now: u32) -> u32 {
+        let mut busy = core::mem::replace(&mut self.busy_cycles, 0);
+        if self.exec_depth > 0 {
+            busy = busy.wrapping_add(now.wrapping_sub(self.busy_segment_start));
+            self.busy_segment_start = now;
+        }
+        busy
+    }
+
+    fn task_stack_push(&mut self, ptr: u32, now: u32) -> Option<(Option<TaskId>, u32)> {
+        let mut credit = None;
+        let len = self.task_stack_len;
+        if len > 0 {
+            let parent = len - 1;
+            let start = self.task_stack_start[parent];
+            let parent_ptr = self.task_stack_ptr[parent];
+            credit = Some((self.lookup_task(parent_ptr), now.wrapping_sub(start)));
+        }
+        if len < TASK_STACK {
+            self.task_stack_ptr[len] = ptr;
+            self.task_stack_start[len] = now;
+            self.task_stack_len = len + 1;
+        }
+        self.active_task_ptr = ptr;
+        credit
+    }
+
+    fn task_stack_pop(&mut self, ptr: u32, now: u32) -> Option<(Option<TaskId>, u32)> {
+        let len = self.task_stack_len;
+        if len == 0 {
+            self.active_task_ptr = 0;
+            return None;
+        }
+        let top = len - 1;
+        if self.task_stack_ptr[top] != ptr {
+            return None;
+        }
+        let start = self.task_stack_start[top];
+        let task = self.lookup_task(ptr);
+        self.task_stack_len = top;
+        if top > 0 {
+            self.task_stack_start[top - 1] = now;
+            self.active_task_ptr = self.task_stack_ptr[top - 1];
+        } else {
+            self.active_task_ptr = 0;
+        }
+        Some((task, now.wrapping_sub(start)))
     }
 }
 
 #[cfg(target_os = "none")]
-fn take_poll_start(ptr: u32) -> Option<u32> {
-    if ptr == 0 {
-        return None;
-    }
-    let slot = ptr_slot(ptr);
-    for i in 0..BIND_SLOTS {
-        let idx = (slot + i) % BIND_SLOTS;
-        let existing = POLL_START_PTR[idx].load(Ordering::Relaxed);
-        if existing == 0 {
-            return None;
-        }
-        if existing == ptr {
-            let start = POLL_START_CYC[idx].load(Ordering::Relaxed);
-            POLL_START_PTR[idx].store(0, Ordering::Relaxed);
-            return Some(start);
-        }
-    }
-    None
-}
+static TRACE: CsMutex<RefCell<TraceState>> = CsMutex::new(RefCell::new(TraceState::new()));
 
 #[cfg(target_os = "none")]
 pub fn bind_running_task(task_id: TaskId) {
-    let ptr = ACTIVE_TASK_PTR.load(Ordering::Relaxed);
-    if ptr == 0 {
-        return;
-    }
-    let id = task_id as u32;
-    let slot = ptr_slot(ptr);
-    for i in 0..BIND_SLOTS {
-        let idx = (slot + i) % BIND_SLOTS;
-        let existing = BIND_PTR[idx].load(Ordering::Relaxed);
-        if existing == ptr {
-            BIND_TASK[idx].store(id, Ordering::Relaxed);
-            return;
-        }
-        if existing == 0
-            && BIND_PTR[idx]
-                .compare_exchange(0, ptr, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-        {
-            BIND_TASK[idx].store(id, Ordering::Relaxed);
-            return;
-        }
-    }
-}
-
-#[cfg(target_os = "none")]
-fn lookup_task(ptr: u32) -> Option<TaskId> {
-    if ptr == 0 {
-        return None;
-    }
-    let slot = ptr_slot(ptr);
-    for i in 0..BIND_SLOTS {
-        let idx = (slot + i) % BIND_SLOTS;
-        let existing = BIND_PTR[idx].load(Ordering::Relaxed);
-        if existing == 0 {
-            return None;
-        }
-        if existing == ptr {
-            let id = BIND_TASK[idx].load(Ordering::Relaxed);
-            return TaskId::from_usize(id as usize);
-        }
-    }
-    None
+    cortex_m::interrupt::free(|cs| {
+        TRACE.borrow(cs).borrow_mut().bind_running_task(task_id);
+    });
 }
 
 #[cfg(target_os = "none")]
@@ -438,44 +459,6 @@ pub struct TopTasks {
 }
 
 #[cfg(target_os = "none")]
-fn store_exec_start(executor_id: u32, cycles: u32) {
-    if executor_id == 0 {
-        return;
-    }
-    let slot = (executor_id as usize) % EXEC_SLOTS;
-    for i in 0..EXEC_SLOTS {
-        let idx = (slot + i) % EXEC_SLOTS;
-        let existing = EXEC_ID[idx].load(Ordering::Relaxed);
-        if existing == executor_id || existing == 0 {
-            EXEC_ID[idx].store(executor_id, Ordering::Relaxed);
-            EXEC_START[idx].store(cycles, Ordering::Relaxed);
-            return;
-        }
-    }
-}
-
-#[cfg(target_os = "none")]
-fn take_exec_start(executor_id: u32) -> Option<u32> {
-    if executor_id == 0 {
-        return None;
-    }
-    let slot = (executor_id as usize) % EXEC_SLOTS;
-    for i in 0..EXEC_SLOTS {
-        let idx = (slot + i) % EXEC_SLOTS;
-        let existing = EXEC_ID[idx].load(Ordering::Relaxed);
-        if existing == 0 {
-            return None;
-        }
-        if existing == executor_id {
-            let start = EXEC_START[idx].load(Ordering::Relaxed);
-            EXEC_ID[idx].store(0, Ordering::Relaxed);
-            return Some(start);
-        }
-    }
-    None
-}
-
-#[cfg(target_os = "none")]
 pub fn take_top_tasks(n: usize) -> TopTasks {
     let mut cycles = [0u32; TaskId::COUNT as usize];
     for (i, slot) in PERIOD_CYCLES.iter().enumerate() {
@@ -483,7 +466,10 @@ pub fn take_top_tasks(n: usize) -> TopTasks {
     }
     let other_cycles = OTHER_PERIOD_CYCLES.swap(0, Ordering::Relaxed);
     let poll_cycles = TOTAL_POLL_CYCLES.swap(0, Ordering::Relaxed);
-    let busy_cycles = EXECUTOR_BUSY_CYCLES.swap(0, Ordering::Relaxed);
+    let now = cortex_m::peripheral::DWT::cycle_count();
+    let busy_cycles = cortex_m::interrupt::free(|cs| {
+        TRACE.borrow(cs).borrow_mut().take_busy_cycles(now)
+    });
 
     let mut top: heapless::Vec<TaskLoad, 8> = heapless::Vec::new();
     let limit = n.min(8);
@@ -530,8 +516,11 @@ mod embassy_trace {
     use super::*;
 
     #[no_mangle]
-    extern "Rust" fn _embassy_trace_poll_start(executor_id: u32) {
-        store_exec_start(executor_id, cortex_m::peripheral::DWT::cycle_count());
+    extern "Rust" fn _embassy_trace_poll_start(_executor_id: u32) {
+        let now = cortex_m::peripheral::DWT::cycle_count();
+        cortex_m::interrupt::free(|cs| {
+            TRACE.borrow(cs).borrow_mut().poll_start(now);
+        });
     }
 
     #[no_mangle]
@@ -544,33 +533,33 @@ mod embassy_trace {
     extern "Rust" fn _embassy_trace_task_ready_begin(_executor_id: u32, _task_id: u32) {}
 
     #[no_mangle]
-    extern "Rust" fn _embassy_trace_executor_idle(executor_id: u32) {
-        let end = cortex_m::peripheral::DWT::cycle_count();
-        if let Some(start) = take_exec_start(executor_id) {
-            EXECUTOR_BUSY_CYCLES.fetch_add(end.wrapping_sub(start), Ordering::Relaxed);
-        }
+    extern "Rust" fn _embassy_trace_executor_idle(_executor_id: u32) {
+        let now = cortex_m::peripheral::DWT::cycle_count();
+        cortex_m::interrupt::free(|cs| {
+            TRACE.borrow(cs).borrow_mut().executor_idle(now);
+        });
     }
 
     #[no_mangle]
     extern "Rust" fn _embassy_trace_task_exec_begin(_executor_id: u32, task_id: u32) {
-        ACTIVE_TASK_PTR.store(task_id, Ordering::Relaxed);
-        store_poll_start(task_id, cortex_m::peripheral::DWT::cycle_count());
+        let now = cortex_m::peripheral::DWT::cycle_count();
+        let credit = cortex_m::interrupt::free(|cs| {
+            TRACE.borrow(cs).borrow_mut().task_stack_push(task_id, now)
+        });
+        if let Some((task, cycles)) = credit {
+            add_poll_cycles(task, cycles);
+        }
     }
 
     #[no_mangle]
     extern "Rust" fn _embassy_trace_task_exec_end(_executor_id: u32, task_id: u32) {
-        let end = cortex_m::peripheral::DWT::cycle_count();
-        if let Some(start) = take_poll_start(task_id) {
-            let elapsed = end.wrapping_sub(start);
-            let task = lookup_task(task_id);
-            add_poll_cycles(task, elapsed);
+        let now = cortex_m::peripheral::DWT::cycle_count();
+        let credit = cortex_m::interrupt::free(|cs| {
+            TRACE.borrow(cs).borrow_mut().task_stack_pop(task_id, now)
+        });
+        if let Some((task, cycles)) = credit {
+            add_poll_cycles(task, cycles);
         }
-        let _ = ACTIVE_TASK_PTR.compare_exchange(
-            task_id,
-            0,
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-        );
     }
 }
 

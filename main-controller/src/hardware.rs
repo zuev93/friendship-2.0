@@ -12,8 +12,6 @@ use embassy_stm32::rcc::{
 };
 use embassy_stm32::time::Hertz;
 
-use core::sync::atomic::{AtomicU32, Ordering};
-
 use crate::{
     app::{cordic_math, AppSubsystem},
     control_board::ControlBoard,
@@ -26,25 +24,13 @@ use crate::{
 #[cfg(target_os = "none")]
 pub static EXECUTOR_HIGH: embassy_executor::InterruptExecutor =
     embassy_executor::InterruptExecutor::new();
-pub static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
-pub static BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
-static TOTAL_START: AtomicU32 = AtomicU32::new(0);
 
 pub const CPU_MHZ: u32 = 250;
 
 #[cortex_m_rt::interrupt]
 unsafe fn EXTI14() {
-    let start = cortex_m::peripheral::DWT::cycle_count();
-    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
-        TOTAL_START.store(start, Ordering::Relaxed);
-    }
     #[cfg(target_os = "none")]
     EXECUTOR_HIGH.on_interrupt();
-    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
-        let end = cortex_m::peripheral::DWT::cycle_count();
-        let total_start = TOTAL_START.load(Ordering::Relaxed);
-        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
-    }
 }
 
 bind_interrupts!(pub struct Irqs {
@@ -125,7 +111,7 @@ impl Hardware {
         });
         config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
         config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
-        config.rcc.mux.sai1sel = mux::Saisel::Pll1Q;
+        config.rcc.mux.sai1sel = mux::Saisel::Pll2P;
         config.rcc.hsi48 = Some(Hsi48Config {
             sync_from_usb: true,
         });

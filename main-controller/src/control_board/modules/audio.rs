@@ -112,7 +112,7 @@ impl ControlBoardAudio {
         let stereo = STEREO_BUF.take();
         match audio_i2s_speakers_task(mutex, i2s, stereo) {
             Ok(token) => spawner.spawn(token),
-            Err(_) => common::log_error!(mod: "Audio", "spawn I2S task failed"),
+            Err(_) => common::log_error!(mod: "SpkI2s", "spawn I2S task failed"),
         }
     }
 
@@ -204,7 +204,7 @@ async fn audio_i2s_speakers_task(
     i2s: &'static Mutex<PlatformMutex, I2S<'static, u32>>,
     stereo: &'static mut [u32; STEREO_CHUNK],
 ) {
-    common::log_info!(mod: "Audio", "I2S task idle (codec rail off in standby)");
+    common::log_info!(mod: "SpkI2s", "I2S task idle (codec rail off in standby)");
     let mut last_sample = 32768u16;
 
     loop {
@@ -215,7 +215,7 @@ async fn audio_i2s_speakers_task(
             Timer::after(Duration::from_millis(20)).await;
         }
 
-        common::log_info!(mod: "Audio", "stream armed — settle codec rail");
+        common::log_info!(mod: "SpkI2s", "stream armed — settle codec rail");
         Timer::after(Duration::from_millis(CODEC_RAIL_SETTLE_MS)).await;
         if !audio.lock().await.stream_enabled() {
             continue;
@@ -224,14 +224,14 @@ async fn audio_i2s_speakers_task(
         {
             let mut bus = i2s.lock().await;
             if !ControlBoardAudio::start_bus(&mut bus, stereo, last_sample).await {
-                common::log_error!(mod: "Audio", "I2S start failed");
+                common::log_error!(mod: "SpkI2s", "I2S start failed");
                 crate::app::sample_player::set_sink_live(false);
                 Timer::after(Duration::from_millis(50)).await;
                 continue;
             }
         }
         crate::app::sample_player::set_sink_live(true);
-        common::log_info!(mod: "Audio", "I2S start");
+        common::log_info!(mod: "SpkI2s", "I2S start");
 
         loop {
             if !audio.lock().await.stream_enabled() {
@@ -256,14 +256,14 @@ async fn audio_i2s_speakers_task(
                     Ok(()) => true,
                     Err(_) => {
                         AudioPathStats::note_i2s_write_fail();
-                        common::log_error!(mod: "Audio", "write ERR — recover");
+                        common::log_error!(mod: "SpkI2s", "write ERR — recover");
                         ControlBoardAudio::recover_bus(&mut bus, stereo, last_sample).await
                     }
                 }
             };
 
             if !write_ok {
-                common::log_error!(mod: "Audio", "I2S recover failed — resettle");
+                common::log_error!(mod: "SpkI2s", "I2S recover failed — resettle");
                 break;
             }
 
@@ -284,7 +284,7 @@ async fn audio_i2s_speakers_task(
         }
 
         crate::app::sample_player::set_sink_live(false);
-        common::log_info!(mod: "Audio", "I2S stop (SPE=0 MCKOE=0)");
+        common::log_info!(mod: "SpkI2s", "I2S stop (SPE=0 MCKOE=0)");
         {
             let mut bus = i2s.lock().await;
             ControlBoardAudio::stop_bus(&mut bus);
@@ -292,6 +292,6 @@ async fn audio_i2s_speakers_task(
         if !crate::app::sample_player::stream_keepalive() {
             crate::app::sample_player::cancel();
         }
-        common::log_info!(mod: "Audio", "I2S stopped");
+        common::log_info!(mod: "SpkI2s", "I2S stopped");
     }
 }
