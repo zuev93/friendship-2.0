@@ -26,7 +26,7 @@ use crate::app::{
     },
 };
 use crate::front_panel::{
-    events::{ButtonEvent, CursorCommand, BUTTON_EVENTS, CURSOR_CMD},
+    events::{ButtonEvent, CursorCommand, PowerEncoderMode, BUTTON_EVENTS, CURSOR_CMD},
     types::ButtonFunction,
 };
 use crate::runtime_stats::TaskId;
@@ -41,13 +41,6 @@ pub async fn buttons_task() {
 
     loop {
         let event = button_rx.receive().await;
-        let (_function, is_press) = match &event {
-            ButtonEvent::Press(f) | ButtonEvent::PressUp(f) | ButtonEvent::PressDown(f) => {
-                (*f, true)
-            }
-            ButtonEvent::Release(f) => (*f, false),
-        };
-        let _ = is_press;
         match event {
             ButtonEvent::Release(ButtonFunction::Power) => {
                 MODE_CMD.signal(ModeCommand::PowerToggle);
@@ -82,6 +75,14 @@ pub async fn buttons_task() {
             }
             ButtonEvent::Press(ButtonFunction::Agc) => {
                 IF_GAIN_MODE_CMD.signal(IfGainModeCommand::Toggle);
+            }
+            ButtonEvent::Press(ButtonFunction::MicGainSelect) => {
+                let mic = PowerEncoderMode::toggle_mic();
+                common::log_info!(
+                    mod: "Mic",
+                    "power enc -> {}",
+                    if mic { "MIC" } else { "RF_PWR" }
+                );
             }
             ButtonEvent::Press(ButtonFunction::NoiseBlanker) => {
                 NB_CMD.signal(NbCommand::Toggle);
@@ -130,6 +131,7 @@ pub async fn buttons_task() {
             | ButtonEvent::Release(ButtonFunction::Rit)
             | ButtonEvent::Release(ButtonFunction::RfGain)
             | ButtonEvent::Release(ButtonFunction::Agc)
+            | ButtonEvent::Release(ButtonFunction::MicGainSelect)
             | ButtonEvent::Release(ButtonFunction::NoiseBlanker)
             | ButtonEvent::Release(ButtonFunction::NoiseReduction)
             | ButtonEvent::Release(ButtonFunction::AutoNotch)

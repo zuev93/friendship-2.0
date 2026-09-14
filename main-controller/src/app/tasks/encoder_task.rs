@@ -21,7 +21,7 @@ use crate::app::tasks::arbiters::{
     vox::{VoxCommand, VOX_CMD},
     cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
 };
-use crate::front_panel::events::ENCODER_EVENTS;
+use crate::front_panel::events::{PowerEncoderMode, ENCODER_EVENTS};
 use crate::front_panel::types::EncoderFunction;
 use crate::runtime_stats::TaskId;
 
@@ -56,7 +56,11 @@ pub async fn encoder_task() {
                 MICROPHONE_CMD.signal(event.delta as i16 * STEP_SIZE);
             }
             EncoderFunction::RfPower => {
-                RF_POWER_CMD.signal(event.delta as i16 * STEP_SIZE);
+                if PowerEncoderMode::is_mic() {
+                    MICROPHONE_CMD.signal(event.delta as i16 * STEP_SIZE);
+                } else {
+                    RF_POWER_CMD.signal(event.delta as i16 * STEP_SIZE);
+                }
             }
             EncoderFunction::IfGain => {
                 IF_GAIN_CMD.signal(event.delta as i16 * STEP_SIZE);

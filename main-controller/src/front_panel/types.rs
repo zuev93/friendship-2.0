@@ -34,6 +34,7 @@ pub enum ButtonFunction {
     Scan,
     CwKeyMode,
     CwPaddleSwap,
+    MicGainSelect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

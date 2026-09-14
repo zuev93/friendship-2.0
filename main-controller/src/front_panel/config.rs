@@ -27,8 +27,10 @@ impl ButtonMapping {
         map.insert(9, ButtonFunction::Ok).ok();
 
         // Encoder buttons (10-11)
-        map.insert(10, ButtonFunction::NoiseBlanker).ok();
+        map.insert(10, ButtonFunction::MicGainSelect).ok();
         map.insert(11, ButtonFunction::Cancel).ok();
+
+        map.insert(25, ButtonFunction::NoiseBlanker).ok();
 
         map.insert(12, ButtonFunction::IcomPtt).ok();
         map.insert(13, ButtonFunction::IcomSql).ok();
