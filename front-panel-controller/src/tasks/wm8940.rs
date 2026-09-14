@@ -1,10 +1,12 @@
 use crate::runtime_stats::TaskId;
-use druzhba_common::drivers::wm8940::{Register, Wm8940};
+use druzhba_common::drivers::wm8940::{Wm8940, Wm8940Config};
+use druzhba_common::protocol_types::Wm8940StatusEvent;
 use embassy_executor::SendSpawner;
 use embassy_stm32::i2c::{self, I2c};
 use embassy_stm32::mode;
 
 use druzhba_front_panel_controller::state::input::{Mode, RadioStateSignal, Wm8940Signal};
+use druzhba_front_panel_controller::state::output::{OutputEvent, OUTPUT_EVENTS};
 
 pub fn spawn_tasks(
     spawner: SendSpawner,
@@ -35,9 +37,19 @@ async fn wm8940_task(
                         Ok(_) => {
                             is_initialized = true;
                             druzhba_common::log_info!(mod: "WM8940", "init success");
+                            OUTPUT_EVENTS
+                                .send(OutputEvent::Wm8940Status(Wm8940StatusEvent {
+                                    ready: true,
+                                }))
+                                .await;
                         }
                         Err(_e) => {
                             druzhba_common::log_error!(mod: "WM8940", "init failed");
+                            OUTPUT_EVENTS
+                                .send(OutputEvent::Wm8940Status(Wm8940StatusEvent {
+                                    ready: false,
+                                }))
+                                .await;
                             continue;
                         }
                     }
@@ -46,23 +58,26 @@ async fn wm8940_task(
                 let config = wm8940_signal.wait().await;
 
                 if config.enable {
-                    if let Err(_e) = wm8940
-                        .set_volume(Register::DacVolume, config.dac_volume)
-                        .await
-                    {
-                        druzhba_common::log_error!(mod: "WM8940", "dac_volume failed");
-                    }
-                    if let Err(_e) = wm8940
-                        .set_volume(Register::AdcVolume, config.adc_volume)
-                        .await
-                    {
-                        druzhba_common::log_error!(mod: "WM8940", "adc_volume failed");
+                    let cfg = Wm8940Config {
+                        dac_volume: config.dac_volume,
+                        adc_volume: config.adc_volume,
+                        pga_vol: config.pga_vol,
+                        pga_boost: config.pga_boost,
+                    };
+                    if let Err(_e) = wm8940.apply_config(&cfg).await {
+                        druzhba_common::log_error!(mod: "WM8940", "apply_config failed");
                     }
                 } else {
                     druzhba_common::log_info!(mod: "WM8940", "powering down");
                     if let Err(_e) = wm8940.power_down().await {
                         druzhba_common::log_error!(mod: "WM8940", "power_down failed");
                     }
+                    is_initialized = false;
+                    OUTPUT_EVENTS
+                        .send(OutputEvent::Wm8940Status(Wm8940StatusEvent {
+                            ready: false,
+                        }))
+                        .await;
                 }
             }
             Mode::StandBy | Mode::Booting => {
@@ -71,6 +86,11 @@ async fn wm8940_task(
                         druzhba_common::log_error!(mod: "WM8940", "power_down failed");
                     }
                     is_initialized = false;
+                    OUTPUT_EVENTS
+                        .send(OutputEvent::Wm8940Status(Wm8940StatusEvent {
+                            ready: false,
+                        }))
+                        .await;
                 }
             }
         }

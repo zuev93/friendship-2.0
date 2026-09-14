@@ -47,6 +47,8 @@ pub static MENU_ENCODER_EVENTS: Watch<PlatformMutex, i8, 2> = Watch::new();
 
 pub static FRONT_PANEL_AUDIO_SAI_GO: Signal<PlatformMutex, ()> = Signal::new();
 
+pub static WM8940_CODEC_READY: Signal<PlatformMutex, bool> = Signal::new();
+
 pub static MENU_CMD_QUEUE: Channel<PlatformMutex, common::protocol_types::MenuCommand, 8> =
     Channel::new();
 

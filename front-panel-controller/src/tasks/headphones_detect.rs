@@ -1,37 +1,33 @@
 use crate::runtime_stats::TaskId;
 use embassy_executor::SendSpawner;
-use embassy_stm32::exti::ExtiInput;
-use embassy_stm32::mode::Async;
+use embassy_stm32::gpio::Input;
+use embassy_time::{Duration, Timer};
 
 use druzhba_front_panel_controller::state::output::{HeadphonesEvent, OutputEvent, OUTPUT_EVENTS};
 
-pub fn spawn_tasks(spawner: SendSpawner, headphones_detect: ExtiInput<'static, Async>) {
+const POLL_MS: u64 = 50;
+
+pub fn spawn_tasks(spawner: SendSpawner, headphones_detect: Input<'static>) {
     spawner.spawn(headphones_detect_task(headphones_detect).unwrap());
 }
 
 #[druzhba_macros::instrumented(TaskId::HeadphonesDetect)]
 #[embassy_executor::task]
-async fn headphones_detect_task(mut headphones_detect: ExtiInput<'static, Async>) {
-    let mut prev_state = headphones_detect.is_low();
+async fn headphones_detect_task(headphones_detect: Input<'static>) {
+    let mut connected = headphones_detect.is_low();
 
     OUTPUT_EVENTS
-        .send(OutputEvent::Headphones(HeadphonesEvent {
-            connected: prev_state,
-        }))
+        .send(OutputEvent::Headphones(HeadphonesEvent { connected }))
         .await;
 
     loop {
-        headphones_detect.wait_for_any_edge().await;
-
-        let current_state = headphones_detect.is_low();
-
-        if current_state != prev_state {
+        Timer::after(Duration::from_millis(POLL_MS)).await;
+        let now = headphones_detect.is_low();
+        if now != connected {
+            connected = now;
             OUTPUT_EVENTS
-                .send(OutputEvent::Headphones(HeadphonesEvent {
-                    connected: current_state,
-                }))
+                .send(OutputEvent::Headphones(HeadphonesEvent { connected }))
                 .await;
-            prev_state = current_state;
         }
     }
 }

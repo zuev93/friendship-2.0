@@ -1,25 +1,28 @@
 use common::protocol_types::Wm8940Command;
 use embassy_stm32::interrupt::typelevel::Binding;
 use embassy_stm32::peripherals as stm_peripherals;
-use embassy_stm32::sai::{self, Dma, FsPin, MclkPin, Sai, SckPin, SdPin, SubBlockInstance, TxRx};
+use embassy_stm32::sai::{
+    self, Dma, FsPin, MasterClockDivider, MclkPin, Sai, SckPin, SdPin, SubBlockInstance, TxRx,
+};
 use embassy_stm32::Peri;
 use static_cell::StaticCell;
 
-use crate::app::events::{MICROPHONE, MODE, VOLUME};
-use crate::app::types::{Microphone, Mode, Volume};
+use crate::app::events::{MICROPHONE, MODE};
+use crate::app::types::{Microphone, Mode};
 use crate::consts::AUDIO_BUFFER_SIZE;
-use crate::front_panel::events::FRONT_PANEL_AUDIO_SAI_GO;
 use crate::front_panel::types::ControlBusType;
 
-static TX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
-static RX_BUFFER: StaticCell<[u16; AUDIO_BUFFER_SIZE]> = StaticCell::new();
+pub const FP_SAI_STEREO_WORDS: usize = AUDIO_BUFFER_SIZE * 2;
+pub const FP_SAI_DMA_WORDS: usize = FP_SAI_STEREO_WORDS * 2;
+
+static TX_BUFFER: StaticCell<[u16; FP_SAI_DMA_WORDS]> = StaticCell::new();
+static RX_BUFFER: StaticCell<[u16; FP_SAI_DMA_WORDS]> = StaticCell::new();
 static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
 static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
 
 #[derive(Debug, defmt::Format)]
 pub enum AudioError {
     Codec,
-    SaiStart,
 }
 
 #[druzhba_macros::module(error = AudioError)]
@@ -31,9 +34,6 @@ pub struct FrontPanelAudio {
 
     #[dep(MODE)]
     mode: Mode,
-
-    #[dep(VOLUME)]
-    volume: Volume,
 
     #[dep(MICROPHONE)]
     microphone: Microphone,
@@ -78,6 +78,8 @@ impl FrontPanelAudio {
         tx_config.clock_strobe = sai::ClockStrobe::Falling;
         tx_config.output_drive = sai::OutputDrive::Immediately;
         tx_config.fifo_threshold = sai::FifoThreshold::ThreeQuarters;
+        tx_config.master_clock_divider = MasterClockDivider::Div5;
+        tx_config.nodiv = false;
 
         let mut rx_config = sai::Config::new();
         rx_config.tx_rx = TxRx::Receiver;
@@ -95,9 +97,11 @@ impl FrontPanelAudio {
         rx_config.bit_order = sai::BitOrder::MsbFirst;
         rx_config.clock_strobe = sai::ClockStrobe::Falling;
         rx_config.fifo_threshold = sai::FifoThreshold::ThreeQuarters;
+        rx_config.master_clock_divider = MasterClockDivider::Div5;
+        rx_config.nodiv = false;
 
-        let tx_buffer = TX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
-        let rx_buffer = RX_BUFFER.init([0u16; AUDIO_BUFFER_SIZE]);
+        let tx_buffer = TX_BUFFER.init([0u16; FP_SAI_DMA_WORDS]);
+        let rx_buffer = RX_BUFFER.init([0u16; FP_SAI_DMA_WORDS]);
 
         let sai_tx = Sai::new_asynchronous_with_mclk(
             sub_block_a,
@@ -121,25 +125,26 @@ impl FrontPanelAudio {
             sai_rx: Some(sai_rx),
             codec_ready: false,
             mode: Mode::StandBy,
-            volume: Volume::new(0),
-            microphone: Microphone::new(0),
+            microphone: Microphone::new(300),
         }
     }
 
-    fn volume_percent(&self) -> u8 {
-        ((self.volume.raw().max(0) as u32 * 100) / 1000) as u8
-    }
-
-    fn mic_gain_percent(&self) -> u8 {
-        ((self.microphone.raw().max(0) as u32 * 100) / 1000) as u8
+    fn mic_codec_cmd(&self) -> Wm8940Command {
+        let raw = self.microphone.raw().max(0) as u32;
+        let adc_volume = ((80 + (raw * 140) / 1000).min(255)) as u8;
+        let pga_vol = ((16 + (raw * 20) / 1000).min(63)) as u8;
+        let pga_boost = true;
+        Wm8940Command {
+            dac_volume: 255,
+            adc_volume: adc_volume.max(1),
+            pga_vol,
+            pga_boost,
+            enable: true,
+        }
     }
 
     async fn update_codec(&self) -> Result<(), AudioError> {
-        let wm8940_cmd = Wm8940Command {
-            dac_volume: self.volume_percent(),
-            adc_volume: self.mic_gain_percent(),
-            enable: true,
-        };
+        let wm8940_cmd = self.mic_codec_cmd();
 
         let mut spi = self.control_bus.lock().await;
         spi.send(&wm8940_cmd)
@@ -159,27 +164,36 @@ impl FrontPanelAudio {
         (tx, rx)
     }
 
+    pub async fn push_codec_config(&self) -> Result<(), AudioError> {
+        self.update_codec().await
+    }
+
     async fn init(&mut self) -> Result<(), AudioError> {
-        self.update_codec().await?;
-
-        self.sai_rx
-            .as_mut()
-            .ok_or(AudioError::SaiStart)?
-            .start()
-            .map_err(|_| AudioError::SaiStart)?;
-
-        self.codec_ready = true;
-        FRONT_PANEL_AUDIO_SAI_GO.signal(());
         Ok(())
     }
 
-
-
-    async fn update(&mut self, _change: FrontPanelAudioDepChange) -> Result<(), AudioError> {
-        if !self.codec_ready {
-            return Ok(());
+    async fn update(&mut self, change: FrontPanelAudioDepChange) -> Result<(), AudioError> {
+        match change {
+            FrontPanelAudioDepChange::mode { to, .. } => {
+                if matches!(
+                    to,
+                    Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
+                ) {
+                    self.update_codec().await?;
+                    self.codec_ready = true;
+                } else {
+                    self.codec_ready = false;
+                }
+                Ok(())
+            }
+            FrontPanelAudioDepChange::microphone { .. } => {
+                if self.codec_ready {
+                    self.update_codec().await
+                } else {
+                    Ok(())
+                }
+            }
         }
-        self.update_codec().await
     }
 
     #[cfg(target_os = "none")]

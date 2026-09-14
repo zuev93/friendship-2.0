@@ -3,7 +3,7 @@ use embassy_sync::channel::Channel;
 
 pub use druzhba_common::protocol_types::{
     BsodEvent, ButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection, EncoderEvent,
-    HeadphonesEvent, LogEvent,
+    HeadphonesEvent, LogEvent, Wm8940StatusEvent,
 };
 
 pub const OUTPUT_EVENTS_QUEUE_SIZE: usize = 32;
@@ -16,6 +16,7 @@ pub enum OutputEvent {
     DisplayFps(DisplayFpsEvent),
     Log(LogEvent),
     Bsod(BsodEvent),
+    Wm8940Status(Wm8940StatusEvent),
 }
 
 pub static OUTPUT_EVENTS: Channel<PlatformMutex, OutputEvent, OUTPUT_EVENTS_QUEUE_SIZE> =

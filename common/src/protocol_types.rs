@@ -208,6 +208,8 @@ impl PacketSerializable for LedCommand {
 pub struct Wm8940Command {
     pub dac_volume: u8,
     pub adc_volume: u8,
+    pub pga_vol: u8,
+    pub pga_boost: bool,
     pub enable: bool,
 }
 
@@ -217,14 +219,37 @@ impl PacketSerializable for Wm8940Command {
     fn write_payload(&self, payload: &mut [u8]) {
         payload[0] = self.dac_volume;
         payload[1] = self.adc_volume;
-        payload[2] = if self.enable { 1 } else { 0 };
+        payload[2] = self.pga_vol & 0x3F;
+        payload[3] = (if self.enable { 1 } else { 0 })
+            | (if self.pga_boost { 2 } else { 0 });
     }
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
         Some(Self {
             dac_volume: payload[0],
             adc_volume: payload[1],
-            enable: payload[2] != 0,
+            pga_vol: payload[2] & 0x3F,
+            enable: payload[3] & 1 != 0,
+            pga_boost: payload[3] & 2 != 0,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Wm8940StatusEvent {
+    pub ready: bool,
+}
+
+impl PacketSerializable for Wm8940StatusEvent {
+    const PACKET_TYPE: PacketType = PacketType::Wm8940Status;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = if self.ready { 1 } else { 0 };
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        Some(Self {
+            ready: payload[0] != 0,
         })
     }
 }

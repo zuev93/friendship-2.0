@@ -17,22 +17,22 @@ pub use spi_link::*;
 
 use druzhba_common::drivers::wm8940::Wm8940;
 use embassy_executor::{InterruptExecutor, SendSpawner};
-use embassy_stm32::{
-    bind_interrupts, dma,
-    exti::{self, ExtiInput},
-    gpio::{Input, Level, Output, Pull, Speed},
-    i2c::{self, I2c},
-    interrupt::{self, typelevel as irqs, InterruptExt, Priority},
-    mode::{ Async},
-    peripherals::{self as stm_peripherals},
-    timer::qei::Qei,
-    Config,
-};
 use embassy_stm32::rcc::{
     mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
     Sysclk, VoltageScale,
 };
 use embassy_stm32::time::Hertz;
+use embassy_stm32::{
+    bind_interrupts, dma,
+    exti,
+    gpio::{Input, Level, Output, Pull, Speed},
+    i2c::{self, I2c},
+    interrupt::{self, typelevel as irqs, InterruptExt, Priority},
+    mode::Async,
+    peripherals::{self as stm_peripherals},
+    timer::qei::Qei,
+    Config,
+};
 
 bind_interrupts!(pub struct Irqs {
    EXTI0 => exti::InterruptHandler<irqs::EXTI0>;
@@ -58,42 +58,19 @@ bind_interrupts!(pub struct Irqs {
     GPDMA1_CHANNEL4 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH4>;
 });
 
-use core::sync::atomic::{AtomicU32, Ordering};
 static EXECUTOR_HIGH: InterruptExecutor = InterruptExecutor::new();
 static EXECUTOR_UI: InterruptExecutor = InterruptExecutor::new();
-
-static BUSY_NESTING: AtomicU32 = AtomicU32::new(0);
-pub static BUSY_CYCLES: AtomicU32 = AtomicU32::new(0);
-static TOTAL_START: AtomicU32 = AtomicU32::new(0);
 
 pub const CPU_MHZ: u32 = 250;
 
 #[cortex_m_rt::interrupt]
 unsafe fn EXTI13() {
-    let start = cortex_m::peripheral::DWT::cycle_count();
-    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
-        TOTAL_START.store(start, Ordering::Relaxed);
-    }
     EXECUTOR_HIGH.on_interrupt();
-    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
-        let end = cortex_m::peripheral::DWT::cycle_count();
-        let total_start = TOTAL_START.load(Ordering::Relaxed);
-        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
-    }
 }
 
 #[cortex_m_rt::interrupt]
 unsafe fn EXTI12() {
-    let start = cortex_m::peripheral::DWT::cycle_count();
-    if BUSY_NESTING.fetch_add(1, Ordering::Relaxed) == 0 {
-        TOTAL_START.store(start, Ordering::Relaxed);
-    }
     EXECUTOR_UI.on_interrupt();
-    if BUSY_NESTING.fetch_sub(1, Ordering::Relaxed) == 1 {
-        let end = cortex_m::peripheral::DWT::cycle_count();
-        let total_start = TOTAL_START.load(Ordering::Relaxed);
-        BUSY_CYCLES.fetch_add(end.wrapping_sub(total_start), Ordering::Relaxed);
-    }
 }
 
 pub struct Hardware {
@@ -103,7 +80,7 @@ pub struct Hardware {
     pub icom_up_down: IcomUpDown,
     pub leds: Leds,
     pub spi_link: SpiLink,
-    pub headphones_detect: ExtiInput<'static, Async>,
+    pub headphones_detect: Input<'static>,
     pub displays: &'static Displays,
     pub spawner_high: SendSpawner,
     pub spawner_ui: SendSpawner,
@@ -134,6 +111,7 @@ pub fn init() -> Hardware {
     });
     config.rcc.mux.spi1sel = mux::Spi1sel::Pll2P;
     config.rcc.mux.spi2sel = mux::Spi2sel::Pll2P;
+    config.rcc.mux.adcdacsel = mux::Adcdacsel::Hse;
     config.rcc.sys = Sysclk::Pll1P;
     config.rcc.voltage_scale = VoltageScale::Scale0;
     config.rcc.ahb_pre = AHBPrescaler::Div1;
@@ -225,7 +203,7 @@ pub fn init() -> Hardware {
                 Button::new(Input::new(p.PB8, Pull::Up)),  // 13 sql
             ],
         },
-        icom_up_down: IcomUpDownSense::new(p.ADC1, p.PA7),
+        icom_up_down: { IcomUpDownSense::new(p.ADC1, p.PA7) },
         leds: Leds {
             leds: [
                 Led::new(p.PA1, p.PA2),   // 1
@@ -237,7 +215,7 @@ pub fn init() -> Hardware {
                 Led::new(p.PD10, p.PD8),  // 7
             ],
         },
-        headphones_detect: ExtiInput::new(p.PE0, p.EXTI0, Pull::Up, Irqs),
+        headphones_detect: Input::new(p.PE0, Pull::Up),
         wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
         spi_link: SpiLink::new(
             p.SPI1,
@@ -262,6 +240,7 @@ pub fn init() -> Hardware {
             p.PE12,
             p.TIM2,
             p.PA0,
+            
             irqs,
         )
         .leak(),

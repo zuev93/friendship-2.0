@@ -4,7 +4,7 @@ use crate::front_panel::{
     config::{default_button_mapping, default_encoder_mapping},
     events::{
         ButtonEvent, EncoderEvent, BUTTON_EVENTS, ENCODER_EVENTS, HEADPHONES_CONNECTED,
-        MENU_ENCODER_EVENTS,
+        MENU_ENCODER_EVENTS, WM8940_CODEC_READY,
     },
     types::{ControlBusType, EncoderFunction},
 };
@@ -15,7 +15,7 @@ use crate::app::events::DISPLAY_FPS;
 use crate::app::types::DisplayFps;
 use common::protocol_types::{
     BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
-    EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent, LogEvent,
+    EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,     LogEvent, Wm8940StatusEvent,
 };
 use common::spi_protocol::{PacketSerializable, PacketType};
 
@@ -57,6 +57,11 @@ pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
                 )
                 .unwrap_or("Front");
                 common::log::emit_bsod(module, event.error);
+            }
+        }
+        Some(PacketType::Wm8940Status) => {
+            if let Some(event) = Wm8940StatusEvent::deserialize(packet) {
+                WM8940_CODEC_READY.signal(event.ready);
             }
         }
         _ => {}

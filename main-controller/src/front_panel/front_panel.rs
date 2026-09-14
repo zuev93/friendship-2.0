@@ -31,7 +31,7 @@ pub enum FrontPanelError {}
 
 #[druzhba_macros::module(error = FrontPanelError)]
 pub struct FrontPanel {
-    #[submodule(enabled = false)]
+    #[submodule]
     pub audio: FrontPanelAudio,
 }
 

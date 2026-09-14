@@ -11,7 +11,8 @@ pub static MICROPHONE_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[instrumented(TaskId::MicrophoneArbiter)]
 #[embassy_executor::task]
 pub async fn microphone_arbiter_task() {
-    let mut microphone = Microphone::new(0);
+    let mut microphone = Microphone::new(300);
+    MICROPHONE.sender().send(microphone);
 
     loop {
         let delta = MICROPHONE_CMD.wait().await;
