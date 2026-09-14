@@ -35,7 +35,7 @@ async fn main(_spawner: Spawner) {
     let spawner_ui = hw.spawner_ui;
 
     tasks::monitor::spawn_tasks(spawner_high);
-    tasks::buttons::spawn_tasks(spawner_high, hw.buttons);
+    tasks::buttons::spawn_tasks(spawner_high, hw.buttons, hw.icom_up_down);
     tasks::encoders::spawn_tasks(spawner_high, hw.qei_encoders, hw.software_encoders);
     tasks::leds::spawn_tasks(spawner_high, hw.leds, &input_state.leds);
     tasks::headphones_detect::spawn_tasks(spawner_high, hw.headphones_detect);

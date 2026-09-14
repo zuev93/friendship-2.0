@@ -2,6 +2,7 @@ pub mod buffered_display;
 mod button;
 pub mod display;
 mod encoder;
+pub mod icom_up_down;
 mod led;
 mod spi_link;
 mod wm8940;
@@ -9,6 +10,8 @@ mod wm8940;
 pub use button::*;
 pub use display::*;
 pub use encoder::*;
+pub use icom_up_down::{IcomUpDownSense, ICOM_UP_DOWN_BTN_ID};
+pub type IcomUpDown = IcomUpDownSense<embassy_stm32::Peri<'static, stm_peripherals::PA7>>;
 pub use led::*;
 pub use spi_link::*;
 
@@ -97,6 +100,7 @@ pub struct Hardware {
     pub qei_encoders: QeiEncoders,
     pub software_encoders: SoftwareEncoders,
     pub buttons: Buttons,
+    pub icom_up_down: IcomUpDown,
     pub leds: Leds,
     pub spi_link: SpiLink,
     pub headphones_detect: ExtiInput<'static, Async>,
@@ -217,11 +221,11 @@ pub fn init() -> Hardware {
                 Button::new(Input::new(p.PA12, Pull::Up)), // encoder 3
                 Button::new(Input::new(p.PC8, Pull::Up)),  // encoder 4
                 Button::new(Input::new(p.PC9, Pull::Up)),  // encoder 5
-                Button::new(Input::new(p.PB4, Pull::Up)),  // ptt
-                Button::new(Input::new(p.PB8, Pull::Up)),  // sql
-                Button::new(Input::new(p.PB9, Pull::Up)),  // up/down
+                Button::new(Input::new(p.PB4, Pull::Up)),  // 12 ptt
+                Button::new(Input::new(p.PB8, Pull::Up)),  // 13 sql
             ],
         },
+        icom_up_down: IcomUpDownSense::new(p.ADC1, p.PA7),
         leds: Leds {
             leds: [
                 Led::new(p.PA1, p.PA2),   // 1

@@ -100,6 +100,8 @@ async fn handle_button_event(event: ProtocolButtonEvent) {
     let app_event = match event.state {
         ButtonState::Pressed => ButtonEvent::Press(button_func),
         ButtonState::Released => ButtonEvent::Release(button_func),
+        ButtonState::PressedUp => ButtonEvent::PressUp(button_func),
+        ButtonState::PressedDown => ButtonEvent::PressDown(button_func),
     };
 
     let _ = BUTTON_EVENTS.send(app_event).await;

@@ -42,7 +42,9 @@ pub async fn buttons_task() {
     loop {
         let event = button_rx.receive().await;
         let (_function, is_press) = match &event {
-            ButtonEvent::Press(f) => (*f, true),
+            ButtonEvent::Press(f) | ButtonEvent::PressUp(f) | ButtonEvent::PressDown(f) => {
+                (*f, true)
+            }
             ButtonEvent::Release(f) => (*f, false),
         };
         let _ = is_press;
@@ -151,12 +153,18 @@ pub async fn buttons_task() {
             ButtonEvent::Press(ButtonFunction::IcomSql) => {
                 SQUELCH_CMD.signal(SquelchCommand::Toggle);
             }
-            ButtonEvent::Press(ButtonFunction::IcomUpDown) => {
+            ButtonEvent::Press(ButtonFunction::IcomUpDown)
+            | ButtonEvent::PressUp(ButtonFunction::IcomUpDown) => {
                 BAND_CMD.signal(BandCommand::Up);
+            }
+            ButtonEvent::PressDown(ButtonFunction::IcomUpDown) => {
+                BAND_CMD.signal(BandCommand::Down);
             }
 
             ButtonEvent::Release(ButtonFunction::IcomSql)
-            | ButtonEvent::Release(ButtonFunction::IcomUpDown) => {}
+            | ButtonEvent::Release(ButtonFunction::IcomUpDown)
+            | ButtonEvent::PressUp(_)
+            | ButtonEvent::PressDown(_) => {}
 
             ButtonEvent::Press(ButtonFunction::Ok) => {
                 CURSOR_CMD.send(CursorCommand::OkPress).await;

@@ -11,6 +11,8 @@ pub static HEADPHONES_CONNECTED: Watch<PlatformMutex, bool, 2> = Watch::new();
 pub enum ButtonEvent {
     Press(ButtonFunction),
     Release(ButtonFunction),
+    PressUp(ButtonFunction),
+    PressDown(ButtonFunction),
 }
 
 #[derive(Debug, Clone, Copy)]

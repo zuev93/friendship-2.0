@@ -15,5 +15,5 @@ impl Button {
 }
 
 pub struct Buttons {
-    pub buttons: [Option<Button>; 15],
+    pub buttons: [Option<Button>; 14],
 }

@@ -74,6 +74,8 @@ impl RfGainMode {
 pub enum ButtonState {
     Released,
     Pressed,
+    PressedUp,
+    PressedDown,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,19 +90,24 @@ impl PacketSerializable for ButtonEvent {
     fn write_payload(&self, payload: &mut [u8]) {
         payload[0] = self.id;
         payload[1] = match self.state {
-            ButtonState::Pressed => 1,
             ButtonState::Released => 0,
+            ButtonState::Pressed => 1,
+            ButtonState::PressedUp => 2,
+            ButtonState::PressedDown => 3,
         };
     }
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
+        let state = match payload[1] {
+            0 => ButtonState::Released,
+            1 => ButtonState::Pressed,
+            2 => ButtonState::PressedUp,
+            3 => ButtonState::PressedDown,
+            _ => return None,
+        };
         Some(Self {
             id: payload[0],
-            state: if payload[1] == 1 {
-                ButtonState::Pressed
-            } else {
-                ButtonState::Released
-            },
+            state,
         })
     }
 }
