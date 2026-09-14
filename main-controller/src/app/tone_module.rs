@@ -84,7 +84,9 @@ impl ToneModule {
         }
 
         let mut freq = None;
-        if self.tone_button {
+        if mode_audio {
+            freq = Some(TONE_FREQ_HZ);
+        } else if self.tone_button {
             freq = Some(TONE_FREQ_HZ);
         } else if self.beep_remaining > 0 {
             freq = Some(BEEP_FREQ_HZ);

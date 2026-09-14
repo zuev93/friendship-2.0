@@ -27,8 +27,8 @@ const SAMPLE_RATE: f32 = 48000.0;
 
 #[derive(Copy, Clone)]
 struct Gains {
-    rx_to_hp: u8,
-    gen_to_hp: u8,
+    rx_to_fp: u8,
+    gen_to_fp: u8,
     rx_to_spk: u8,
     gen_to_spk: u8,
     mic_to_tx: u8,
@@ -36,8 +36,8 @@ struct Gains {
 }
 
 const GAINS: Gains = Gains {
-    rx_to_hp: 255,
-    gen_to_hp: 255,
+    rx_to_fp: 255,
+    gen_to_fp: 255,
     rx_to_spk: 255,
     gen_to_spk: 255,
     mic_to_tx: 255,
@@ -226,8 +226,8 @@ impl MixerModule {
         }
     }
 
-    pub fn buffer_headphones(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
-        &mixer_pcm::pcm().out_headphones
+    pub fn buffer_front_panel(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        &mixer_pcm::pcm().out_front_panel
     }
 
     pub fn buffer_tx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
@@ -242,8 +242,8 @@ impl MixerModule {
         &mixer_pcm::pcm().out_usb_rx
     }
 
-    pub fn get_buffer_headphones(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
-        self.buffer_headphones()
+    pub fn get_buffer_front_panel(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
+        self.buffer_front_panel()
     }
 
     pub fn get_buffer_tx(&self) -> &[u16; AUDIO_BUFFER_SIZE] {
@@ -698,7 +698,7 @@ impl MixerModule {
         let pcm = mixer_pcm::pcm_mut();
         for i in 0..AUDIO_BUFFER_SIZE {
             let gen = Self::scale_u8(pcm.generator[i], gain);
-            pcm.out_headphones[i] = gen;
+            pcm.out_front_panel[i] = gen;
             pcm.out_speakers[i] = gen;
             pcm.out_usb_rx[i] = gen;
             pcm.out_tx[i] = 32768;
@@ -735,9 +735,12 @@ impl MixerModule {
                 pcm.mic[i]
             };
 
-            let hp = Self::sat_add(
-                Self::scale_u8(rx, g.rx_to_hp),
-                Self::scale_u8(gen, g.gen_to_hp),
+            let hp = Self::scale_u8(
+                Self::sat_add(
+                    Self::scale_u8(rx, g.rx_to_fp),
+                    Self::scale_u8(gen, g.gen_to_fp),
+                ),
+                vol,
             );
             let spk = Self::scale_u8(
                 Self::sat_add(
@@ -751,7 +754,8 @@ impl MixerModule {
                 Self::scale_u8(gen, g.gen_to_tx),
             );
 
-            pcm.out_headphones[i] = if hp_conn { hp } else { 32768 };
+            let fp_test = Self::scale_u8(gen, 200);
+            pcm.out_front_panel[i] = if hp_conn { fp_test } else { 32768 };
             pcm.out_speakers[i] = if !hp_conn { spk } else { 32768 };
             pcm.out_usb_rx[i] = hp;
             pcm.out_tx[i] = tx;

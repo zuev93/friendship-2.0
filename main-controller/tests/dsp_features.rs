@@ -181,7 +181,7 @@ fn mixer_process_blocks(mixer: &mut MixerModule, rx_u16: &[u16]) -> Vec<u16> {
         mixer.set_buffer_mic(&zero);
         mixer.set_buffer_generator(&zero);
         mixer.mix_full();
-        output.extend_from_slice(mixer.get_buffer_headphones());
+        output.extend_from_slice(mixer.get_buffer_front_panel());
     }
 
     output
@@ -534,7 +534,7 @@ fn test_squelch() {
         mixer.set_buffer_mic(&zero);
         mixer.set_buffer_generator(&zero);
         mixer.mix();
-        output.extend_from_slice(mixer.get_buffer_headphones());
+        output.extend_from_slice(mixer.get_buffer_front_panel());
     }
 
     let output_i16 = u16_to_i16(&output);
@@ -1452,7 +1452,7 @@ fn test_volume_and_routing() {
             mixer.set_buffer_mic(&zero);
             mixer.set_buffer_generator(&zero);
             mixer.mix();
-            hp_output.extend_from_slice(mixer.get_buffer_headphones());
+            hp_output.extend_from_slice(mixer.get_buffer_front_panel());
             spk_output.extend_from_slice(mixer.get_buffer_speakers());
         }
 

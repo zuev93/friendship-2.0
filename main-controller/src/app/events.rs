@@ -73,7 +73,7 @@ pub static RX_EQ_LOW: Watch<PlatformMutex, EqGain, 2> = Watch::new();
 pub static RX_EQ_MID: Watch<PlatformMutex, EqGain, 2> = Watch::new();
 pub static RX_EQ_HIGH: Watch<PlatformMutex, EqGain, 2> = Watch::new();
 
-pub static AUDIO_BUFFER_HEADPHONES: Channel<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 4> =
+pub static FRONT_PANEL_PCM_OUT: Channel<PlatformMutex, [u16; AUDIO_BUFFER_SIZE], 4> =
     Channel::new();
 pub static AUDIO_BUFFER_SPEAKERS: Channel<
     PlatformMutex,

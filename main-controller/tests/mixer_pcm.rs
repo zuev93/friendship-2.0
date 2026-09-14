@@ -201,7 +201,7 @@ fn mixer_speakers_and_hp_both_carry_gen() {
     mixer.mix();
 
     let spk = mixer.get_buffer_speakers();
-    let hp = mixer.get_buffer_headphones();
+    let hp = mixer.get_buffer_front_panel();
     assert!(corr(&to_signed(&gen), &to_signed(spk)) > 0.999);
     assert!(corr(&to_signed(&gen), &to_signed(hp)) > 0.999);
 }

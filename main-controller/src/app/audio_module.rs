@@ -5,7 +5,7 @@ use crate::app::audio_frames::{AdcFrame, AudioFrames, PcmFrame};
 use crate::app::cordic_math::CordicMutex;
 use crate::app::dsp_module::DspModule;
 use crate::app::events::{
-    AUDIO_BUFFER_HEADPHONES, AUDIO_BUFFER_SPEAKERS, COMPRESSION_METER, MODE, MODE_CMD, SWEEP_DATA,
+    AUDIO_BUFFER_SPEAKERS, COMPRESSION_METER, FRONT_PANEL_PCM_OUT, MODE, MODE_CMD, SWEEP_DATA,
     USB_AUDIO_RX, WATERFALL_LINE, WATERFALL_SPAN,
 };
 use crate::app::mixer_module::MixerModule;
@@ -138,9 +138,9 @@ impl Audio {
         match audio_pipeline_task(mutex) {
             Ok(token) => {
                 spawner.spawn(token);
-                common::log_info!(mod: "Audio", "pipeline spawned");
+                common::log_info!(mod: "DspMix", "pipeline spawned");
             }
-            Err(_) => common::log_error!(mod: "Audio", "pipeline spawn FAILED"),
+            Err(_) => common::log_error!(mod: "DspMix", "pipeline spawn FAILED"),
         }
     }
 
@@ -215,7 +215,7 @@ impl Audio {
             let vox_transition = mixer.process_vox();
             mixer.mix_full();
             COMPRESSION_METER.sender().send(mixer.gain_reduction());
-            Self::push_audio(&AUDIO_BUFFER_HEADPHONES, mixer.buffer_headphones());
+            Self::push_audio(&FRONT_PANEL_PCM_OUT, mixer.buffer_front_panel());
             Self::push_audio(&USB_AUDIO_RX, mixer.buffer_usb_rx());
             let speakers = *mixer.buffer_speakers();
             let tx_pcm = if transmitting {
