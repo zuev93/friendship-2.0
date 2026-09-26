@@ -196,6 +196,8 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
                 rf_power_centipercent: cmd.rf_power_centipercent,
                 volume_raw: cmd.volume_raw,
                 squelch_raw: cmd.squelch_raw,
+                microphone_raw: cmd.microphone_raw,
+                power_enc_mic: cmd.power_enc_mic,
                 cursor_index: cmd.cursor_index,
                 cursor_editing: cmd.cursor_editing,
             },

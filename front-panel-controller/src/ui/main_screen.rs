@@ -62,6 +62,8 @@ pub fn dirty_mask(
         || p.clarifier_raw != next.clarifier_raw
         || p.filter_bw_hz != next.filter_bw_hz
         || p.rf_power_centipercent != next.rf_power_centipercent
+        || p.microphone_raw != next.microphone_raw
+        || p.power_enc_mic != next.power_enc_mic
         || p.cursor_index != next.cursor_index
         || p.cursor_editing != next.cursor_editing
     {
@@ -348,9 +350,14 @@ fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSta
     }
     x += bw_w as i32 + 6;
 
-    let pwr_percent = state.rf_power_centipercent / 100;
-    let mut pwr_str: String<10> = String::new();
-    let _ = write!(pwr_str, "PWR:{}%", pwr_percent);
+    let mut pwr_str: String<12> = String::new();
+    if state.power_enc_mic {
+        let mic_pct = (state.microphone_raw.clamp(0, 1000) as u32 * 100) / 1000;
+        let _ = write!(pwr_str, "MIC:{}%", mic_pct);
+    } else {
+        let pwr_percent = state.rf_power_centipercent / 100;
+        let _ = write!(pwr_str, "PWR:{}%", pwr_percent);
+    }
     let pwr_x = x;
     let pwr_w = (pwr_str.len() as u32) * 6;
     Text::new(&pwr_str, Point::new(x, y), style)

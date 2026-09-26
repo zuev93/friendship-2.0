@@ -66,6 +66,8 @@ pub fn dirty_mask(
     }
     if p.forward_power_mw != next.forward_power_mw
         || p.rf_power_centipercent != next.rf_power_centipercent
+        || p.microphone_raw != next.microphone_raw
+        || p.power_enc_mic != next.power_enc_mic
     {
         m |= dirty::POWER | dirty::DETAIL;
     }
@@ -100,7 +102,11 @@ pub fn render_content(
         draw_smeter_readout(target, state.rssi_dbm);
     }
     if mask & dirty::POWER != 0 {
-        draw_power_bar(target, state.forward_power_mw, state.rf_power_centipercent);
+        if state.power_enc_mic {
+            draw_mic_bar(target, state.microphone_raw);
+        } else {
+            draw_power_bar(target, state.forward_power_mw, state.rf_power_centipercent);
+        }
     }
     if mask & dirty::SWR != 0 {
         draw_swr_bar(target, state.vswr_x100);
@@ -363,6 +369,43 @@ fn draw_power_bar(
     let frac = (forward_power_mw % 1000) / 100;
     let _ = write!(pwr_str, "{}.{} W", watts, frac);
     Text::new(&pwr_str, Point::new(176, y + 10), val_style)
+        .draw(target)
+        .ok();
+}
+
+fn draw_mic_bar(target: &mut impl DrawTarget<Color = Rgb565>, microphone_raw: i16) {
+    let y: i32 = 78;
+    let bar_x: i32 = 26;
+    let bar_w: u32 = 144;
+    let label_style = TEXT_DIM;
+    let val_style = TEXT_WHITE;
+    const MIC_MAX: u16 = 1000;
+
+    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
+
+    Text::new("MIC", Point::new(2, y + 10), label_style)
+        .draw(target)
+        .ok();
+
+    let level = microphone_raw.clamp(0, MIC_MAX as i16) as u16;
+    meter_bar::draw_meter_bar(
+        target,
+        bar_x,
+        y,
+        bar_w,
+        BAR_HEIGHT,
+        level,
+        MIC_MAX,
+        GREEN,
+        DARK_GRAY,
+    );
+
+    let mut mic_str: String<10> = String::new();
+    let pct = (level as u32 * 100) / MIC_MAX as u32;
+    let _ = write!(mic_str, "{}%", pct);
+    Text::new(&mic_str, Point::new(176, y + 10), val_style)
         .draw(target)
         .ok();
 }

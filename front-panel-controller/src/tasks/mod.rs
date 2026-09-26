@@ -12,4 +12,4 @@ pub mod render_main;
 pub mod render_meter;
 pub mod render_spectrum;
 pub mod spi_link;
-pub mod wm8940;
+pub mod mic_codec;

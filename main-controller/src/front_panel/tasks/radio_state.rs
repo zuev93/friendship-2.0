@@ -1,16 +1,18 @@
 use embassy_futures::select::{
-    select3, select4, select6, Either3, Either4, Either6,
+    select3, select6, Either3, Either6,
 };
 
 use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
         BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, FILTER, FREQUENCY, IF_GAIN_MODE,
-        MODE, NB_ENABLED, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
+        MICROPHONE, MODE, NB_ENABLED, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
     },
     app::types::{Band, ClarifierMode, IfGainMode, Mode, RfGainMode, TransmitMode},
     front_panel::{
-        events::CURSOR_STATE, tasks::spi_receiver::handle_response_packet, types::ControlBusType,
+        events::{CURSOR_STATE, POWER_ENCODER_MIC_MODE},
+        tasks::spi_receiver::handle_response_packet,
+        types::ControlBusType,
     },
     main_board::events::CURRENT_RSSI2,
 };
@@ -36,6 +38,8 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut rf_power_centipercent: u16 = 5000;
     let mut volume_raw: i16 = 500;
     let mut squelch_raw: i16 = 0;
+    let mut microphone_raw: i16 = 300;
+    let mut power_enc_mic: bool = false;
     let mut cursor_index: u8 = 0xFF;
     let mut cursor_editing: bool = false;
 
@@ -54,6 +58,8 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut rf_power_rcv = RF_POWER.receiver().unwrap();
     let mut volume_rcv = VOLUME.receiver().unwrap();
     let mut squelch_rcv = SQUELCH.receiver().unwrap();
+    let mut mic_rcv = MICROPHONE.receiver().unwrap();
+    let mut power_enc_mic_rcv = POWER_ENCODER_MIC_MODE.receiver().unwrap();
     let mut cursor_state_rcv = CURSOR_STATE.receiver().unwrap();
 
     loop {
@@ -74,11 +80,13 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 clarifier_mode_rcv.changed(),
                 clarifier_value_rcv.changed(),
             ),
-            select4(
+            select6(
                 rf_power_rcv.changed(),
                 volume_rcv.changed(),
                 squelch_rcv.changed(),
                 cursor_state_rcv.changed(),
+                mic_rcv.changed(),
+                power_enc_mic_rcv.changed(),
             ),
         )
         .await
@@ -125,18 +133,24 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 }
             },
             Either3::Third(third) => match third {
-                Either4::First(rp) => {
+                Either6::First(rp) => {
                     rf_power_centipercent = rp.centipercent;
                 }
-                Either4::Second(vol) => {
+                Either6::Second(vol) => {
                     volume_raw = vol.raw();
                 }
-                Either4::Third(sql) => {
+                Either6::Third(sql) => {
                     squelch_raw = sql.raw();
                 }
-                Either4::Fourth(cs) => {
+                Either6::Fourth(cs) => {
                     cursor_index = cs.index;
                     cursor_editing = cs.editing;
+                }
+                Either6::Fifth(mic) => {
+                    microphone_raw = mic.raw();
+                }
+                Either6::Sixth(mic_mode) => {
+                    power_enc_mic = mic_mode;
                 }
             },
         }
@@ -176,6 +190,8 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
             rf_power_centipercent,
             volume_raw,
             squelch_raw,
+            microphone_raw,
+            power_enc_mic,
             cursor_index,
             cursor_editing,
         };

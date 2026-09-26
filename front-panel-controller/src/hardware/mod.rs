@@ -5,7 +5,7 @@ mod encoder;
 pub mod icom_up_down;
 mod led;
 mod spi_link;
-mod wm8940;
+pub mod mic_codec;
 
 pub use button::*;
 pub use display::*;
@@ -15,7 +15,6 @@ pub type IcomUpDown = IcomUpDownSense<embassy_stm32::Peri<'static, stm_periphera
 pub use led::*;
 pub use spi_link::*;
 
-use druzhba_common::drivers::wm8940::Wm8940;
 use embassy_executor::{InterruptExecutor, SendSpawner};
 use embassy_stm32::rcc::{
     mux, AHBPrescaler, APBPrescaler, Hse, HseMode, Pll, PllDiv, PllMul, PllPreDiv, PllSource,
@@ -26,9 +25,8 @@ use embassy_stm32::{
     bind_interrupts, dma,
     exti,
     gpio::{Input, Level, Output, Pull, Speed},
-    i2c::{self, I2c},
+    i2c,
     interrupt::{self, typelevel as irqs, InterruptExt, Priority},
-    mode::Async,
     peripherals::{self as stm_peripherals},
     timer::qei::Qei,
     Config,
@@ -84,7 +82,7 @@ pub struct Hardware {
     pub displays: &'static Displays,
     pub spawner_high: SendSpawner,
     pub spawner_ui: SendSpawner,
-    pub wm8940: Wm8940<I2c<'static, Async, i2c::Master>>,
+    pub mic_codec: mic_codec::MicCodec,
 }
 
 pub fn init() -> Hardware {
@@ -216,7 +214,7 @@ pub fn init() -> Hardware {
             ],
         },
         headphones_detect: Input::new(p.PE0, Pull::Up),
-        wm8940: wm8940::new_wm8940(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
+        mic_codec: mic_codec::MicCodec::new(p.I2C1, p.PB6, p.PB7, p.GPDMA1_CH0, p.GPDMA1_CH1),
         spi_link: SpiLink::new(
             p.SPI1,
             p.PA5,

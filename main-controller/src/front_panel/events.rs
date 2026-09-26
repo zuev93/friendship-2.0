@@ -1,5 +1,3 @@
-use core::sync::atomic::{AtomicBool, Ordering};
-
 use common::PlatformMutex;
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
@@ -9,19 +7,20 @@ use crate::front_panel::types::{ButtonFunction, EncoderFunction};
 
 pub static HEADPHONES_CONNECTED: Watch<PlatformMutex, bool, 2> = Watch::new();
 
-pub static POWER_ENCODER_MIC_MODE: AtomicBool = AtomicBool::new(false);
+pub static POWER_ENCODER_MIC_MODE: Watch<PlatformMutex, bool, 4> = Watch::new();
 
 pub struct PowerEncoderMode;
 
 impl PowerEncoderMode {
     pub fn toggle_mic() -> bool {
-        let next = !POWER_ENCODER_MIC_MODE.load(Ordering::Relaxed);
-        POWER_ENCODER_MIC_MODE.store(next, Ordering::Relaxed);
+        let cur = POWER_ENCODER_MIC_MODE.try_get().unwrap_or(false);
+        let next = !cur;
+        POWER_ENCODER_MIC_MODE.sender().send(next);
         next
     }
 
     pub fn is_mic() -> bool {
-        POWER_ENCODER_MIC_MODE.load(Ordering::Relaxed)
+        POWER_ENCODER_MIC_MODE.try_get().unwrap_or(false)
     }
 }
 

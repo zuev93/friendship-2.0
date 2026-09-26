@@ -117,6 +117,8 @@ fn rx_state() -> RadioState {
         vswr_x100: 100,
         volume_raw: 60,
         squelch_raw: 20,
+        microphone_raw: 300,
+        power_enc_mic: false,
         cursor_index: 0,
         cursor_editing: false,
     }
@@ -150,6 +152,8 @@ fn test_main_screen_tx() {
         vswr_x100: 150,
         volume_raw: 50,
         squelch_raw: 0,
+        microphone_raw: 300,
+        power_enc_mic: false,
         cursor_index: 0,
         cursor_editing: false,
     };
@@ -177,6 +181,8 @@ fn test_meter_screen() {
         vswr_x100: 150,
         volume_raw: 50,
         squelch_raw: 0,
+        microphone_raw: 300,
+        power_enc_mic: false,
         cursor_index: 0,
         cursor_editing: false,
     };

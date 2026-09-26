@@ -41,6 +41,8 @@ pub struct RadioState {
     pub rf_power_centipercent: u16,
     pub volume_raw: i16,
     pub squelch_raw: i16,
+    pub microphone_raw: i16,
+    pub power_enc_mic: bool,
     pub cursor_index: u8,
     pub cursor_editing: bool,
 }

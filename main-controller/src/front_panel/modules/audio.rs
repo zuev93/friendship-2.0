@@ -7,8 +7,8 @@ use embassy_stm32::sai::{
 use embassy_stm32::Peri;
 use static_cell::StaticCell;
 
-use crate::app::events::{MICROPHONE, MODE};
-use crate::app::types::{Microphone, Mode};
+use crate::app::events::{MICROPHONE, MODE, VOLUME};
+use crate::app::types::{Microphone, Mode, Volume};
 use crate::consts::AUDIO_BUFFER_SIZE;
 use crate::front_panel::types::ControlBusType;
 
@@ -37,6 +37,9 @@ pub struct FrontPanelAudio {
 
     #[dep(MICROPHONE)]
     microphone: Microphone,
+
+    #[dep(VOLUME)]
+    volume: Volume,
 }
 
 impl FrontPanelAudio {
@@ -126,25 +129,22 @@ impl FrontPanelAudio {
             codec_ready: false,
             mode: Mode::StandBy,
             microphone: Microphone::new(300),
+            volume: Volume::new(500),
         }
     }
 
-    fn mic_codec_cmd(&self) -> Wm8940Command {
-        let raw = self.microphone.raw().max(0) as u32;
-        let adc_volume = ((80 + (raw * 140) / 1000).min(255)) as u8;
-        let pga_vol = ((16 + (raw * 20) / 1000).min(63)) as u8;
-        let pga_boost = true;
+    fn codec_cmd(&self) -> Wm8940Command {
+        let mic_gain = self.microphone.raw().max(0) as u16;
+        let dac_volume = ((self.volume.raw().max(0) as u32 * 255) / 1000).min(255) as u8;
         Wm8940Command {
-            dac_volume: 255,
-            adc_volume: adc_volume.max(1),
-            pga_vol,
-            pga_boost,
+            mic_gain,
+            dac_volume,
             enable: true,
         }
     }
 
     async fn update_codec(&self) -> Result<(), AudioError> {
-        let wm8940_cmd = self.mic_codec_cmd();
+        let wm8940_cmd = self.codec_cmd();
 
         let mut spi = self.control_bus.lock().await;
         spi.send(&wm8940_cmd)
@@ -186,7 +186,8 @@ impl FrontPanelAudio {
                 }
                 Ok(())
             }
-            FrontPanelAudioDepChange::microphone { .. } => {
+            FrontPanelAudioDepChange::microphone { .. }
+            | FrontPanelAudioDepChange::volume { .. } => {
                 if self.codec_ready {
                     self.update_codec().await
                 } else {
