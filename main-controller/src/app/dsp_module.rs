@@ -19,12 +19,11 @@ use crate::dsp::agc::{AnalogAgc, DigitalAgc};
 use crate::dsp::ddc::Ddc;
 use crate::dsp::demod::Demodulator;
 use crate::dsp::fft::FftEngine;
-use crate::dsp::fir::{SoftwareFir, MAX_FIR_TAPS};
-use crate::dsp::nb::NoiseBlanker;
+use crate::dsp::fir::{ComplexFir, IqDcServo, SoftwareFir, MAX_FIR_TAPS};
 use crate::dsp::smeter::Smeter;
 use crate::dsp::tx::TxModulator;
 use crate::dsp::types::{AgcPreset, DemodMode, FftResult, FilterPreset, DSP_BLOCK_SIZE};
-use crate::fmac_fir::{FmacFir, FIR_TAPS};
+use crate::fmac_fir::FmacFir;
 
 #[derive(Debug, defmt::Format)]
 pub enum DspModuleError {}
@@ -33,8 +32,9 @@ pub enum DspModuleError {}
 pub struct DspModule {
     ddc: Ddc,
     fmac: FmacFir,
-    fir_q: SoftwareFir,
-    nb: NoiseBlanker,
+    complex_fir: ComplexFir,
+    analytic_filter: bool,
+    filter_taps: usize,
     agc: DigitalAgc,
     analog_agc: AnalogAgc,
     demod: Demodulator,
@@ -45,12 +45,21 @@ pub struct DspModule {
     filter_enabled: bool,
     bw_hz: f32,
     shift_hz: f32,
-    fir_coeffs: [f32; FIR_TAPS],
     cw_peak_enabled: bool,
     cw_peak_filter: SoftwareFir,
     cw_pitch_hz: f32,
     cw_peak_bw_hz: f32,
     audio_lpf: SoftwareFir,
+    ssb_shelf_x1: f32,
+    ssb_shelf_x2: f32,
+    ssb_shelf_y1: f32,
+    ssb_shelf_y2: f32,
+    ssb_peak_x1: f32,
+    ssb_peak_x2: f32,
+    ssb_peak_y1: f32,
+    ssb_peak_y2: f32,
+    dc: IqDcServo,
+    mode_fade: f32,
     adc_overload: bool,
 
     #[dep(DSP_FILTER_ENABLED)]
@@ -103,8 +112,9 @@ impl DspModule {
         let mut pipeline = Self {
             ddc: Ddc::new(cordic),
             fmac,
-            fir_q: SoftwareFir::new(),
-            nb: NoiseBlanker::new(),
+            complex_fir: ComplexFir::new(),
+            analytic_filter: false,
+            filter_taps: 127,
             agc: DigitalAgc::new(cordic),
             analog_agc: AnalogAgc::new(),
             demod: Demodulator::new(cordic),
@@ -115,12 +125,21 @@ impl DspModule {
             filter_enabled: false,
             bw_hz: 2700.0,
             shift_hz: 0.0,
-            fir_coeffs: [0.0; FIR_TAPS],
             cw_peak_enabled: false,
             cw_peak_filter: SoftwareFir::new(),
             cw_pitch_hz: 700.0,
             cw_peak_bw_hz: 200.0,
             audio_lpf: SoftwareFir::new(),
+            ssb_shelf_x1: 0.0,
+            ssb_shelf_x2: 0.0,
+            ssb_shelf_y1: 0.0,
+            ssb_shelf_y2: 0.0,
+            ssb_peak_x1: 0.0,
+            ssb_peak_x2: 0.0,
+            ssb_peak_y1: 0.0,
+            ssb_peak_y2: 0.0,
+            dc: IqDcServo::new(),
+            mode_fade: 1.0,
             adc_overload: false,
             filter_enabled_dep: false,
             bandwidth: DspBandwidth::new(2700),
@@ -161,17 +180,29 @@ impl DspModule {
 
         let s = dsp_scratch::scratch_mut();
         self.ddc.process(adc_buffer, &mut s.iq);
-
-        self.nb.process(&mut s.iq);
+        if self.analytic_filter {
+            for i in 0..DSP_BLOCK_SIZE {
+                let (yi, yq) = self.dc.process(s.iq.i[i], s.iq.q[i]);
+                s.iq.i[i] = yi;
+                s.iq.q[i] = yq;
+            }
+        }
 
         if self.filter_enabled {
             self.apply_selectivity_filter();
         }
 
         let s = dsp_scratch::scratch_mut();
-        self.agc.process(&mut s.iq);
+        self.agc.process(&mut s.iq, &[]);
 
         self.demod.process(&s.iq, &mut s.demod);
+
+        if self.analytic_filter && self.bw_hz >= 2000.0 {
+            for i in 0..DSP_BLOCK_SIZE {
+                let x = self.ssb_low_shelf(s.demod[i]);
+                s.demod[i] = self.ssb_high_peak(x);
+            }
+        }
 
         if self.cw_peak_enabled {
             for i in 0..DSP_BLOCK_SIZE {
@@ -181,6 +212,9 @@ impl DspModule {
 
         for i in 0..DSP_BLOCK_SIZE {
             s.demod[i] = self.audio_lpf.process_sample(s.demod[i]);
+            let y = s.demod[i] * self.mode_fade;
+            s.demod[i] = y;
+            self.mode_fade = (self.mode_fade + 1.0 / DSP_BLOCK_SIZE as f32).min(1.0);
         }
 
         let analog_gain_db = self.analog_agc.gain_db();
@@ -233,7 +267,11 @@ impl DspModule {
     pub fn set_demod_mode(&mut self, mode: DemodMode) {
         self.demod.set_mode(mode);
         self.tx.set_mode(mode);
-        let preset = FilterPreset::for_mode(mode);
+        self.mode_fade = 0.0;
+        let mut preset = FilterPreset::for_mode(mode);
+        if mode == DemodMode::Lsb {
+            preset.shift_hz = -preset.shift_hz;
+        }
         self.apply_filter_preset(&preset);
     }
 
@@ -249,7 +287,6 @@ impl DspModule {
             self.recompute_filter();
         } else {
             self.fmac.stop();
-            self.fir_q.reset();
         }
     }
 
@@ -268,11 +305,17 @@ impl DspModule {
     }
 
     pub fn set_nb_enabled(&mut self, on: bool) {
-        self.nb.set_enabled(on);
+        self.ddc.set_nb_enabled(on);
     }
 
     pub fn set_nb_threshold(&mut self, level: u8) {
-        self.nb.set_threshold(level);
+        self.ddc.set_nb_threshold(level);
+    }
+
+    pub fn capture_iq(&mut self, adc_buffer: &[u32; ADC_BUFFER_SIZE]) -> crate::dsp::types::IqBuffer {
+        let mut iq = crate::dsp::types::IqBuffer::zero();
+        self.ddc.process(adc_buffer, &mut iq);
+        iq
     }
 
     pub fn set_agc_preset(&mut self, preset: AgcPreset) {
@@ -345,11 +388,43 @@ impl DspModule {
         self.cw_peak_filter.load_coefficients(&coeffs, taps);
     }
 
+    fn ssb_low_shelf(&mut self, x: f32) -> f32 {
+        const B0: f32 = 1.013003;
+        const B1: f32 = -1.898798;
+        const B2: f32 = 0.893189;
+        const A1: f32 = -1.900162;
+        const A2: f32 = 0.904828;
+        let y = B0 * x + B1 * self.ssb_shelf_x1 + B2 * self.ssb_shelf_x2
+            - A1 * self.ssb_shelf_y1
+            - A2 * self.ssb_shelf_y2;
+        self.ssb_shelf_x2 = self.ssb_shelf_x1;
+        self.ssb_shelf_x1 = x;
+        self.ssb_shelf_y2 = self.ssb_shelf_y1;
+        self.ssb_shelf_y1 = y;
+        y
+    }
+
+    fn ssb_high_peak(&mut self, x: f32) -> f32 {
+        const B0: f32 = 1.046188;
+        const B1: f32 = -1.689796;
+        const B2: f32 = 0.74643;
+        const A1: f32 = -1.689796;
+        const A2: f32 = 0.792618;
+        let y = B0 * x + B1 * self.ssb_peak_x1 + B2 * self.ssb_peak_x2
+            - A1 * self.ssb_peak_y1
+            - A2 * self.ssb_peak_y2;
+        self.ssb_peak_x2 = self.ssb_peak_x1;
+        self.ssb_peak_x1 = x;
+        self.ssb_peak_y2 = self.ssb_peak_y1;
+        self.ssb_peak_y1 = y;
+        y
+    }
+
     fn init_audio_lpf(&mut self) {
         let mut coeffs = [0.0f32; MAX_FIR_TAPS];
         let taps = 31;
         SoftwareFir::compute_lowpass_coeffs(
-            3400.0,
+            6000.0,
             DSP_SAMPLE_RATE as f32,
             taps,
             self.cordic,
@@ -359,33 +434,37 @@ impl DspModule {
     }
 
     fn recompute_filter(&mut self) {
-        self.recompute_filter_with_taps(FIR_TAPS);
+        self.recompute_filter_with_taps(self.filter_taps);
     }
 
     fn recompute_filter_with_taps(&mut self, taps: usize) {
-        let num_taps = taps.min(FIR_TAPS);
-        let mut coeffs_f32 = [0.0f32; MAX_FIR_TAPS];
-        SoftwareFir::compute_bandpass_coeffs(
-            self.bw_hz,
-            self.shift_hz,
-            DSP_SAMPLE_RATE as f32,
-            num_taps,
-            self.cordic,
-            &mut coeffs_f32,
-        );
-
-        for i in 0..num_taps {
-            self.fir_coeffs[i] = coeffs_f32[i];
+        self.filter_taps = taps.max(1);
+        let num_taps = taps.min(MAX_FIR_TAPS);
+        let mut re = [0.0f32; MAX_FIR_TAPS];
+        let mut im = [0.0f32; MAX_FIR_TAPS];
+        if self.shift_hz.abs() > 1.0 {
+            SoftwareFir::compute_complex_bandpass_coeffs(
+                self.bw_hz,
+                self.shift_hz,
+                DSP_SAMPLE_RATE as f32,
+                num_taps,
+                self.cordic,
+                &mut re,
+                &mut im,
+            );
+            self.analytic_filter = true;
+        } else {
+            SoftwareFir::compute_bandpass_coeffs(
+                self.bw_hz,
+                0.0,
+                DSP_SAMPLE_RATE as f32,
+                num_taps,
+                self.cordic,
+                &mut re,
+            );
+            self.analytic_filter = false;
         }
-        for i in num_taps..FIR_TAPS {
-            self.fir_coeffs[i] = 0.0;
-        }
-
-        self.fmac.stop();
-        self.fmac.load_coefficients(&self.fir_coeffs);
-        self.fmac.start_fir();
-
-        self.fir_q.load_coefficients(&coeffs_f32, num_taps);
+        self.complex_fir.load(&re, &im, num_taps);
     }
 
     fn detect_adc_overload(&mut self, adc_buffer: &[u32; ADC_BUFFER_SIZE]) {
@@ -409,12 +488,9 @@ impl DspModule {
     fn apply_selectivity_filter(&mut self) {
         let s = dsp_scratch::scratch_mut();
         for i in 0..DSP_BLOCK_SIZE {
-            let i_sample = s.iq.i[i];
-            let i_q15 = (i_sample / 256.0).clamp(-32768.0, 32767.0) as i16;
-            let filtered_q15 = self.fmac.process_sample(i_q15);
-            s.iq.i[i] = filtered_q15 as f32 * 256.0;
-
-            s.iq.q[i] = self.fir_q.process_sample(s.iq.q[i]);
+            let (yi, yq) = self.complex_fir.process(s.iq.i[i], s.iq.q[i]);
+            s.iq.i[i] = yi;
+            s.iq.q[i] = yq;
         }
     }
 

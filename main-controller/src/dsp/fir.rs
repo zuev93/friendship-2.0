@@ -134,11 +134,103 @@ impl SoftwareFir {
         }
     }
 
+    pub fn compute_complex_bandpass_coeffs(
+        bw_hz: f32,
+        shift_hz: f32,
+        sample_rate: f32,
+        num_taps: usize,
+        cordic: &'static CordicMutex,
+        re_out: &mut [f32],
+        im_out: &mut [f32],
+    ) {
+        let n = num_taps.min(MAX_FIR_TAPS);
+        Self::compute_lowpass_coeffs(bw_hz / 2.0, sample_rate, n, cordic, re_out);
+        let half = (n / 2) as f32;
+        let pi = core::f32::consts::PI;
+        for i in 0..n {
+            let m = i as f32 - half + 0.5;
+            let angle = 2.0 * pi * shift_hz * m / sample_rate;
+            let (s, c) = with_cordic(cordic, |cord| cord.sin_cos(angle));
+            let lp = re_out[i];
+            re_out[i] = lp * c;
+            im_out[i] = lp * s;
+        }
+        let f_center = shift_hz / sample_rate;
+        let mut gr = 0.0f32;
+        let mut gi = 0.0f32;
+        for i in 0..n {
+            let m = i as f32 - half + 0.5;
+            let angle = -2.0 * pi * f_center * m;
+            let (s, c) = with_cordic(cordic, |cord| cord.sin_cos(angle));
+            gr += re_out[i] * c - im_out[i] * s;
+            gi += re_out[i] * s + im_out[i] * c;
+        }
+        let mag_sq = gr * gr + gi * gi;
+        if mag_sq > 1e-12 {
+            let inv = 1.0 / with_cordic(cordic, |cord| cord.sqrtf(mag_sq));
+            for i in 0..n {
+                re_out[i] *= inv;
+                im_out[i] *= inv;
+            }
+        }
+    }
+
     fn blackman_harris(x: f32, cordic: &'static CordicMutex) -> f32 {
         let pi2 = 2.0 * core::f32::consts::PI;
         let c1 = with_cordic(cordic, |c| c.cosf(pi2 * x));
         let c2 = with_cordic(cordic, |c| c.cosf(2.0 * pi2 * x));
         let c3 = with_cordic(cordic, |c| c.cosf(3.0 * pi2 * x));
         0.35875 - 0.48829 * c1 + 0.14128 * c2 - 0.01168 * c3
+    }
+}
+
+pub struct IqDcServo {
+    i: f32,
+    q: f32,
+}
+
+impl IqDcServo {
+    pub const fn new() -> Self {
+        Self { i: 0.0, q: 0.0 }
+    }
+
+    pub fn process(&mut self, i: f32, q: f32) -> (f32, f32) {
+        const A: f32 = 0.995;
+        self.i = A * self.i + (1.0 - A) * i;
+        self.q = A * self.q + (1.0 - A) * q;
+        (i - self.i, q - self.q)
+    }
+}
+
+pub struct ComplexFir {
+    re_i: SoftwareFir,
+    im_q: SoftwareFir,
+    im_i: SoftwareFir,
+    re_q: SoftwareFir,
+}
+
+impl ComplexFir {
+    pub const fn new() -> Self {
+        Self {
+            re_i: SoftwareFir::new(),
+            im_q: SoftwareFir::new(),
+            im_i: SoftwareFir::new(),
+            re_q: SoftwareFir::new(),
+        }
+    }
+
+    pub fn load(&mut self, re: &[f32], im: &[f32], num_taps: usize) {
+        self.re_i.load_coefficients(re, num_taps);
+        self.re_q.load_coefficients(re, num_taps);
+        self.im_i.load_coefficients(im, num_taps);
+        self.im_q.load_coefficients(im, num_taps);
+    }
+
+    pub fn process(&mut self, i: f32, q: f32) -> (f32, f32) {
+        let ii = self.re_i.process_sample(i);
+        let iq = self.im_q.process_sample(q);
+        let qi = self.im_i.process_sample(i);
+        let qq = self.re_q.process_sample(q);
+        (ii - iq, qi + qq)
     }
 }

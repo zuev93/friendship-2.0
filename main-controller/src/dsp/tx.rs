@@ -1,24 +1,27 @@
 use super::fir::{SoftwareFir, MAX_FIR_TAPS};
 use super::nco_lut::{PhaseNco, SinCosLut};
-use super::types::{DemodMode, DSP_BLOCK_SIZE};
+use super::types::{DemodMode, FM_DEVIATION_HZ, FM_PREEMPH_A, FM_PREEMPH_G1K, DSP_BLOCK_SIZE};
 use crate::consts::{ADC_BUFFER_SIZE, ADC_SAMPLE_RATE, DSP_SAMPLE_RATE};
 use crate::cordic_math::CordicMutex;
 
 const TX_INTERP_TAPS: usize = 63;
 const CW_ENVELOPE_MS: f32 = 5.0;
 const TX_IF_HZ: f32 = 50_000.0;
-const TX_HPF_ALPHA: f32 = 0.962;
+const TX_HPF_ALPHA: f32 = 0.984;
 const TX_COMP_THRESHOLD: f32 = 0.25;
 const TX_COMP_RATIO: f32 = 0.25;
 const TX_COMP_ATTACK: f32 = 0.004;
 const TX_COMP_RELEASE: f32 = 0.0004;
 const TX_LIMITER_CEIL: f32 = 0.95;
-const FM_DEVIATION_HZ: f32 = 5000.0;
+const HILBERT_TAPS: usize = 255;
+const HILBERT_DELAY: usize = (HILBERT_TAPS - 1) / 2;
+const HILBERT_DELAY_LEN: usize = 256;
+const HILBERT_KAISER_BETA: f32 = 6.0;
 
 pub struct TxModulator {
     mode: DemodMode,
     hilbert_fir: SoftwareFir,
-    delay_line: [f32; 32],
+    delay_line: [f32; HILBERT_DELAY_LEN],
     delay_idx: usize,
     interp_fir_i: SoftwareFir,
     interp_fir_q: SoftwareFir,
@@ -33,6 +36,7 @@ pub struct TxModulator {
     comp_envelope: f32,
     compressor_enabled: bool,
     fm_nco: PhaseNco,
+    fm_pre_x: f32,
 }
 
 impl TxModulator {
@@ -45,7 +49,7 @@ impl TxModulator {
         let mut tx = Self {
             mode: DemodMode::Usb,
             hilbert_fir: SoftwareFir::new(),
-            delay_line: [0.0; 32],
+            delay_line: [0.0; HILBERT_DELAY_LEN],
             delay_idx: 0,
             interp_fir_i: SoftwareFir::new(),
             interp_fir_q: SoftwareFir::new(),
@@ -60,6 +64,7 @@ impl TxModulator {
             comp_envelope: 0.0,
             compressor_enabled: true,
             fm_nco,
+            fm_pre_x: 0.0,
         };
         tx.init_hilbert();
         tx.init_interp_filters();
@@ -73,6 +78,10 @@ impl TxModulator {
         self.comp_envelope = 0.0;
         self.fm_nco = PhaseNco::new();
         self.fm_nco.set_freq_hz(TX_IF_HZ, ADC_SAMPLE_RATE as f32);
+        self.fm_pre_x = 0.0;
+        self.delay_line = [0.0; HILBERT_DELAY_LEN];
+        self.delay_idx = 0;
+        self.hilbert_fir.reset();
     }
 
     pub fn set_cw_pitch(&mut self, _pitch_hz: u16) {}
@@ -140,8 +149,9 @@ impl TxModulator {
             let processed = self.apply_tx_processing(audio[idx]);
 
             self.delay_line[self.delay_idx] = processed;
-            self.delay_idx = (self.delay_idx + 1) % 32;
-            let delay_read = (self.delay_idx + 32 - 16) % 32;
+            self.delay_idx = (self.delay_idx + 1) % HILBERT_DELAY_LEN;
+            let delay_read =
+                (self.delay_idx + HILBERT_DELAY_LEN - (HILBERT_DELAY + 1)) % HILBERT_DELAY_LEN;
             i_buf[idx] = self.delay_line[delay_read];
             q_buf[idx] = self.hilbert_fir.process_sample(processed);
         }
@@ -199,7 +209,7 @@ impl TxModulator {
             ((FM_DEVIATION_HZ as f64 / ADC_SAMPLE_RATE as f64) * 4294967296.0) as i64 as u32;
 
         for i in 0..DSP_BLOCK_SIZE {
-            let mod_val = audio[i].clamp(-1.0, 1.0);
+            let mod_val = self.fm_preemphasis(audio[i]).clamp(-1.0, 1.0);
             let mod_step = (deviation_step as f32 * mod_val) as i32 as u32;
             self.fm_nco.set_step_u32(base_step.wrapping_add(mod_step));
             for _r in 0..ratio {
@@ -273,17 +283,59 @@ impl TxModulator {
         ((val * 8_388_607.0).clamp(-8_388_607.0, 8_388_607.0) as i32 & 0x00FF_FFFF) as u32
     }
 
+    fn fm_preemphasis(&mut self, sample: f32) -> f32 {
+        let raw = (sample - FM_PREEMPH_A * self.fm_pre_x) / (1.0 - FM_PREEMPH_A);
+        self.fm_pre_x = sample;
+        raw / FM_PREEMPH_G1K
+    }
+
+    fn bessel_i0(x: f32) -> f32 {
+        let mut sum = 1.0f32;
+        let mut term = 1.0f32;
+        let mut k = 1.0f32;
+        while k < 24.0 {
+            term *= (x * x) / (4.0 * k * k);
+            sum += term;
+            k += 1.0;
+        }
+        sum
+    }
+
     fn init_hilbert(&mut self) {
         let mut coeffs = [0.0f32; MAX_FIR_TAPS];
-        let taps = 31;
+        let taps = HILBERT_TAPS;
         let half = taps / 2;
+        let i0_beta = Self::bessel_i0(HILBERT_KAISER_BETA);
+        let mid = half as f32;
         for i in 0..taps {
             let n = i as i32 - half as i32;
+            let xn = (i as f32 - mid) / mid;
+            let rad = self.sqrt_nonzero((1.0 - xn * xn).max(0.0));
+            let win = Self::bessel_i0(HILBERT_KAISER_BETA * rad) / i0_beta;
             if n % 2 != 0 {
-                coeffs[i] = 2.0 / (core::f32::consts::PI * n as f32);
+                coeffs[i] = 2.0 / (core::f32::consts::PI * n as f32) * win;
+            }
+        }
+        let mut re = 0.0f32;
+        let mut im = 0.0f32;
+        let pi = core::f32::consts::PI;
+        for i in 0..taps {
+            let angle = -2.0 * pi * 1000.0 * i as f32 / DSP_SAMPLE_RATE as f32;
+            let (s, c) = crate::cordic_math::with_cordic(self.cordic, |cord| cord.sin_cos(angle));
+            re += coeffs[i] * c;
+            im += coeffs[i] * s;
+        }
+        let mag = self.sqrt_nonzero(re * re + im * im);
+        if mag > 1e-6 {
+            for c in coeffs[..taps].iter_mut() {
+                *c /= mag;
             }
         }
         self.hilbert_fir.load_coefficients(&coeffs, taps);
+    }
+
+    fn sqrt_nonzero(&self, x: f32) -> f32 {
+        crate::cordic_math::with_cordic(self.cordic, |cord| cord.sqrtf(x.max(0.0)))
     }
 
     fn init_interp_filters(&mut self) {

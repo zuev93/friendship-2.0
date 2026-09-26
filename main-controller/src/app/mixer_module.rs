@@ -530,7 +530,7 @@ impl MixerModule {
         if !self.anf_enabled {
             return;
         }
-        let mu = 0.003f32;
+        let mu = 0.00045f32;
         let pcm = mixer_pcm::pcm_mut();
         for (i, sample) in pcm.rx.iter().enumerate() {
             pcm.scratch_f32[i] = *sample as f32 / 32768.0 - 1.0;

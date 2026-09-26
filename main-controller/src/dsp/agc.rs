@@ -3,8 +3,11 @@ use crate::consts::DSP_SAMPLE_RATE;
 use crate::cordic_math::{with_cordic, CordicMutex};
 
 const MAX_GAIN_DB: f32 = 80.0;
+const MIN_GAIN: f32 = 1e-8;
 const NOISE_GATE: f32 = 1e-6;
 const TARGET_LEVEL: f32 = 0.5;
+const ENV_HOLD_RATIO: f32 = 0.01;
+const HANG_SUSTAIN: f32 = 0.25;
 
 pub struct DigitalAgc {
     preset: AgcPreset,
@@ -12,9 +15,11 @@ pub struct DigitalAgc {
     gain: f32,
     hang_counter: u32,
     hang_samples: u32,
-    attack_coeff: f32,
     release_coeff: f32,
     max_gain: f32,
+    min_gain: f32,
+    mag_smooth: f32,
+    mag_coeff: f32,
     manual_gain: f32,
     cordic: &'static CordicMutex,
     current_level_db: f32,
@@ -28,9 +33,11 @@ impl DigitalAgc {
             gain: 1.0,
             hang_counter: 0,
             hang_samples: 0,
-            attack_coeff: 0.0,
             release_coeff: 0.0,
             max_gain: 1.0,
+            min_gain: MIN_GAIN,
+            mag_smooth: 0.0,
+            mag_coeff: 1.0,
             manual_gain: 1.0,
             cordic,
             current_level_db: -120.0,
@@ -44,21 +51,17 @@ impl DigitalAgc {
         if preset == AgcPreset::Off {
             self.gain = 1.0;
             self.envelope = 0.0;
+            self.mag_smooth = 0.0;
+            self.hang_counter = 0;
             return;
         }
         if preset == AgcPreset::Manual {
             return;
         }
         let sr = DSP_SAMPLE_RATE as f32;
-        let attack_ms = preset.attack_ms();
         let release_ms = preset.release_ms();
         let hang_ms = preset.hang_ms();
 
-        self.attack_coeff = if attack_ms > 0.0 {
-            1.0 - with_cordic(self.cordic, |c| c.expf(-1.0 / (attack_ms * sr / 1000.0)))
-        } else {
-            1.0
-        };
         self.release_coeff = if release_ms > 0.0 {
             1.0 - with_cordic(self.cordic, |c| c.expf(-1.0 / (release_ms * sr / 1000.0)))
         } else {
@@ -66,7 +69,15 @@ impl DigitalAgc {
         };
         self.hang_samples = (hang_ms * sr / 1000.0) as u32;
         self.max_gain = with_cordic(self.cordic, |c| c.db_to_amplitude(MAX_GAIN_DB));
+        self.min_gain = MIN_GAIN;
+        let det_ms = preset.detector_ms();
+        self.mag_coeff = if det_ms > 0.0 {
+            1.0 - with_cordic(self.cordic, |c| c.expf(-1.0 / (det_ms * sr / 1000.0)))
+        } else {
+            1.0
+        };
         self.envelope = 0.0;
+        self.mag_smooth = 0.0;
         self.gain = 1.0;
         self.hang_counter = 0;
     }
@@ -83,7 +94,7 @@ impl DigitalAgc {
         }
     }
 
-    pub fn process(&mut self, iq: &mut IqBuffer) {
+    pub fn process(&mut self, iq: &mut IqBuffer, hold: &[bool]) {
         match self.preset {
             AgcPreset::Off => {}
             AgcPreset::Manual => {
@@ -93,32 +104,33 @@ impl DigitalAgc {
                     iq.q[i] *= g;
                 }
             }
-            _ => self.process_auto(iq),
+            _ => self.process_auto(iq, hold),
         }
     }
 
-    fn process_auto(&mut self, iq: &mut IqBuffer) {
+    fn process_auto(&mut self, iq: &mut IqBuffer, hold: &[bool]) {
         for idx in 0..DSP_BLOCK_SIZE {
-            let mag = Self::alpha_max_mag(iq.i[idx], iq.q[idx]);
-
-            if mag > self.envelope {
-                self.envelope += self.attack_coeff * (mag - self.envelope);
-                self.hang_counter = self.hang_samples;
-            } else if self.hang_counter > 0 {
-                self.hang_counter -= 1;
-            } else {
-                self.envelope += self.release_coeff * (mag - self.envelope);
-            }
-
-            if self.envelope > NOISE_GATE {
-                let target_gain = TARGET_LEVEL / self.envelope;
-                self.gain = if target_gain > self.max_gain {
-                    self.max_gain
+            let frozen = hold.get(idx).copied().unwrap_or(false);
+            if !frozen {
+                let mag = Self::alpha_max_mag(iq.i[idx], iq.q[idx]);
+                self.mag_smooth += self.mag_coeff * (mag - self.mag_smooth);
+                if mag > self.envelope {
+                    self.envelope = mag;
+                    if self.mag_smooth > mag * HANG_SUSTAIN {
+                        self.hang_counter = self.hang_samples;
+                    }
+                } else if self.hang_counter > 0 {
+                    self.hang_counter -= 1;
+                } else if self.mag_smooth > self.envelope * ENV_HOLD_RATIO {
+                    self.envelope += self.release_coeff * (self.mag_smooth - self.envelope);
+                }
+                let level = self.envelope.max(mag);
+                if level > NOISE_GATE {
+                    let target_gain = TARGET_LEVEL / level;
+                    self.gain = target_gain.clamp(self.min_gain, self.max_gain);
                 } else {
-                    target_gain
-                };
-            } else {
-                self.gain = 1.0;
+                    self.gain = 1.0;
+                }
             }
 
             iq.i[idx] *= self.gain;

@@ -86,6 +86,10 @@ impl Cic3State {
     }
 }
 
+const NB_TAP_LEN: usize = 32;
+const NB_DELAY: usize = 16;
+const NB_HALF: usize = 8;
+
 pub struct Ddc {
     nco_phase: u32,
     nco_phase_step: u32,
@@ -97,6 +101,14 @@ pub struct Ddc {
     comp_q: CicCompFir,
     decim_counter: usize,
     lut: SinCosLut,
+    nb_enabled: bool,
+    nb_abs: f32,
+    nb_delay: [f32; 32],
+    nb_pos: usize,
+    nb_future: u8,
+    nb_cos: f32,
+    nb_pred_new: f32,
+    nb_pred_old: f32,
 }
 
 impl Ddc {
@@ -113,7 +125,29 @@ impl Ddc {
             comp_q: CicCompFir::new(),
             decim_counter: 0,
             lut: SinCosLut::new(cordic),
+            nb_enabled: false,
+            nb_abs: 4_800_000.0,
+            nb_delay: [0.0; 32],
+            nb_pos: 0,
+            nb_future: 0,
+            nb_cos: 0.0,
+            nb_pred_new: 0.0,
+            nb_pred_old: 0.0,
         }
+    }
+
+    pub fn set_nb_enabled(&mut self, on: bool) {
+        self.nb_enabled = on;
+        if !on {
+            self.nb_future = 0;
+            self.nb_cos = 0.0;
+            self.nb_pred_new = 0.0;
+            self.nb_pred_old = 0.0;
+        }
+    }
+
+    pub fn set_nb_threshold(&mut self, level: u8) {
+        self.nb_abs = 5_200_000.0 - level as f32 * 200_000.0;
     }
 
     pub fn set_frequency(&mut self, freq_hz: u32) {
@@ -147,11 +181,14 @@ impl Ddc {
         for frame in 0..ADC_MONO_SAMPLES {
             let raw = adc_buffer[frame * 2];
             let signed_24 = ((raw << 8) as i32) >> 8;
+            let input_f = self.blank_if(signed_24 as f32);
 
-            let (sin_val, cos_val) = self.lut.sin_cos(self.nco_phase);
+            let mix_phase = self
+                .nco_phase
+                .wrapping_sub(self.nco_phase_step.wrapping_mul(NB_DELAY as u32));
+            let (sin_val, cos_val) = self.lut.sin_cos(mix_phase);
             self.nco_phase = self.nco_phase.wrapping_add(self.nco_phase_step);
 
-            let input_f = signed_24 as f32;
             let i_sample = (input_f * cos_val) as i32;
             let q_sample = (input_f * (-sin_val)) as i32;
 
@@ -172,6 +209,54 @@ impl Ddc {
                 }
             }
         }
+    }
+
+    fn blank_if(&mut self, x: f32) -> f32 {
+        let pos = self.nb_pos;
+        self.nb_delay[pos] = x;
+        let ax = if x < 0.0 { -x } else { x };
+        let hot = self.nb_enabled && ax >= self.nb_abs;
+        if hot {
+            let i2 = (pos + NB_TAP_LEN - 1) % NB_TAP_LEN;
+            let i1 = (pos + NB_TAP_LEN - 2) % NB_TAP_LEN;
+            let i0 = (pos + NB_TAP_LEN - 3) % NB_TAP_LEN;
+            let s2 = self.nb_delay[i2];
+            let s1 = self.nb_delay[i1];
+            let s0 = self.nb_delay[i0];
+            let cos_w = if s1.abs() > 1000.0 {
+                ((s2 + s0) / (2.0 * s1)).clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            self.nb_cos = cos_w;
+            let mut older = self.nb_delay[(pos + NB_TAP_LEN - NB_HALF - 2) % NB_TAP_LEN];
+            let mut newer = self.nb_delay[(pos + NB_TAP_LEN - NB_HALF - 1) % NB_TAP_LEN];
+            for d in (0..=NB_HALF).rev() {
+                let pred = (2.0 * cos_w * newer - older).clamp(-8_300_000.0, 8_300_000.0);
+                older = newer;
+                newer = pred;
+                self.nb_delay[(pos + NB_TAP_LEN - d) % NB_TAP_LEN] = pred;
+            }
+            self.nb_pred_old = older;
+            self.nb_pred_new = newer;
+            self.nb_future = NB_HALF as u8;
+        } else if self.nb_future > 0 {
+            let pred = (2.0 * self.nb_cos * self.nb_pred_new - self.nb_pred_old)
+                .clamp(-8_300_000.0, 8_300_000.0);
+            self.nb_pred_old = self.nb_pred_new;
+            self.nb_pred_new = pred;
+            if ax < self.nb_abs * 0.5 {
+                self.nb_delay[pos] = 0.5 * pred + 0.5 * x;
+                self.nb_future = 0;
+            } else {
+                self.nb_delay[pos] = pred;
+                self.nb_future -= 1;
+            }
+        }
+        let out_i = (pos + NB_TAP_LEN - NB_DELAY) % NB_TAP_LEN;
+        let y = self.nb_delay[out_i];
+        self.nb_pos = (pos + 1) % NB_TAP_LEN;
+        y
     }
 
     fn compute_phase_step(freq_hz: u32, sample_rate: u32) -> u32 {

@@ -6,7 +6,6 @@ const FFT_LOG2: usize = 9;
 const BINS: usize = FFT_N / 2 + 1;
 const HOP: usize = FFT_N / 2;
 
-const NOISE_DECAY: f32 = 1.002;
 const DD_ALPHA: f32 = 0.98;
 const GAIN_MIN_DEFAULT: f32 = 0.2;
 const GAIN_MIN_LOW: f32 = 0.5;
@@ -138,8 +137,10 @@ impl SpectralNr {
 
             if self.noise_est[k] < 1e-10 {
                 self.noise_est[k] = noisy_power;
+            } else if noisy_power < self.noise_est[k] * 1.5 {
+                self.noise_est[k] = self.noise_est[k] * 0.95 + noisy_power * 0.05;
             } else {
-                self.noise_est[k] = (self.noise_est[k] * NOISE_DECAY).min(noisy_power);
+                self.noise_est[k] *= 0.999;
             }
 
             let noise = self.noise_est[k];

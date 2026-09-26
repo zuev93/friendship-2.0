@@ -4,6 +4,10 @@ pub const DSP_BLOCK_SIZE: usize = AUDIO_BUFFER_SIZE;
 pub const FFT_SIZE: usize = 1024;
 pub const FFT_BINS: usize = FFT_SIZE / 2;
 pub const NCO_CENTER_HZ: u32 = 50_000;
+pub const FM_DEVIATION_HZ: f32 = 5_000.0;
+pub const FM_AUDIO_HZ: f32 = 3_000.0;
+pub const FM_PREEMPH_A: f32 = 0.9726045;
+pub const FM_PREEMPH_G1K: f32 = 4.8138855;
 
 pub struct IqBuffer {
     pub i: [f32; DSP_BLOCK_SIZE],
@@ -81,6 +85,15 @@ impl AgcPreset {
             Self::Am | Self::Manual | Self::Off => 0.0,
         }
     }
+
+    pub fn detector_ms(self) -> f32 {
+        match self {
+            Self::SsbFast | Self::SsbSlow => 30.0,
+            Self::Am => 30.0,
+            Self::Cw => 2.0,
+            Self::Manual | Self::Off => 0.0,
+        }
+    }
 }
 
 pub struct FilterPreset {
@@ -101,9 +114,9 @@ impl FilterPreset {
         taps: 127,
     };
     pub const SSB: Self = Self {
-        bw_hz: 2400.0,
-        shift_hz: 1500.0,
-        taps: 127,
+        bw_hz: 4200.0,
+        shift_hz: 2200.0,
+        taps: 255,
     };
     pub const SSB_WIDE: Self = Self {
         bw_hz: 3100.0,
@@ -121,14 +134,14 @@ impl FilterPreset {
         taps: 63,
     };
     pub const FM_NARROW: Self = Self {
-        bw_hz: 12000.0,
+        bw_hz: 18_000.0,
         shift_hz: 0.0,
         taps: 127,
     };
     pub const FM_WIDE: Self = Self {
-        bw_hz: 15000.0,
+        bw_hz: 20_000.0,
         shift_hz: 0.0,
-        taps: 47,
+        taps: 127,
     };
 
     pub fn for_mode(mode: DemodMode) -> Self {

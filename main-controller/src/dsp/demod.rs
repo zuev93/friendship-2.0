@@ -1,8 +1,9 @@
-use super::types::{DemodMode, IqBuffer, DSP_BLOCK_SIZE};
+use super::types::{
+    DemodMode, IqBuffer, FM_DEVIATION_HZ, FM_PREEMPH_A, FM_PREEMPH_G1K, DSP_BLOCK_SIZE,
+};
 use crate::cordic_math::{with_cordic, CordicMutex};
 
 const DC_BLOCK_ALPHA: f32 = 0.995;
-const FM_DEVIATION_HZ: f32 = 5000.0;
 const FM_NORM: f32 = 48000.0 / (2.0 * core::f32::consts::PI * FM_DEVIATION_HZ);
 const SAM_ALPHA: f32 = 0.0093;
 const SAM_BETA: f32 = 0.0000043;
@@ -12,6 +13,7 @@ pub struct Demodulator {
     mode: DemodMode,
     am_dc: f32,
     fm_prev_phase: f32,
+    fm_de_y: f32,
     sam_pll_phase: f32,
     sam_pll_freq: f32,
     cordic: &'static CordicMutex,
@@ -23,6 +25,7 @@ impl Demodulator {
             mode: DemodMode::Usb,
             am_dc: 0.0,
             fm_prev_phase: 0.0,
+            fm_de_y: 0.0,
             sam_pll_phase: 0.0,
             sam_pll_freq: 0.0,
             cordic,
@@ -33,6 +36,7 @@ impl Demodulator {
         self.mode = mode;
         self.am_dc = 0.0;
         self.fm_prev_phase = 0.0;
+        self.fm_de_y = 0.0;
         self.sam_pll_phase = 0.0;
         self.sam_pll_freq = 0.0;
     }
@@ -81,8 +85,14 @@ impl Demodulator {
             }
             self.fm_prev_phase = phase;
 
-            out[i] = diff * FM_NORM;
+            out[i] = self.fm_deemphasis(diff * FM_NORM);
         }
+    }
+
+    fn fm_deemphasis(&mut self, sample: f32) -> f32 {
+        let y = (1.0 - FM_PREEMPH_A) * FM_PREEMPH_G1K * sample + FM_PREEMPH_A * self.fm_de_y;
+        self.fm_de_y = y;
+        y
     }
 
     fn demod_sam(&mut self, iq: &IqBuffer, out: &mut [f32; DSP_BLOCK_SIZE]) {
