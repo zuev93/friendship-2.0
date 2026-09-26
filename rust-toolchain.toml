@@ -1,5 +1,5 @@
 [toolchain]
 channel = "nightly"
-components = ["rust-src", "rustfmt", "clippy"]
+components = ["rust-src", "rustfmt", "clippy", "rust-analyzer"]
 targets = ["thumbv7em-none-eabihf"]
 
