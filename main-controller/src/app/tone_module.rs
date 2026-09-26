@@ -15,6 +15,9 @@ const BEEP_FREQ_HZ: u32 = 1500;
 const BUTTON_BEEP_MS: u32 = 120;
 const BEEP_BUFFERS: u32 =
     (BUTTON_BEEP_MS as u32 * SAMPLE_RATE_HZ) / (AUDIO_BUFFER_SIZE as u32 * 1000);
+const TONE_GATE_MS: u32 = 1000;
+const TONE_GATE_BUFFERS: u32 =
+    (TONE_GATE_MS * SAMPLE_RATE_HZ) / (AUDIO_BUFFER_SIZE as u32 * 1000);
 const SIDETONE_ENVELOPE_STEP: u16 = 455;
 const SINE_LUT_BITS: u32 = 8;
 const SINE_LUT_SIZE: usize = 1 << SINE_LUT_BITS;
@@ -29,6 +32,8 @@ pub struct ToneModule {
     osc: ToneOsc,
     tone_button: bool,
     beep_remaining: u32,
+    gate_remaining: u32,
+    gate_on: bool,
     sidetone_osc: ToneOsc,
     sidetone_active: bool,
     sidetone_envelope: u16,
@@ -52,6 +57,8 @@ impl ToneModule {
             osc: ToneOsc::new(TONE_FREQ_HZ),
             tone_button: false,
             beep_remaining: 0,
+            gate_remaining: TONE_GATE_BUFFERS,
+            gate_on: true,
             sidetone_osc: ToneOsc::new(700),
             sidetone_active: false,
             sidetone_envelope: 0,
@@ -85,7 +92,14 @@ impl ToneModule {
 
         let mut freq = None;
         if mode_audio {
-            freq = Some(TONE_FREQ_HZ);
+            if self.gate_remaining == 0 {
+                self.gate_on = !self.gate_on;
+                self.gate_remaining = TONE_GATE_BUFFERS;
+            }
+            self.gate_remaining = self.gate_remaining.saturating_sub(1);
+            if self.gate_on {
+                freq = Some(TONE_FREQ_HZ);
+            }
         } else if self.tone_button {
             freq = Some(TONE_FREQ_HZ);
         } else if self.beep_remaining > 0 {
