@@ -1,6 +1,9 @@
 [alias]
 xtask = "run --manifest-path xtask/Cargo.toml --target x86_64-pc-windows-msvc --"
 
+[env]
+DEFMT_LOG = "debug"
+
 [build]
 target = "thumbv8m.main-none-eabihf"
 

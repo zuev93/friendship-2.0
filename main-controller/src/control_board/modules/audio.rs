@@ -1,5 +1,5 @@
 use crate::runtime_stats::TaskId;
-use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicPtr, Ordering};
 
 use common::PlatformMutex;
 use embassy_executor::SendSpawner;
@@ -30,7 +30,6 @@ static STEREO_BUF: ConstStaticCell<[u32; STEREO_CHUNK]> =
 static AUDIO_I2S: StaticCell<Mutex<PlatformMutex, I2S<'static, u32>>> = StaticCell::new();
 static I2S_BUS_PTR: AtomicPtr<Mutex<PlatformMutex, I2S<'static, u32>>> =
     AtomicPtr::new(core::ptr::null_mut());
-static STAT_TICK: AtomicU32 = AtomicU32::new(0);
 
 pub struct I2sStats;
 
@@ -100,7 +99,6 @@ impl ControlBoardAudio {
             Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
         ) || crate::app::sample_player::stream_keepalive()
     }
-
 
     async fn update(&mut self, _change: ControlBoardAudioDepChange) -> Result<(), AudioError> {
         Ok(())
@@ -268,19 +266,6 @@ async fn audio_i2s_speakers_task(
             }
 
             AudioPathStats::note_i2s_write_ok();
-            let n = STAT_TICK.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-            if n <= 8 || n % 94 == 0 {
-                common::log_info!(
-                    mod: "AudioPath",
-                    "n={} sent={} recv={} underrun={} drop={} rest={}",
-                    n,
-                    AudioPathStats::spk_sent(),
-                    AudioPathStats::i2s_recv(),
-                    AudioPathStats::i2s_underrun(),
-                    AudioPathStats::spk_drop(),
-                    AudioPathStats::i2s_restart()
-                );
-            }
         }
 
         crate::app::sample_player::set_sink_live(false);

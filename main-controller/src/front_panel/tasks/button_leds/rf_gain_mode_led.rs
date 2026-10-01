@@ -26,7 +26,7 @@ pub async fn rf_gain_mode_led_task(control_bus: ControlBusType) {
         let state = match rf_gain_mode {
             RfGainMode::Attenuator => LedState::Red,
             RfGainMode::Normal => LedState::Off,
-            RfGainMode::RfSingle | RfGainMode::RfDouble => LedState::Green,
+            RfGainMode::Preamp => LedState::Green,
         };
 
         let led_cmd = LedCommand { led_id, state };

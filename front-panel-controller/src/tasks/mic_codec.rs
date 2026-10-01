@@ -16,7 +16,7 @@ pub fn spawn_tasks(
         .spawn(mic_codec_task(mic_codec, wm8940_signal, radio_state_signal).unwrap());
 }
 
-#[druzhba_macros::instrumented(TaskId::MicCodec)]
+#[druzhba_macros::instrumented(TaskId::Wm8940)]
 #[embassy_executor::task]
 async fn mic_codec_task(
     mut mic_codec: MicCodec,

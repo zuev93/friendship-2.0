@@ -43,7 +43,6 @@ impl MainI2cMap {
 
 pub struct PeripheralI2cMap {
     pub bpf_tca_gpio: I2cAddress,
-    pub bpf_pca_gpio: I2cAddress,
     pub lpf_gpio: I2cAddress,
     pub lpf_ads1015: I2cAddress,
     pub hf_amp_mcp4728: I2cAddress,
@@ -53,8 +52,7 @@ pub struct PeripheralI2cMap {
 impl PeripheralI2cMap {
     pub const fn new() -> Self {
         Self {
-            bpf_tca_gpio: I2cAddress::new(0x21),
-            bpf_pca_gpio: I2cAddress::new(0x23),
+            bpf_tca_gpio: I2cAddress::new(0x23),
             lpf_gpio: I2cAddress::new(0x20),
             lpf_ads1015: I2cAddress::new(0x48),
             hf_amp_mcp4728: I2cAddress::new(0x60),

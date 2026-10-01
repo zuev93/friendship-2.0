@@ -322,26 +322,26 @@ fn blocking_write_unit(addr: u32, buf: &[u8; WRITE_SIZE]) -> Result<(), Error> {
     cortex_m::asm::dsb();
     fence(Ordering::SeqCst);
     clear_err();
-    pac::FLASH.nscr().write(|w| w.set_pg(true));
-    let mut address = addr;
-    for val in buf.chunks(4) {
-        let word = u32::from_le_bytes([val[0], val[1], val[2], val[3]]);
-        unsafe {
-            write_volatile(address as *mut u32, word);
-        }
-        address += 4;
-        wait_ready()?;
-        pac::FLASH.nssr().modify(|w| {
-            if w.eop() {
-                w.set_eop(true);
-            }
-        });
-    }
-    cortex_m::asm::isb();
+    pac::FLASH.nscr().modify(|w| w.set_pg(true));
+    let words = [
+        u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
+        u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
+        u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]),
+        u32::from_le_bytes([buf[12], buf[13], buf[14], buf[15]]),
+    ];
+    cortex_m::interrupt::free(|_| unsafe {
+        write_volatile(addr as *mut u32, words[0]);
+        write_volatile((addr + 4) as *mut u32, words[1]);
+        write_volatile((addr + 8) as *mut u32, words[2]);
+        write_volatile((addr + 12) as *mut u32, words[3]);
+    });
     cortex_m::asm::dsb();
+    cortex_m::asm::isb();
     fence(Ordering::SeqCst);
-    pac::FLASH.nscr().write(|w| w.set_pg(false));
-    Ok(())
+    let ready = wait_ready();
+    pac::FLASH.nscr().modify(|w| w.set_pg(false));
+    clear_err();
+    ready
 }
 
 fn wait_ready() -> Result<(), Error> {

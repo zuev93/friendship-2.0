@@ -308,6 +308,8 @@ async fn write_text_response(
         write_vol(cdc, cmd).await
     } else if cmd == b"mode" {
         write_mode(cdc).await
+    } else if cmd == b"gain" || cmd.starts_with(b"gain ") {
+        write_gain(cdc, cmd).await
     } else if cmd == b"power" {
         use crate::app::events::MODE_CMD;
         use crate::app::tasks::arbiters::mode::ModeCommand;
@@ -323,7 +325,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, mode, power, vol [0-1000], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
+            b"Commands: version, status, stats, mode, power, gain [att|normal|pre], vol [0-1000], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -345,6 +347,45 @@ async fn write_mode(
         Some(Mode::Rx) => b"mode: Rx\r\n",
         Some(Mode::Tx) => b"mode: Tx\r\n",
         None => b"mode: ?\r\n",
+    };
+    cdc.write_packet(name).await
+}
+
+async fn write_gain(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+    cmd: &[u8],
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use crate::app::events::RF_GAIN_MODE;
+    use crate::app::tasks::arbiters::rf_gain_mode::{RfGainModeCommand, RF_GAIN_MODE_CMD};
+    use crate::app::types::RfGainMode;
+
+    if let Some(arg) = cmd.strip_prefix(b"gain ") {
+        let arg = core::str::from_utf8(arg).unwrap_or("").trim();
+        let mode = if arg.eq_ignore_ascii_case("att") {
+            Some(RfGainMode::Attenuator)
+        } else if arg.eq_ignore_ascii_case("normal") {
+            Some(RfGainMode::Normal)
+        } else if arg.eq_ignore_ascii_case("pre") {
+            Some(RfGainMode::Preamp)
+        } else {
+            None
+        };
+        if let Some(mode) = mode {
+            RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Set(mode));
+            let name: &[u8] = match mode {
+                RfGainMode::Attenuator => b"gain: att\r\n",
+                RfGainMode::Normal => b"gain: normal\r\n",
+                RfGainMode::Preamp => b"gain: pre\r\n",
+            };
+            return cdc.write_packet(name).await;
+        }
+    }
+
+    let name: &[u8] = match RF_GAIN_MODE.try_get() {
+        Some(RfGainMode::Attenuator) => b"gain: att\r\n",
+        Some(RfGainMode::Normal) => b"gain: normal\r\n",
+        Some(RfGainMode::Preamp) => b"gain: pre\r\n",
+        None => b"gain: ?\r\n",
     };
     cdc.write_packet(name).await
 }

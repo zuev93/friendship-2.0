@@ -1,5 +1,6 @@
 use core::cell::RefCell;
-use core::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use core::ptr::write_volatile;
+use core::sync::atomic::{fence, AtomicBool, Ordering as AtomicOrdering};
 
 use embassy_stm32::flash::{Error as FlashError, Flash};
 use embassy_stm32::pac;
@@ -95,15 +96,15 @@ pub fn write_inactive_unit(offset: u32, unit: &[u8; WRITE_SIZE]) -> Result<(), F
     if offset % WRITE_SIZE as u32 != 0 {
         return Err(FwError::FlashWrite);
     }
-    let abs = inactive_offset() + offset;
-    with_flash(|flash| map_err(flash.blocking_write(abs, unit), false))
-        .unwrap_or(Err(FwError::Busy))
+    let abs = 0x0800_0000 + inactive_offset() + offset;
+    with_flash(|_| QuadProgram::write(abs, unit)).unwrap_or(Err(FwError::Busy))
 }
 
 pub fn verify_inactive(size: u32, expected_crc: u32) -> Result<(), FwError> {
     if size == 0 || size > BANK_SIZE {
         return Err(FwError::BadSize);
     }
+    invalidate_icache();
     let mut crc: u32 = 0xFFFF_FFFF;
     let mut offset = 0u32;
     let mut buf = [0u8; 256];
@@ -230,4 +231,72 @@ fn map_err(r: Result<(), FlashError>, erase: bool) -> Result<(), FwError> {
 fn flash_busy() -> bool {
     let sr = pac::FLASH.nssr().read();
     sr.bsy() || sr.dbne() || sr.wbne()
+}
+
+struct QuadProgram;
+
+impl QuadProgram {
+    fn write(addr: u32, unit: &[u8; WRITE_SIZE]) -> Result<(), FwError> {
+        Self::unlock();
+        let result = Self::program(addr, unit);
+        Self::lock();
+        result
+    }
+
+    fn unlock() {
+        while flash_busy() {}
+        if pac::FLASH.nscr().read().lock() {
+            pac::FLASH.nskeyr().write_value(0x4567_0123);
+            pac::FLASH.nskeyr().write_value(0xCDEF_89AB);
+        }
+    }
+
+    fn lock() {
+        if !pac::FLASH.nscr().read().lock() {
+            pac::FLASH.nscr().modify(|r| r.set_lock(true));
+        }
+    }
+
+    fn clear_err() {
+        pac::FLASH.nssr().modify(|_| {});
+    }
+
+    fn program(addr: u32, unit: &[u8; WRITE_SIZE]) -> Result<(), FwError> {
+        while flash_busy() {}
+        Self::clear_err();
+        pac::FLASH.nscr().modify(|w| w.set_pg(true));
+        let words = [
+            u32::from_le_bytes([unit[0], unit[1], unit[2], unit[3]]),
+            u32::from_le_bytes([unit[4], unit[5], unit[6], unit[7]]),
+            u32::from_le_bytes([unit[8], unit[9], unit[10], unit[11]]),
+            u32::from_le_bytes([unit[12], unit[13], unit[14], unit[15]]),
+        ];
+        cortex_m::interrupt::free(|_| unsafe {
+            write_volatile(addr as *mut u32, words[0]);
+            write_volatile((addr + 4) as *mut u32, words[1]);
+            write_volatile((addr + 8) as *mut u32, words[2]);
+            write_volatile((addr + 12) as *mut u32, words[3]);
+        });
+        fence(AtomicOrdering::SeqCst);
+        cortex_m::asm::dsb();
+        cortex_m::asm::isb();
+        let ready = Self::wait_ready();
+        pac::FLASH.nscr().modify(|w| w.set_pg(false));
+        Self::clear_err();
+        ready
+    }
+
+    fn wait_ready() -> Result<(), FwError> {
+        loop {
+            let sr = pac::FLASH.nssr().read();
+            if sr.bsy() {
+                continue;
+            }
+            if sr.wrperr() || sr.strberr() || sr.incerr() || sr.obkerr() || sr.obkwerr() || sr.optchangeerr()
+            {
+                return Err(FwError::FlashWrite);
+            }
+            return Ok(());
+        }
+    }
 }

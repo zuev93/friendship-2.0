@@ -1,6 +1,42 @@
 #[cfg(not(target_os = "none"))]
 pub struct MockI2C;
 
+#[cfg(all(test, not(target_os = "none")))]
+mod capture {
+    extern crate std;
+    use std::cell::RefCell;
+    use std::vec::Vec;
+
+    std::thread_local! {
+        static LOG: RefCell<Vec<(u8, u8, u8)>> = RefCell::new(Vec::new());
+    }
+
+    pub fn clear() {
+        LOG.with(|log| log.borrow_mut().clear());
+    }
+
+    pub fn push(addr: u8, reg: u8, val: u8) {
+        LOG.with(|log| log.borrow_mut().push((addr, reg, val)));
+    }
+
+    pub type Writes = Vec<(u8, u8, u8)>;
+
+    pub fn snapshot() -> Writes {
+        LOG.with(|log| log.borrow().clone())
+    }
+}
+
+#[cfg(all(test, not(target_os = "none")))]
+impl MockI2C {
+    pub fn clear_writes() {
+        capture::clear();
+    }
+
+    pub fn writes() -> capture::Writes {
+        capture::snapshot()
+    }
+}
+
 #[cfg(not(target_os = "none"))]
 #[derive(Debug)]
 pub enum MockI2CError {
@@ -45,7 +81,13 @@ impl embedded_hal_async::i2c::I2c for MockI2C {
         Ok(())
     }
 
-    async fn write(&mut self, _addr: u8, _buf: &[u8]) -> Result<(), Self::Error> {
+    async fn write(&mut self, addr: u8, buf: &[u8]) -> Result<(), Self::Error> {
+        #[cfg(test)]
+        if buf.len() >= 2 {
+            capture::push(addr, buf[0], buf[1]);
+        }
+        #[cfg(not(test))]
+        let _ = (addr, buf);
         Ok(())
     }
 

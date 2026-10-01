@@ -1,0 +1,21 @@
+# Prototype bring-up tracker
+
+Assembly, measurement, and leftover work for this prototype. Not a design spec. Update the board file when a part is fitted or a sweep is done. Leave a row blank rather than guessing a number.
+
+Status: `blocked` needs a part or a fix before the check can pass. `open` can be done now. `done` has a recorded result.
+
+## Boards
+
+| Board | Firmware module | Assembly | Notes |
+| --- | --- | --- | --- |
+| BPF / HPF | enabled | blocked | [bpf.md](bpf.md). Missing `SN74CBTLV3253DGVR`. HPF is working but 3 top bands are flaky. BPF are not tested nor tuned. Firmware must be updated with real cuttof frequencies. |
+| LPF | enabled | unknown | Coupler + relays. Sweep after BPF, same method. |
+| HF PA | enabled | unknown | Do not key into an unmeasured LPF. |
+| Mixer | disabled | unknown | `main_board.rs`: `enabled = false`. |
+| Crystal filter | disabled | unknown | same |
+| IF amplifier | disabled | unknown | same. Two AD8367. |
+| Audio panel | enabled | blocked | [audio-panel.md](audio-panel.md). +5 V bad, CS4272 silent on I2C. |
+| Front panel | separate firmware | open | [front-panel.md](front-panel.md). Checked except WM8940. No +8 V for the hand mic. |
+| Control / power | enabled | open | [control-power.md](control-power.md). Built and basically working. USB firmware update unfinished. USB audio not checked. |
+
+Firmware-disabled means the task is not spawned. It is not a statement about the PCB.

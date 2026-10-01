@@ -55,17 +55,15 @@ impl IfGainMode {
 pub enum RfGainMode {
     Attenuator,
     Normal,
-    RfSingle,
-    RfDouble,
+    Preamp,
 }
 
 impl RfGainMode {
     pub fn next(self) -> Self {
         match self {
             Self::Attenuator => Self::Normal,
-            Self::Normal => Self::RfSingle,
-            Self::RfSingle => Self::RfDouble,
-            Self::RfDouble => Self::Attenuator,
+            Self::Normal => Self::Preamp,
+            Self::Preamp => Self::Attenuator,
         }
     }
 }
@@ -307,8 +305,7 @@ impl PacketSerializable for RadioStateCommand {
         payload[8] = match self.rf_gain_mode {
             RfGainMode::Attenuator => 0,
             RfGainMode::Normal => 1,
-            RfGainMode::RfSingle => 2,
-            RfGainMode::RfDouble => 3,
+            RfGainMode::Preamp => 2,
         };
         let bw = self.filter_bw_hz.to_be_bytes();
         payload[9] = bw[0];
@@ -367,8 +364,7 @@ impl PacketSerializable for RadioStateCommand {
         let rf_gain_mode = match payload[8] {
             0 => RfGainMode::Attenuator,
             1 => RfGainMode::Normal,
-            2 => RfGainMode::RfSingle,
-            3 => RfGainMode::RfDouble,
+            2 | 3 => RfGainMode::Preamp,
             _ => return None,
         };
         Some(Self {

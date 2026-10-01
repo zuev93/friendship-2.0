@@ -6,8 +6,8 @@ When transceiver USB-C data connected to host PC (`VID_1209&PID_0001`, serial `0
 
 | Role | Windows | How to talk | Protocol |
 |------|---------|-------------|----------|
-| CAT | **COM7** (`MI_00`) | serial 8N1, any baud (CDC virtual) | Kenwood-like: `ID;`, `IF;`, `FA;`, `MD;`, `TX;`, `RX;` |
-| CLI | **COM6** (`MI_02`) | serial 8N1, line = `\r\n` | text: `help`, `version`, `status`, `stats`, `echo <text>` |
+| CAT | `MI_00` (was COM7, **2026-09-26 = COM5**) | serial 8N1, any baud | Kenwood-like: `ID;`, `IF;`, `FA;`, `MD;`, `TX;`, `RX;` |
+| CLI | `MI_02` (**2026-09-26 = COM6**) | serial 8N1, line = `\r\n` | `help`, `version`, `status`, `stats`, `mode`, `power`, `vol [0-1000]`, `fwinfo` |
 | UAC TX audio | Speakers: **Druzhba-M Transceiver** | Windows sound output | UAC1 Speaker → `speaker_task` → `USB_AUDIO_TX` |
 | UAC RX audio | Microphone: **Druzhba-M Transceiver** | Windows sound input | RX mix → `USB_AUDIO_RX` → `mic_task` → UAC1 Mic |
 
@@ -25,8 +25,8 @@ $port.ReadExisting()
 $port.Close()
 ```
 
-Verified responses (2026-07-16):
-- `help` → `Commands: version, status, stats, echo <text>, help`
+Verified responses (2026-07-16, help line updated 2026-09-26 from firmware):
+- `help` → `Commands: version, status, stats, mode, power, vol [0-1000], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help`
 - `version` → `Druzhba-M v0.1.0`
 - `status` → `status: ok`
 - `stats` → `cpu%`, `ram_static`, `ram_total`, `fps_*`
@@ -48,8 +48,8 @@ $port.Close()
 
 ### Agent usage
 
-- Prefer **CLI COM6** for quick firmware health (`version`/`status`/`stats`/`fwinfo`) without reflash.
-- Prefer **CAT COM7** for radio state (freq/mode/PTT).
+- Prefer **CLI `MI_02`** for quick firmware health (`version`/`status`/`mode`/`power`) without reflash.
+- Prefer **CAT `MI_00`** for radio state (freq/mode/PTT). Do not hardcode COM7.
 - Prefer **probe-rs attach + DEFMT_LOG** for task-level logs.
 - No custom Windows driver: stock `usbser` + UAC.
 - COM numbers may change if re-plug; re-resolve via `VID_1209&PID_0001` (`MI_00`=CAT, `MI_02`=CLI).
@@ -131,3 +131,38 @@ Front SPI path still staged; needs working main field activate or BL first.
 - CAT: `main-controller/src/control_board/usb/cat/` + `tasks/cat_task.rs`
 - UAC speaker: `.../usb/tasks/speaker_task.rs`
 - UAC mic: `.../usb/uac_mic.rs` + `.../usb/tasks/mic_task.rs` (mono 48 kHz, Synchronous, no feedback — EP budget)
+
+## NanoVNA — VERIFIED 2026-09-26
+
+User expects the agent to ask them to clip the NanoVNA, then run the sweep from the host. Do not ask the user to read the screen or paste a plot.
+
+- Device: **NanoVNA-H**, firmware 1.2.44
+- Windows: STM32 USB CDC `VID_0483&PID_5740` (seen as **COM4**). Not ST-Link (`VID_0483&PID_374F`, COM3). Re-resolve COM if it moves.
+- Shell: 115200 8N1, line = `\r`, prompt `ch>`
+- Useful: `info`, `help`, `sweep <startHz> <stopHz> <points>`, `frequencies`, `data 0` (S11 real/imag), `data 1` (S21 real/imag)
+- `sweep … 11` may still return more points than asked. Read `frequencies` and pair with `data`.
+- Values are linear complex, not dB. Empty ports: S21 ~ 0, S11 magnitude large.
+- Close the port when done. NanoVNA-Saver holding the COM will block the open.
+
+## Filter sweep drill — do this, do not rediscover
+
+Verified 2026-09-26. Radio USB up, mode `StandBy`, `FA` read `14200000`. NanoVNA was **not** clipped to the BPF board. Open-port curves are not filter data. Do not report them as АЧХ.
+
+Order:
+
+1. Resolve COMs. Do not trust old numbers.
+   - Radio CAT: `VID_1209&PID_0001&MI_00`
+   - Radio CLI: `VID_1209&PID_0001&MI_02`
+   - NanoVNA: `VID_0483&PID_5740`
+   - ST-Link VCP: `VID_0483&PID_374F` — ignore
+2. CLI `version` / `status` / `mode`. Line ending `\r\n`.
+3. Power. `power` is a **toggle**. If `mode` is already `Rx` or `WarmUp`, do not send it. If `StandBy`, send `power`, then poll `mode` until `Rx`. On 2026-09-26 `StandBy` → `Rx` in one 500 ms poll. If stuck `Booting`, front-panel link or `POWER_READY` never arrived — BPF will not switch.
+   PowerShell: do **not** name helpers `Cli` or `Cat`. Those are `Clear-Item` and `Get-Content`. Use `Send-RadioCli` / `Send-RadioCat`.
+4. BPF writes GPIO only when mode is not `Booting` / `StandBy` / `CoolDown` and frequency ≠ 0. Set frequency **after** `Rx`.
+5. CAT frequency write is 11 decimal digits, no newline required: `FA00003500000;` then read `FA;`. `ID;` → `ID023;`.
+6. One frequency per firmware band row in `main-controller/src/peripherals/modules/bpf.rs`. HPF and BPF both follow that frequency. Not a cartesian product. Last row `min: 0, max: Frequency::MAX` is bypass. Commented rows are not selected.
+7. Ask the user to clip NanoVNA before treating S21 as the board. CH0/CH1 through the filter board alone, not through the mixer.
+8. Leave the VNA grid alone unless the user asked for a zoomed frame. Skills: `.opencode/skills/nanovna`, `.opencode/skills/radio-usb`. Do not invent a new Python or PowerShell file. `sweep` resets vertical scale; set `trace 1 scale 5` and `refpos 4` after it for +20…−20 dB. Marker is `marker 1 <index>`, not Hz.
+9. Test points are intersections of HPF and BPF edges in `bpf.rs`, not one ham frequency per band. Edges do not line up. With the three upper BPF rows commented, that is 18 spans (including BPF-bypass beside each real BPF, and each HPF that has no BPF). Restoring those three rows splits three bypass spans and makes 24. Also repeat each span for front-end through (U7 pin 1) and ERA-3 (U7 pin 3). No CLI/CAT command sets `RfGainMode` yet — cannot switch amp from the host.
+10. 101 points over 50 MHz is ~500 kHz/step. Enough for a go/no-go at a span center if a bin lands inside. Not enough for −3 dB edges, and the 2.475–2.500 MHz overlap can contain zero bins. Do not narrow the VNA to fix that. Ask the user to recalibrate if a tighter grid is required.
+11. Close every port. One COM at a time is enough.

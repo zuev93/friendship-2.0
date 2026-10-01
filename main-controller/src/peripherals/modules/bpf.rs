@@ -2,226 +2,217 @@ use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE};
 use crate::app::types::{Frequency, Mode, RfGainMode};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
-use common::drivers::pca9534::{Pin as PcaPin, PCA9534};
-use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
+use common::drivers::tca9555::{Port as TcaPort, TCA9555};
 
 #[derive(Clone, Copy)]
-pub struct FilterLine {
-    pub freq_min: Frequency,
-    pub freq_max: Frequency,
-    pub driver: FilterDriver,
+struct Bit {
+    port1: bool,
+    shift: u8,
 }
 
-#[derive(Clone, Copy)]
-pub enum FilterDriver {
-    Tca { port: TcaPort, pin: TcaPin },
-    Pca { pin: PcaPin },
+impl Bit {
+    const fn new(port1: bool, shift: u8) -> Self {
+        Self { port1, shift }
+    }
+
+    fn mask(self) -> u8 {
+        1 << self.shift
+    }
+
+    fn set(self, port0: &mut u8, port1: &mut u8, high: bool) {
+        let port = if self.port1 { port1 } else { port0 };
+        if high {
+            *port |= self.mask();
+        } else {
+            *port &= !self.mask();
+        }
+    }
 }
 
-#[derive(Clone, Copy)]
-pub struct BpfControlPins {
-    pub att_on: FilterDriver,
-    pub att_off: FilterDriver,
-    pub tx: FilterDriver,
-    pub rf_amp_on: FilterDriver,
-    pub rf_amp_off: FilterDriver,
+struct Mux {
+    oe: Option<Bit>,
+    s0: Bit,
+    s1: Bit,
 }
 
-#[derive(Clone, Copy)]
-pub struct BpfConfig {
-    pub hpf_filters: [FilterLine; 10],
-    pub bpf_filters: [FilterLine; 8],
-    pub control: BpfControlPins,
-}
-
-impl BpfConfig {
-    pub fn default() -> Self {
-        Self {
-            hpf_filters: [
-                FilterLine {
-                    freq_min: 1_000_000,
-                    freq_max: 2_475_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port1,
-                        pin: TcaPin::Pin1,
-                    },
-                },
-                FilterLine {
-                    freq_min: 2_475_000,
-                    freq_max: 4_860_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin1,
-                    },
-                },
-                FilterLine {
-                    freq_min: 4_860_000,
-                    freq_max: 7_740_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin2,
-                    },
-                },
-                FilterLine {
-                    freq_min: 7_740_000,
-                    freq_max: 11_500_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin4,
-                    },
-                },
-                FilterLine {
-                    freq_min: 11_500_000,
-                    freq_max: 15_700_000,
-                    driver: FilterDriver::Pca { pin: PcaPin::Pin2 },
-                },
-                FilterLine {
-                    freq_min: 15_700_000,
-                    freq_max: 19_265_000,
-                    driver: FilterDriver::Pca { pin: PcaPin::Pin1 },
-                },
-                FilterLine {
-                    freq_min: 19_265_000,
-                    freq_max: 22_706_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin7,
-                    },
-                },
-                FilterLine {
-                    freq_min: 22_706_000,
-                    freq_max: 26_038_000,
-                    driver: FilterDriver::Pca { pin: PcaPin::Pin4 },
-                },
-                FilterLine {
-                    freq_min: 26_038_000,
-                    freq_max: 50_000_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin5,
-                    },
-                },
-                FilterLine {
-                    freq_min: 0,
-                    freq_max: 0,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port1,
-                        pin: TcaPin::Pin7,
-                    },
-                },
-            ],
-            bpf_filters: [
-                FilterLine {
-                    freq_min: 1_300_000,
-                    freq_max: 2_500_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin6,
-                    },
-                },
-                FilterLine {
-                    freq_min: 3_100_000,
-                    freq_max: 4_000_000,
-                    driver: FilterDriver::Pca { pin: PcaPin::Pin0 },
-                },
-                FilterLine {
-                    freq_min: 6_650_000,
-                    freq_max: 7_550_000,
-                    driver: FilterDriver::Pca { pin: PcaPin::Pin3 },
-                },
-                FilterLine {
-                    freq_min: 9_000_000,
-                    freq_max: 11_000_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin3,
-                    },
-                },
-                FilterLine {
-                    freq_min: 13_800_000,
-                    freq_max: 14_750_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port0,
-                        pin: TcaPin::Pin0,
-                    },
-                },
-                FilterLine {
-                    freq_min: 17_200_000,
-                    freq_max: 19_200_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port1,
-                        pin: TcaPin::Pin2,
-                    },
-                },
-                FilterLine {
-                    freq_min: 20_500_000,
-                    freq_max: 21_950_000,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port1,
-                        pin: TcaPin::Pin5,
-                    },
-                },
-                FilterLine {
-                    freq_min: 0,
-                    freq_max: 0,
-                    driver: FilterDriver::Tca {
-                        port: TcaPort::Port1,
-                        pin: TcaPin::Pin4,
-                    },
-                },
-            ],
-            control: BpfControlPins {
-                att_on: FilterDriver::Pca { pin: PcaPin::Pin5 },
-                att_off: FilterDriver::Tca {
-                    port: TcaPort::Port1,
-                    pin: TcaPin::Pin0,
-                },
-                tx: FilterDriver::Pca { pin: PcaPin::Pin6 },
-                rf_amp_on: FilterDriver::Tca {
-                    port: TcaPort::Port1,
-                    pin: TcaPin::Pin3,
-                },
-                rf_amp_off: FilterDriver::Tca {
-                    port: TcaPort::Port1,
-                    pin: TcaPin::Pin6,
-                },
+impl Mux {
+    fn of(mux: u8) -> Self {
+        let hpf_s0 = Bit::new(true, 3);
+        let hpf_s1 = Bit::new(true, 4);
+        let bpf_s0 = Bit::new(false, 0);
+        let bpf_s1 = Bit::new(false, 2);
+        match mux {
+            1 => Self {
+                oe: Some(Bit::new(false, 3)),
+                s0: hpf_s0,
+                s1: hpf_s1,
             },
+            2 => Self {
+                oe: Some(Bit::new(false, 7)),
+                s0: hpf_s0,
+                s1: hpf_s1,
+            },
+            3 => Self {
+                oe: Some(Bit::new(false, 6)),
+                s0: hpf_s0,
+                s1: hpf_s1,
+            },
+            4 => Self {
+                oe: Some(Bit::new(false, 1)),
+                s0: bpf_s0,
+                s1: bpf_s1,
+            },
+            5 => Self {
+                oe: Some(Bit::new(true, 2)),
+                s0: bpf_s0,
+                s1: bpf_s1,
+            },
+            7 => Self {
+                oe: None,
+                s0: Bit::new(true, 0),
+                s1: Bit::new(true, 1),
+            },
+            _ => panic!("unknown bpf mux"),
         }
     }
 
-    pub fn find_hpf(&self, frequency: Frequency) -> FilterDriver {
-        Self::pick_filter(&self.hpf_filters, frequency)
+    fn select(&self, pin: u8, port0: &mut u8, port1: &mut u8) {
+        let code = pin.saturating_sub(1) & 0x03;
+        if let Some(oe) = self.oe {
+            oe.set(port0, port1, false);
+        }
+        self.s0.set(port0, port1, code & 1 != 0);
+        self.s1.set(port0, port1, code & 2 != 0);
     }
 
-    pub fn find_bpf(&self, frequency: Frequency) -> FilterDriver {
-        Self::pick_filter(&self.bpf_filters, frequency)
+    fn raise_oe(&self, port0: &mut u8, port1: &mut u8) {
+        if let Some(oe) = self.oe {
+            oe.set(port0, port1, true);
+        }
     }
+}
 
-    fn pick_filter(filters: &[FilterLine], frequency: Frequency) -> FilterDriver {
-        filters
+struct Band {
+    min: Frequency,
+    max: Frequency,
+    mux: u8,
+    pin: u8,
+}
+
+const HPF: &[Band] = &[
+    Band {
+        min: 1_000_000,
+        max: 2_475_000,
+        mux: 1,
+        pin: 1,
+    },
+    Band {
+        min: 2_475_000,
+        max: 4_860_000,
+        mux: 1,
+        pin: 2,
+    },
+    Band {
+        min: 4_860_000,
+        max: 7_740_000,
+        mux: 1,
+        pin: 3,
+    },
+    Band {
+        min: 7_740_000,
+        max: 11_500_000,
+        mux: 1,
+        pin: 4,
+    },
+    Band {
+        min: 11_500_000,
+        max: 15_700_000,
+        mux: 2,
+        pin: 1,
+    },
+    Band {
+        min: 15_700_000,
+        max: 19_265_000,
+        mux: 2,
+        pin: 2,
+    },
+    Band {
+        min: 19_265_000,
+        max: 22_706_000,
+        mux: 2,
+        pin: 3,
+    },
+    Band {
+        min: 22_706_000,
+        max: 26_038_000,
+        mux: 2,
+        pin: 4,
+    },
+    Band {
+        min: 26_038_000,
+        max: 50_000_000,
+        mux: 3,
+        pin: 2,
+    },
+    Band {
+        min: 0,
+        max: Frequency::MAX,
+        mux: 3,
+        pin: 1,
+    },
+];
+
+const BPF: &[Band] = &[
+    Band {
+        min: 13_800_000,
+        max: 14_750_000,
+        mux: 5,
+        pin: 1,
+    },
+    Band {
+        min: 17_200_000,
+        max: 19_200_000,
+        mux: 5,
+        pin: 2,
+    },
+    Band {
+        min: 20_500_000,
+        max: 21_950_000,
+        mux: 5,
+        pin: 4,
+    },
+    Band {
+        min: 0,
+        max: Frequency::MAX,
+        mux: 5,
+        pin: 3,
+    },
+];
+
+impl Band {
+    fn pick<'a>(bands: &'a [Band], frequency: Frequency) -> &'a Band {
+        bands
             .iter()
-            .find(|filter| frequency >= filter.freq_min && frequency <= filter.freq_max)
-            .unwrap_or_else(|| filters.last().expect("filters array is not empty"))
-            .driver
+            .find(|band| frequency >= band.min && frequency <= band.max)
+            .unwrap()
+    }
+
+    fn apply(&self, port0: &mut u8, port1: &mut u8) {
+        Mux::of(self.mux).select(self.pin, port0, port1);
     }
 }
 
 #[derive(Debug, defmt::Format)]
 pub enum BpfError {
-    GpioWrite,
-}
-
-impl From<&'static str> for BpfError {
-    fn from(_: &'static str) -> Self {
-        BpfError::GpioWrite
-    }
+    GpioInit(&'static str, crate::peripherals::types::I2cError),
+    GpioWrite(&'static str, crate::peripherals::types::I2cError),
 }
 
 #[druzhba_macros::module(error = BpfError)]
 pub struct Bpf {
-    config: BpfConfig,
     tca: TCA9555<PeripheralsI2C>,
-    pca: PCA9534<PeripheralsI2C>,
+    last_tca0: u8,
+    last_tca1: u8,
 
     #[dep(MODE)]
     mode: Mode,
@@ -234,15 +225,33 @@ pub struct Bpf {
 }
 
 impl Bpf {
-    pub fn new(
-        i2c: PeripheralsI2cMutex,
-        tca_addr: I2cAddress,
-        pca_addr: I2cAddress,
-    ) -> Self {
+    fn idle_ports() -> (u8, u8) {
+        let mut port0 = 0;
+        let mut port1 = 0;
+        for mux in 1..=5 {
+            Mux::of(mux).raise_oe(&mut port0, &mut port1);
+        }
+        (port0, port1)
+    }
+
+    pub fn gpio_image(frequency: Frequency, gain: RfGainMode) -> (u8, u8) {
+        let (mut port0, mut port1) = Self::idle_ports();
+        Band::pick(HPF, frequency).apply(&mut port0, &mut port1);
+        Band::pick(BPF, frequency).apply(&mut port0, &mut port1);
+        let front_pin = match gain {
+            RfGainMode::Normal => 1,
+            RfGainMode::Preamp => 3,
+            RfGainMode::Attenuator => 4,
+        };
+        Mux::of(7).select(front_pin, &mut port0, &mut port1);
+        (port0, port1)
+    }
+
+    pub fn new(i2c: PeripheralsI2cMutex, tca_addr: I2cAddress) -> Self {
         Self {
-            config: BpfConfig::default(),
             tca: TCA9555::new(tca_addr.into(), i2c),
-            pca: PCA9534::new(pca_addr.into(), i2c),
+            last_tca0: 0xFF,
+            last_tca1: 0xFF,
             mode: Mode::StandBy,
             rf_gain_mode: RfGainMode::Normal,
             frequency: 0,
@@ -261,254 +270,241 @@ impl Bpf {
     }
 
     async fn update(&mut self, change: BpfDepChange) -> Result<(), BpfError> {
-        self.update_state(change)
-            .await
-            .map_err(|_| BpfError::GpioWrite)
+        if let BpfDepChange::mode { from, to } = change {
+            if !Self::is_off(from) && Self::is_off(to) {
+                let (port0, port1) = Self::idle_ports();
+                self.write_ports(port0, port1).await?;
+                return Ok(());
+            }
+        }
+
+        if Self::is_off(self.mode) {
+            return Ok(());
+        }
+
+        let (port0, port1) = Self::gpio_image(self.frequency, self.rf_gain_mode);
+        self.write_ports(port0, port1).await
     }
 
     async fn init(&mut self) -> Result<(), BpfError> {
         self.tca
             .init()
             .await
-            .map_err(|_| BpfError::GpioWrite)?;
-
+            .map_err(|e| BpfError::GpioInit("TCA9555 init", e))?;
         self.tca
             .set_port_direction(TcaPort::Port0, 0x00)
             .await
-            .map_err(|_| BpfError::GpioWrite)?;
+            .map_err(|e| BpfError::GpioWrite("TCA9555 Port0 direction", e))?;
         self.tca
             .set_port_direction(TcaPort::Port1, 0x00)
             .await
-            .map_err(|_| BpfError::GpioWrite)?;
-
-        self.tca
-            .write_port(TcaPort::Port0, 0x00)
-            .await
-            .map_err(|_| BpfError::GpioWrite)?;
-        self.tca
-            .write_port(TcaPort::Port1, 0x00)
-            .await
-            .map_err(|_| BpfError::GpioWrite)?;
-
-        self.pca
-            .init()
-            .await
-            .map_err(|_| BpfError::GpioWrite)?;
-        self.pca
-            .set_direction(0x00)
-            .await
-            .map_err(|_| BpfError::GpioWrite)?;
-        self.pca
-            .write_port(0x00)
-            .await
-            .map_err(|_| BpfError::GpioWrite)?;
-
-        Ok(())
+            .map_err(|e| BpfError::GpioWrite("TCA9555 Port1 direction", e))?;
+        let (port0, port1) = Self::idle_ports();
+        self.write_ports(port0, port1).await
     }
 
-
-
-    fn apply_filter_driver(
-        &self,
-        driver: &FilterDriver,
-        port0: u8,
-        port1: u8,
-        pca_port: u8,
-    ) -> (u8, u8, u8) {
-        self.apply_control_pin(driver, true, port0, port1, pca_port)
-    }
-
-    fn apply_control_pin(
-        &self,
-        driver: &FilterDriver,
-        state: bool,
-        port0: u8,
-        port1: u8,
-        pca_port: u8,
-    ) -> (u8, u8, u8) {
-        match driver {
-            FilterDriver::Tca { port, pin } => {
-                let (p0, p1) = self.tca.calc_pin_value(port0, port1, *port, *pin, state);
-                (p0, p1, pca_port)
-            }
-            FilterDriver::Pca { pin } => {
-                let p = self.pca.set_pin_value(pca_port, *pin, state);
-                (port0, port1, p)
-            }
-        }
-    }
-
-    pub async fn update_state(&mut self, change: BpfDepChange) -> Result<(), &'static str> {
-        if let BpfDepChange::mode { from, to } = change {
-
-            if !Self::is_off(from) && Self::is_off(to) {
-                self.write_tca_ports(0x00, 0x00).await?;
-                self.pca
-                    .write_port(0x00)
-                    .await
-                    .map_err(|_| "Failed to turn off BPF PCA9534")?;
-                return Ok(());
-            }
-        }
-
-        if Self::is_off(self.mode) || self.frequency == 0 {
+    async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), BpfError> {
+        if port0 == self.last_tca0 && port1 == self.last_tca1 {
+            defmt::debug!(
+                "BPF: skipping write, ports are the same {=u8:#04X}, {=u8:#04X}",
+                port0,
+                port1
+            );
             return Ok(());
         }
-
-        let mut tca_port0: u8 = 0;
-        let mut tca_port1: u8 = 0;
-        let mut pca_port: u8 = 0;
-
-        // Select HPF and BPF based on current frequency
-        let hpf_driver = self.config.find_hpf(self.frequency);
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_filter_driver(&hpf_driver, tca_port0, tca_port1, pca_port);
-
-        let bpf_driver = self.config.find_bpf(self.frequency);
-        (tca_port0, tca_port1, pca_port) =
-            self.apply_filter_driver(&bpf_driver, tca_port0, tca_port1, pca_port);
-
-        let tx_active = self.mode == Mode::Tx;
-        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
-            &self.config.control.tx,
-            tx_active,
-            tca_port0,
-            tca_port1,
-            pca_port,
-        );
-
-        let att_on = self.rf_gain_mode == RfGainMode::Attenuator;
-        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
-            &self.config.control.att_on,
-            att_on,
-            tca_port0,
-            tca_port1,
-            pca_port,
-        );
-        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
-            &self.config.control.att_off,
-            !att_on,
-            tca_port0,
-            tca_port1,
-            pca_port,
-        );
-
-        let rf_amp_on = self.rf_gain_mode == RfGainMode::RfDouble;
-        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
-            &self.config.control.rf_amp_on,
-            rf_amp_on,
-            tca_port0,
-            tca_port1,
-            pca_port,
-        );
-        (tca_port0, tca_port1, pca_port) = self.apply_control_pin(
-            &self.config.control.rf_amp_off,
-            !rf_amp_on,
-            tca_port0,
-            tca_port1,
-            pca_port,
-        );
-
-        self.write_tca_ports(tca_port0, tca_port1).await?;
-        self.pca
-            .write_port(pca_port)
-            .await
-            .map_err(|_| "Failed to write BPF PCA9534")?;
-
-        Ok(())
-    }
-
-    async fn write_tca_ports(&mut self, port0: u8, port1: u8) -> Result<(), &'static str> {
+        defmt::debug!("BPF: writing ports {=u8:#04X}, {=u8:#04X}", port0, port1);
         self.tca
             .write_port(TcaPort::Port0, port0)
             .await
-            .map_err(|_| "Failed to write BPF TCA9555 Port0")?;
+            .map_err(|e| BpfError::GpioWrite("TCA9555 Port0 write", e))?;
         self.tca
             .write_port(TcaPort::Port1, port1)
             .await
-            .map_err(|_| "Failed to write BPF TCA9555 Port1")
+            .map_err(|e| BpfError::GpioWrite("TCA9555 Port1 write", e))?;
+        self.last_tca0 = port0;
+        self.last_tca1 = port1;
+        Ok(())
     }
 }
 
 #[cfg(all(test, not(target_os = "none")))]
 mod tests {
+    extern crate std;
+
     use super::*;
 
+    fn is_low(port0: u8, port1: u8, bit: Bit) -> bool {
+        let port = if bit.port1 { port1 } else { port0 };
+        port & bit.mask() == 0
+    }
+
+    fn is_high(port0: u8, port1: u8, bit: Bit) -> bool {
+        !is_low(port0, port1, bit)
+    }
+
+    fn pins_match(p0: u8, p1: u8, mux: Mux, pin: u8) -> bool {
+        let code = pin.saturating_sub(1) & 0x03;
+        (is_high(p0, p1, mux.s0) == (code & 1 != 0))
+            && (is_high(p0, p1, mux.s1) == (code & 2 != 0))
+            && mux.oe.map(|oe| is_low(p0, p1, oe)).unwrap_or(true)
+    }
+
     #[test]
-    fn test_bpf_hpf_selection_80m() {
-        let config = BpfConfig::default();
-        let driver = config.find_hpf(3_500_000);
-        match driver {
-            FilterDriver::Tca { port, pin } => {
-                assert_eq!(port, TcaPort::Port0);
-                assert_eq!(pin, TcaPin::Pin1);
-            }
-            _ => panic!("Expected TCA driver"),
+    fn idle_holds_every_oe_high() {
+        let (p0, p1) = Bpf::idle_ports();
+        for mux in 1..=5 {
+            assert!(is_high(p0, p1, Mux::of(mux).oe.unwrap()));
         }
     }
 
     #[test]
-    fn test_bpf_hpf_selection_20m() {
-        let config = BpfConfig::default();
-        let driver = config.find_hpf(14_000_000);
-        match driver {
-            FilterDriver::Pca { pin } => {
-                assert_eq!(pin, PcaPin::Pin2);
+    fn gpio_image_matches_band_table() {
+        let cases: [(u32, RfGainMode, u8, u8, u8); 18] = [
+            (500_000, RfGainMode::Normal, 3, 1, 3),
+            (1_800_000, RfGainMode::Normal, 1, 1, 3),
+            (3_550_000, RfGainMode::Normal, 1, 2, 3),
+            (7_100_000, RfGainMode::Normal, 1, 3, 3),
+            (10_000_000, RfGainMode::Normal, 1, 4, 3),
+            (12_500_000, RfGainMode::Normal, 2, 1, 3),
+            (14_200_000, RfGainMode::Normal, 2, 1, 1),
+            (15_200_000, RfGainMode::Normal, 2, 1, 3),
+            (16_500_000, RfGainMode::Normal, 2, 2, 3),
+            (18_100_000, RfGainMode::Normal, 2, 2, 2),
+            (19_800_000, RfGainMode::Normal, 2, 3, 3),
+            (21_200_000, RfGainMode::Normal, 2, 3, 4),
+            (22_300_000, RfGainMode::Normal, 2, 3, 3),
+            (24_000_000, RfGainMode::Normal, 2, 4, 3),
+            (45_000_000, RfGainMode::Normal, 3, 2, 3),
+            (14_200_000, RfGainMode::Attenuator, 2, 1, 1),
+            (14_200_000, RfGainMode::Preamp, 2, 1, 1),
+            (100_000_000, RfGainMode::Normal, 3, 1, 3),
+        ];
+        assert_eq!(cases.len(), 18);
+        for (i, (hz, gain, hpf, hpf_pin, bpf_pin)) in cases.into_iter().enumerate() {
+            let (p0, p1) = Bpf::gpio_image(hz, gain);
+            assert!(
+                pins_match(p0, p1, Mux::of(hpf), hpf_pin),
+                "case {} {} Hz HPF U{} B{}",
+                i + 1,
+                hz,
+                hpf,
+                hpf_pin
+            );
+            assert!(
+                pins_match(p0, p1, Mux::of(5), bpf_pin),
+                "case {} {} Hz BPF U5 B{}",
+                i + 1,
+                hz,
+                bpf_pin
+            );
+            for mux in 1..=3 {
+                if mux != hpf {
+                    assert!(
+                        is_high(p0, p1, Mux::of(mux).oe.unwrap()),
+                        "case {} HPF U{} OE",
+                        i + 1,
+                        mux
+                    );
+                }
             }
-            _ => panic!("Expected PCA driver"),
+            assert!(
+                is_high(p0, p1, Mux::of(4).oe.unwrap()),
+                "case {} U4 OE",
+                i + 1
+            );
+            let front = match gain {
+                RfGainMode::Normal => 1,
+                RfGainMode::Preamp => 3,
+                RfGainMode::Attenuator => 4,
+            };
+            assert!(
+                pins_match(p0, p1, Mux::of(7), front),
+                "case {} front B{}",
+                i + 1,
+                front
+            );
         }
+        assert_eq!(
+            Bpf::gpio_image(2_475_000, RfGainMode::Normal),
+            Bpf::gpio_image(1_800_000, RfGainMode::Normal)
+        );
+        assert_ne!(
+            Bpf::gpio_image(3_000_000, RfGainMode::Normal),
+            Bpf::gpio_image(1_800_000, RfGainMode::Normal)
+        );
     }
 
     #[test]
-    fn test_bpf_bpf_selection_40m() {
-        let config = BpfConfig::default();
-        let driver = config.find_bpf(7_000_000);
-        match driver {
-            FilterDriver::Pca { pin } => {
-                assert_eq!(pin, PcaPin::Pin3);
-            }
-            _ => panic!("Expected PCA driver"),
-        }
-    }
+    fn update_writes_tca_and_does_not_stick() {
+        futures::executor::block_on(async {
+            let i2c: PeripheralsI2cMutex = std::boxed::Box::leak(std::boxed::Box::new(
+                embassy_sync::mutex::Mutex::new(crate::MockI2C),
+            ));
+            let mut bpf = Bpf::new(i2c, I2cAddress::new(0x23));
+            bpf.init().await.unwrap();
+            bpf.mode = Mode::Rx;
+            bpf.rf_gain_mode = RfGainMode::Normal;
+            bpf.frequency = 0;
+            bpf.update(BpfDepChange::frequency {
+                from: 1_800_000,
+                to: 0,
+            })
+            .await
+            .unwrap();
+            let zero = Bpf::gpio_image(0, RfGainMode::Normal);
+            assert_eq!((bpf.last_tca0, bpf.last_tca1), zero);
+            crate::MockI2C::clear_writes();
 
-    #[test]
-    fn test_bpf_bpf_selection_15m() {
-        let config = BpfConfig::default();
-        let driver = config.find_bpf(21_000_000);
-        match driver {
-            FilterDriver::Tca { port, pin } => {
-                assert_eq!(port, TcaPort::Port1);
-                assert_eq!(pin, TcaPin::Pin5);
+            let mut prev = zero;
+            for hz in [1_800_000, 2_000_000, 3_550_000, 14_200_000] {
+                let from = bpf.frequency;
+                bpf.frequency = hz;
+                bpf.update(BpfDepChange::frequency { from, to: hz })
+                    .await
+                    .unwrap();
+                let want = Bpf::gpio_image(hz, RfGainMode::Normal);
+                assert_eq!((bpf.last_tca0, bpf.last_tca1), want, "{hz}");
+                let wrote = crate::MockI2C::writes();
+                if want == prev {
+                    assert!(wrote.is_empty(), "{hz} same band must not rewrite");
+                } else {
+                    assert_eq!(
+                        wrote.as_slice(),
+                        &[(0x23, 0x02, want.0), (0x23, 0x03, want.1)],
+                        "{hz}"
+                    );
+                }
+                crate::MockI2C::clear_writes();
+                prev = want;
             }
-            _ => panic!("Expected TCA driver"),
-        }
-    }
 
-    #[test]
-    fn test_bpf_filter_out_of_range() {
-        let config = BpfConfig::default();
-        let driver = config.find_hpf(100_000_000);
-        match driver {
-            FilterDriver::Tca { port, pin } => {
-                assert_eq!(port, TcaPort::Port1);
-                assert_eq!(pin, TcaPin::Pin7);
+            bpf.frequency = 14_200_000;
+            bpf.update(BpfDepChange::frequency {
+                from: 45_000_000,
+                to: 14_200_000,
+            })
+            .await
+            .unwrap();
+            crate::MockI2C::clear_writes();
+
+            for gain in [
+                RfGainMode::Attenuator,
+                RfGainMode::Preamp,
+                RfGainMode::Normal,
+            ] {
+                let from = bpf.rf_gain_mode;
+                bpf.rf_gain_mode = gain;
+                bpf.update(BpfDepChange::rf_gain_mode { from, to: gain })
+                    .await
+                    .unwrap();
+                let want = Bpf::gpio_image(bpf.frequency, gain);
+                assert_eq!((bpf.last_tca0, bpf.last_tca1), want);
+                assert_eq!(
+                    crate::MockI2C::writes().as_slice(),
+                    &[(0x23, 0x02, want.0), (0x23, 0x03, want.1)]
+                );
+                crate::MockI2C::clear_writes();
             }
-            _ => panic!("Expected TCA driver for fallback"),
-        }
-    }
-
-    #[test]
-    fn test_bpf_control_pins_config() {
-        let config = BpfConfig::default();
-        
-        match config.control.att_on {
-            FilterDriver::Pca { pin } => assert_eq!(pin, PcaPin::Pin5),
-            _ => panic!("att_on should be PCA"),
-        }
-        
-        match config.control.tx {
-            FilterDriver::Pca { pin } => assert_eq!(pin, PcaPin::Pin6),
-            _ => panic!("tx should be PCA"),
-        }
+        });
     }
 }

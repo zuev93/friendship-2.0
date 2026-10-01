@@ -39,9 +39,9 @@ async fn main(_spawner: Spawner) {
     tasks::encoders::spawn_tasks(spawner_high, hw.qei_encoders, hw.software_encoders);
     tasks::leds::spawn_tasks(spawner_high, hw.leds, &input_state.leds);
     tasks::headphones_detect::spawn_tasks(spawner_high, hw.headphones_detect);
-    tasks::wm8940::spawn_tasks(
+    tasks::mic_codec::spawn_tasks(
         spawner_high,
-        hw.wm8940,
+        hw.mic_codec,
         &input_state.wm8940,
         &input_state.radio_state,
     );

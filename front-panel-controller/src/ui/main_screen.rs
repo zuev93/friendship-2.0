@@ -209,8 +209,7 @@ fn draw_status_bar(
     let rf = match state.rf_gain_mode {
         RfGainMode::Attenuator => "ATT",
         RfGainMode::Normal => "",
-        RfGainMode::RfSingle => "PRE1",
-        RfGainMode::RfDouble => "PRE2",
+        RfGainMode::Preamp => "PRE",
     };
     if !rf.is_empty() {
         let rf_x = x;

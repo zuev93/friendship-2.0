@@ -204,8 +204,7 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
     let rf = match state.rf_gain_mode {
         RfGainMode::Attenuator => "ATT",
         RfGainMode::Normal => "",
-        RfGainMode::RfSingle => "PRE1",
-        RfGainMode::RfDouble => "PRE2",
+        RfGainMode::Preamp => "PRE",
     };
     if !rf.is_empty() {
         let rf_w = (rf.len() as u32) * 6;

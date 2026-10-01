@@ -35,7 +35,7 @@ pub struct MainBoard {
     #[submodule(enabled = false)]
     pub if_amplifier: IfAmplifier,
 
-    #[submodule(enabled = true)]
+    #[submodule(enabled = false)]
     pub audio_panel: AudioPanel,
 }
 

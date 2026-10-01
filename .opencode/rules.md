@@ -54,11 +54,12 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 ## Live USB Debug Access (VERIFIED)
 When main-controller USB composite is plugged in, agent can talk without reflash. Details: `.opencode/notes.md`.
 
-- **CLI COM6** (`VID_1209&PID_0001&MI_02`): `version` / `status` / `stats` / `fwinfo` / `help` / `echo …` (line `\r\n`)
-- **CAT COM7** (`MI_00`): Kenwood-like `ID;` `IF;` `FA;` …
+- **CLI** `VID_1209&PID_0001&MI_02` (last seen COM6): `version` / `status` / `mode` / `power` / `stats` / `fwinfo` (line `\r\n`)
+- **CAT** `MI_00` (last seen COM5, not a fixed COM7): `ID;` `IF;` `FA;` …
 - **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX; Microphone "Druzhba-M Transceiver" = RX→PC
 - **FW update (main)**: binary frames on CLI; host `tools/fw_flash.ps1`; dual-bank swap; front TBD. Recovery = ST-Link.
 - Resolve COM by VID/PID if numbers change. ST-Link VCP is COM3 (not radio).
+- **NanoVNA**: agent can drive it over USB shell. Ask the user to clip it, then sweep and read S11/S21 yourself. Do not ask them to paste plots. Details: `.opencode/notes.md`.
 
 ## Code Access Rules
 **ALWAYS read code yourself. NEVER ask user to show you what you can read.**
