@@ -36,7 +36,6 @@ pub static CLARIFIER_MODE: Watch<PlatformMutex, ClarifierMode, 8> = Watch::new()
 pub static CLARIFIER_VALUE: Watch<PlatformMutex, ClarifierValue, 8> = Watch::new();
 pub static SQUELCH: Watch<PlatformMutex, Squelch, 4> = Watch::new();
 pub static SQUELCH_ENABLED: Watch<PlatformMutex, bool, 4> = Watch::new();
-pub static NB_ENABLED: Watch<PlatformMutex, bool, 8> = Watch::new();
 pub static NB_LEVEL: Watch<PlatformMutex, NbLevel, 4> = Watch::new();
 pub static NB_ACTIVE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static NR_ENABLED: Watch<PlatformMutex, bool, 4> = Watch::new();

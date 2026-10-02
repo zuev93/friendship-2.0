@@ -1,24 +1,24 @@
-#[cfg(target_os = "none")]
-use crate::runtime_stats::TaskId;
-use crate::app::events::{MODE, NB_ENABLED, NB_LEVEL};
+use crate::app::events::{MODE, NB_LEVEL};
 use crate::app::types::{Mode, NbLevel};
 use crate::i2c_map::I2cAddress;
+use crate::main_board::types::I2cError;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
+#[cfg(target_os = "none")]
+use crate::runtime_stats::TaskId;
 use common::drivers::mcp4725::MCP4725;
 use common::drivers::pca9536::{Pca9536Error, Pin, PCA9536};
-use crate::main_board::types::I2cError;
 
 const DAC_12BIT_MAX: u32 = 4095;
 
 const VDD_MV: u32 = 3300;
 const NB_DELTA_MIN_MV: u32 = 50;
-const NB_DELTA_MAX_MV: u32 = 1500;
+const NB_DELTA_MAX_MV: u32 = 1750;
 const NB_LEVEL_MAX: u32 = 1000;
 const ADC_MAX_RAW: i32 = 1656;
 const ADC_FS_MV: i32 = 4096;
 const IO_NB_OK: Pin = Pin::IO0;
 const IO_NB_ON: Pin = Pin::IO1;
-const IO_CONFIG: u8 = 0b0001;
+const IO_CONFIG: u8 = 0b1101;
 
 #[derive(Debug, defmt::Format)]
 pub enum CrystalFilterError {
@@ -36,9 +36,6 @@ pub struct CrystalFilter {
     #[dep(MODE)]
     mode: Mode,
 
-    #[dep(NB_ENABLED)]
-    nb_enabled: bool,
-
     #[dep(NB_LEVEL)]
     nb_level: NbLevel,
 }
@@ -55,13 +52,11 @@ impl CrystalFilter {
             io,
             nb_dac,
             mode: Mode::StandBy,
-            nb_enabled: false,
-            nb_level: NbLevel::new(0),
+            nb_level: NbLevel::new(1000),
         }
     }
 
     pub async fn read_nb_activity(&self) -> Result<bool, CrystalFilterError> {
-
         self.io
             .read_pin(IO_NB_OK)
             .await
@@ -69,19 +64,21 @@ impl CrystalFilter {
     }
 
     async fn update(&mut self, _change: CrystalFilterDepChange) -> Result<(), CrystalFilterError> {
+        self.io
+            .write_pin(IO_NB_ON, true)
+            .await
+            .map_err(CrystalFilterError::SetNbOn)?;
         if self.mode == Mode::StandBy || self.mode == Mode::CoolDown || self.mode == Mode::Booting {
             return Ok(());
         }
-        let nb_on = self.nb_enabled && self.mode == Mode::Rx;
-        self.io
-            .write_pin(IO_NB_ON, nb_on)
-            .await
-            .map_err(CrystalFilterError::SetNbOn)?;
         self.update_nb_threshold().await
     }
 
     async fn update_nb_threshold(&mut self) -> Result<(), CrystalFilterError> {
-        if !self.nb_enabled || self.mode == Mode::Tx || self.mode == Mode::StandBy || self.mode == Mode::CoolDown {
+        if self.mode == Mode::Tx
+            || self.mode == Mode::StandBy
+            || self.mode == Mode::CoolDown
+        {
             self.nb_dac
                 .set_raw(DAC_12BIT_MAX as u16)
                 .await
@@ -109,10 +106,12 @@ impl CrystalFilter {
         self.io
             .init(IO_CONFIG)
             .await
-            .map_err(CrystalFilterError::InitIo)
+            .map_err(CrystalFilterError::InitIo)?;
+        self.io
+            .write_pin(IO_NB_ON, true)
+            .await
+            .map_err(CrystalFilterError::SetNbOn)
     }
-
-
 
     fn rssi_to_mv(rssi: RssiDbm) -> u32 {
         let raw_estimate = ((rssi.dbm as i32 + 120) * ADC_MAX_RAW / 100).max(0);
@@ -120,9 +119,16 @@ impl CrystalFilter {
         mv as u32
     }
 
-    fn nb_delta_mv(nb_level: NbLevel) -> u32 {
+    pub fn nb_delta_mv(nb_level: NbLevel) -> u32 {
         let level = nb_level.raw().max(0) as u32;
         NB_DELTA_MIN_MV + (level * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX)
+    }
+
+    pub fn level_for_delta_mv(mv: u32) -> NbLevel {
+        let mv = mv.clamp(NB_DELTA_MIN_MV, NB_DELTA_MAX_MV);
+        let span = NB_DELTA_MAX_MV - NB_DELTA_MIN_MV;
+        let level = (mv - NB_DELTA_MIN_MV) * NB_LEVEL_MAX / span;
+        NbLevel::new(level as i16)
     }
 }
 
@@ -154,6 +160,7 @@ mod firmware {
             if mode == Mode::Rx || mode == Mode::Tx {
                 match mutex.lock().await.read_nb_activity().await {
                     Ok(active) => {
+                        common::log_info!(mod: "Xtal", "NB activity read: {}", active);
                         NB_ACTIVE.sender().send(!active);
                     }
                     Err(_e) => {
@@ -197,6 +204,13 @@ mod tests {
     }
 
     #[test]
+    fn test_level_for_delta_mv_1v() {
+        let level = CrystalFilter::level_for_delta_mv(1000);
+        let delta = CrystalFilter::nb_delta_mv(level);
+        assert!((delta as i32 - 1000).abs() <= 2);
+    }
+
+    #[test]
     fn test_nb_delta_mv_min() {
         let nb_level = NbLevel::new(0);
         let delta = CrystalFilter::nb_delta_mv(nb_level);
@@ -214,7 +228,8 @@ mod tests {
     fn test_nb_delta_mv_mid() {
         let nb_level = NbLevel::new(NB_LEVEL_MAX as i16 / 2);
         let delta = CrystalFilter::nb_delta_mv(nb_level);
-        let expected = NB_DELTA_MIN_MV + ((NB_LEVEL_MAX / 2) * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX);
+        let expected = NB_DELTA_MIN_MV
+            + ((NB_LEVEL_MAX / 2) * (NB_DELTA_MAX_MV - NB_DELTA_MIN_MV) / NB_LEVEL_MAX);
         assert_eq!(delta, expected);
     }
 
@@ -222,11 +237,11 @@ mod tests {
     fn test_nb_threshold_calculation() {
         let rssi = RssiDbm { dbm: -70 };
         let nb_level = NbLevel::new(500);
-        
+
         let rssi_mv = CrystalFilter::rssi_to_mv(rssi);
         let delta_mv = CrystalFilter::nb_delta_mv(nb_level);
         let threshold_mv = rssi_mv + delta_mv;
-        
+
         assert!(threshold_mv > rssi_mv);
         assert!(threshold_mv <= VDD_MV);
     }

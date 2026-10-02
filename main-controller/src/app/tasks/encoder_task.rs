@@ -10,7 +10,7 @@ use crate::app::tasks::arbiters::{
     frequency::{BandCommand, FrequencyCommand, BAND_CMD, FREQUENCY_CMD},
     if_gain::IF_GAIN_CMD,
     microphone::MICROPHONE_CMD,
-    nb_level::NB_LEVEL_CMD,
+    nb_level::{NbLevelCommand, NB_LEVEL_CMD},
     nr_level::NR_LEVEL_CMD,
     rf_power::RF_POWER_CMD,
     rx_eq::{RxEqCommand, RX_EQ_CMD},
@@ -72,7 +72,7 @@ pub async fn encoder_task() {
                 SQUELCH_CMD.signal(SquelchCommand::Delta(event.delta as i16 * STEP_SIZE));
             }
             EncoderFunction::NbLevel => {
-                NB_LEVEL_CMD.signal(event.delta as i16 * STEP_SIZE);
+                NB_LEVEL_CMD.signal(NbLevelCommand::Delta(event.delta as i16 * STEP_SIZE));
             }
             EncoderFunction::NrLevel => {
                 NR_LEVEL_CMD.signal(event.delta as i16 * STEP_SIZE);

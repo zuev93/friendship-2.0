@@ -14,7 +14,7 @@ pub struct Peripherals {
     pub bpf: Bpf,
     #[submodule]
     pub lpf: Lpf,
-    #[submodule]
+    #[submodule(enabled = false)]
     pub hf_amp: HfAmp,
 }
 

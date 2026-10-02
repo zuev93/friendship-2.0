@@ -36,18 +36,12 @@ pub async fn front_panel_audio_sai_bootstrap(
     let mut mode_rx = MODE.receiver().unwrap();
     loop {
         if let Some(mode) = mode_rx.try_get() {
-            if matches!(
-                mode,
-                Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
-            ) {
+            if matches!(mode, Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown) {
                 break;
             }
         }
         let mode = mode_rx.changed().await;
-        if matches!(
-            mode,
-            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
-        ) {
+        if matches!(mode, Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown) {
             break;
         }
     }
@@ -94,8 +88,6 @@ async fn front_panel_sai_rx_task(
     stereo: &'static mut [u16; FP_SAI_STEREO_WORDS],
 ) {
     let tx = AudioFrames::mic_sender();
-    let mut frames: u32 = 0;
-    let mut peak_max: u16 = 0;
     loop {
         let mut slot = tx.send().await;
         match sai_rx.read(stereo).await {
@@ -104,20 +96,6 @@ async fn front_panel_sai_rx_task(
                 let mut peak = 0u16;
                 for &s in slot.iter() {
                     peak = peak.max(s.abs_diff(32768));
-                }
-                if peak > peak_max {
-                    peak_max = peak;
-                }
-                frames = frames.saturating_add(1);
-                if frames >= 50 {
-                    common::log_info!(
-                        mod: "Mic",
-                        "peak={} {}",
-                        peak_max,
-                        if peak_max > 0 { "signal" } else { "silence" }
-                    );
-                    frames = 0;
-                    peak_max = 0;
                 }
                 slot.send_done();
             }

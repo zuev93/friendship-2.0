@@ -29,7 +29,7 @@ pub struct MainBoard {
     #[submodule(enabled = false)]
     pub mixer: Mixer,
 
-    #[submodule(enabled = false)]
+    #[submodule]
     pub crystal_filter: CrystalFilter,
 
     #[submodule(enabled = false)]

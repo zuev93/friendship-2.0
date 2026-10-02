@@ -310,6 +310,8 @@ async fn write_text_response(
         write_mode(cdc).await
     } else if cmd == b"gain" || cmd.starts_with(b"gain ") {
         write_gain(cdc, cmd).await
+    } else if cmd == b"nb" || cmd.starts_with(b"nb ") {
+        write_nb(cdc, cmd).await
     } else if cmd == b"power" {
         use crate::app::events::MODE_CMD;
         use crate::app::tasks::arbiters::mode::ModeCommand;
@@ -325,7 +327,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, mode, power, gain [att|normal|pre], vol [0-1000], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
+            b"Commands: version, status, stats, mode, power, gain [att|normal|pre], vol [0-1000], nb [50-1750], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -388,6 +390,35 @@ async fn write_gain(
         None => b"gain: ?\r\n",
     };
     cdc.write_packet(name).await
+}
+
+async fn write_nb(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+    cmd: &[u8],
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use crate::app::events::NB_LEVEL;
+    use crate::app::tasks::arbiters::nb_level::{NbLevelCommand, NB_LEVEL_CMD};
+    use crate::app::types::NbLevel;
+    use crate::main_board::modules::crystal_filter::CrystalFilter;
+
+    if let Some(arg) = cmd.strip_prefix(b"nb ") {
+        let arg = core::str::from_utf8(arg).unwrap_or("").trim();
+        if let Ok(mv) = arg.parse::<u32>() {
+            let level = CrystalFilter::level_for_delta_mv(mv);
+            NB_LEVEL_CMD.signal(NbLevelCommand::Set(level.raw()));
+            let actual = CrystalFilter::nb_delta_mv(level);
+            let mut line = [0u8; 32];
+            let len = write_u32_line(&mut line, b"nb: ", actual);
+            return cdc.write_packet(&line[..len]).await;
+        }
+        return cdc.write_packet(b"nb: ?\r\n").await;
+    }
+
+    let level = NB_LEVEL.try_get().unwrap_or(NbLevel::new(0));
+    let actual = CrystalFilter::nb_delta_mv(level);
+    let mut line = [0u8; 32];
+    let len = write_u32_line(&mut line, b"nb: ", actual);
+    cdc.write_packet(&line[..len]).await
 }
 
 async fn write_vol(

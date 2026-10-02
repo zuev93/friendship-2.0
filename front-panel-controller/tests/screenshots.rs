@@ -18,6 +18,21 @@ use druzhba_front_panel_controller::ui::meter_screen;
 use druzhba_front_panel_controller::ui::spectrum_screen;
 use druzhba_front_panel_controller::ui::spectrum_screen::WaterfallDisplayBuffer;
 
+#[no_mangle]
+extern "Rust" fn _embassy_trace_poll_start(_executor_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_task_new(_executor_id: u32, _task_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_task_end(_executor_id: u32, _task_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_task_ready_begin(_executor_id: u32, _task_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_executor_idle(_executor_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_task_exec_begin(_executor_id: u32, _task_id: u32) {}
+#[no_mangle]
+extern "Rust" fn _embassy_trace_task_exec_end(_executor_id: u32, _task_id: u32) {}
+
 const WIDTH: usize = 240;
 const HEIGHT: usize = 135;
 const SCALE: u32 = 3;
@@ -106,7 +121,7 @@ fn rx_state() -> RadioState {
         transmit_mode: TransmitMode::Usb,
         agc_mode: IfGainMode::AgcFast,
         rf_gain_mode: RfGainMode::Preamp,
-        nb_enabled: true,
+        nb_active: true,
         clarifier_mode: 1,
         clarifier_raw: 120,
         filter_bw_hz: 2700,
@@ -141,7 +156,7 @@ fn test_main_screen_tx() {
         transmit_mode: TransmitMode::Cw,
         agc_mode: IfGainMode::AgcSlow,
         rf_gain_mode: RfGainMode::Normal,
-        nb_enabled: false,
+        nb_active: false,
         clarifier_mode: 0,
         clarifier_raw: 0,
         filter_bw_hz: 500,
@@ -170,7 +185,7 @@ fn test_meter_screen() {
         transmit_mode: TransmitMode::Usb,
         agc_mode: IfGainMode::AgcFast,
         rf_gain_mode: RfGainMode::Preamp,
-        nb_enabled: false,
+        nb_active: false,
         clarifier_mode: 0,
         clarifier_raw: 0,
         filter_bw_hz: 2700,

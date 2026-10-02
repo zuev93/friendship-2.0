@@ -8,11 +8,11 @@ Status: `blocked` needs a part or a fix before the check can pass. `open` can be
 
 | Board | Firmware module | Assembly | Notes |
 | --- | --- | --- | --- |
+| Mixer | enabled | complete | Checked with generator. Signal is going through with ~7db, trim is tuned (si5351 gives pretty good meandr, no actual tuning is required). |
+| Crystal filter | enabled | complete | Levels are too low. Il ~ -2.5db |
 | BPF / HPF | enabled | blocked | [bpf.md](bpf.md). Missing `SN74CBTLV3253DGVR`. HPF is working but 3 top bands are flaky. BPF are not tested nor tuned. Firmware must be updated with real cuttof frequencies. |
 | LPF | enabled | unknown | Coupler + relays. Sweep after BPF, same method. |
 | HF PA | enabled | unknown | Do not key into an unmeasured LPF. |
-| Mixer | disabled | unknown | `main_board.rs`: `enabled = false`. |
-| Crystal filter | disabled | unknown | same |
 | IF amplifier | disabled | unknown | same. Two AD8367. |
 | Audio panel | enabled | blocked | [audio-panel.md](audio-panel.md). +5 V bad, CS4272 silent on I2C. |
 | Front panel | separate firmware | open | [front-panel.md](front-panel.md). Checked except WM8940. No +8 V for the hand mic. |

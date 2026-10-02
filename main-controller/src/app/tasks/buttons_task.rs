@@ -13,7 +13,6 @@ use crate::app::{
         frequency::{BandCommand, BAND_CMD},
         if_gain_mode::{IfGainModeCommand, IF_GAIN_MODE_CMD},
         mode::ModeCommand,
-        nb::{NbCommand, NB_CMD},
         nr::{NrCommand, NR_CMD},
         rf_gain_mode::{RfGainModeCommand, RF_GAIN_MODE_CMD},
         rx_eq::{RxEqCommand, RX_EQ_CMD},
@@ -84,9 +83,6 @@ pub async fn buttons_task() {
                     if mic { "MIC" } else { "RF_PWR" }
                 );
             }
-            ButtonEvent::Press(ButtonFunction::NoiseBlanker) => {
-                NB_CMD.signal(NbCommand::Toggle);
-            }
             ButtonEvent::Press(ButtonFunction::NoiseReduction) => {
                 NR_CMD.signal(NrCommand::Toggle);
             }
@@ -126,6 +122,7 @@ pub async fn buttons_task() {
             }
 
             ButtonEvent::Press(ButtonFunction::Power)
+            | ButtonEvent::Press(ButtonFunction::NoiseBlanker)
             | ButtonEvent::Release(ButtonFunction::TransmitMode)
             | ButtonEvent::Release(ButtonFunction::Filter)
             | ButtonEvent::Release(ButtonFunction::Rit)

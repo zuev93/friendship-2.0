@@ -56,6 +56,7 @@ pub fn dirty_mask(
         || p.agc_mode != next.agc_mode
         || p.rf_gain_mode != next.rf_gain_mode
         || p.filter_bw_hz != next.filter_bw_hz
+        || p.nb_active != next.nb_active
         || p.cursor_index != next.cursor_index
         || p.cursor_editing != next.cursor_editing
     {
@@ -197,7 +198,7 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
     Text::new(&bw_str, Point::new(96, 10), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 5) {
+    if let Some(color) = cursor_highlight_color(state, 4) {
         draw_cursor_outline(target, 96, 0, bw_w, 14, color);
     }
 
@@ -224,6 +225,12 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
         Mode::WarmUp => ("WARM", YELLOW),
         Mode::CoolDown => ("COOL", ORANGE),
     };
+    if state.nb_active {
+        let nb_style = MonoTextStyle::new(&FONT_6X10, RED);
+        Text::new("NB", Point::new(186, 10), nb_style)
+            .draw(target)
+            .ok();
+    }
     let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
     Text::new(mode_label, Point::new(210, 10), mode_rx_style)
         .draw(target)

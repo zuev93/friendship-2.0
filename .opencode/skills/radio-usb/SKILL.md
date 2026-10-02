@@ -24,7 +24,7 @@ Get-CimInstance Win32_SerialPort | Where-Object { $_.PNPDeviceID -match 'VID_120
 
 ## CLI
 
-Commands: `version`, `status`, `mode`, `power`, `gain`, `gain att|normal|pre`, `fwinfo`, `fwtest`, `help`.
+Commands: `version`, `status`, `mode`, `power`, `gain`, `gain att|normal|pre`, `nb`, `nb 1000`, `nb on|off`, `fwinfo`, `fwtest`, `help`.
 
 `power` is a toggle. BPF GPIO is live only outside `Booting` / `StandBy` / `CoolDown`, and only if frequency ≠ 0. Set frequency after `Rx`.
 

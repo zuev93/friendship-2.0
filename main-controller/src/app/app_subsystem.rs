@@ -16,7 +16,7 @@ use super::tasks::{
         dsp_filter::dsp_filter_arbiter_task, dsp_shift::dsp_shift_arbiter_task,
         filter::filter_arbiter_task, frequency::frequency_arbiter_task,
         if_gain::if_gain_arbiter_task, if_gain_mode::if_gain_mode_arbiter_task,
-        microphone::microphone_arbiter_task, mode::mode_arbiter_task, nb::nb_arbiter_task,
+        microphone::microphone_arbiter_task, mode::mode_arbiter_task,
         nb_level::nb_level_arbiter_task, nr::nr_arbiter_task, nr_level::nr_level_arbiter_task,
         rf_gain_mode::rf_gain_mode_arbiter_task, rf_power::rf_power_arbiter_task,
         rx_eq::rx_eq_arbiter_task, scan::scan_arbiter_task, squelch::squelch_arbiter_task,
@@ -66,7 +66,6 @@ impl AppSubsystem {
         spawner.spawn(if_gain_mode_arbiter_task().unwrap());
         spawner.spawn(rf_gain_mode_arbiter_task().unwrap());
         spawner.spawn(clarifier_mode_arbiter_task().unwrap());
-        spawner.spawn(nb_arbiter_task().unwrap());
         spawner.spawn(nr_arbiter_task().unwrap());
         spawner.spawn(anf_arbiter_task().unwrap());
         spawner.spawn(dsp_filter_arbiter_task().unwrap());

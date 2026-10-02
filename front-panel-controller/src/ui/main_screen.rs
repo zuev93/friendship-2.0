@@ -47,7 +47,7 @@ pub fn dirty_mask(
         || p.transmit_mode != next.transmit_mode
         || p.agc_mode != next.agc_mode
         || p.rf_gain_mode != next.rf_gain_mode
-        || p.nb_enabled != next.nb_enabled
+        || p.nb_active != next.nb_active
         || p.mode != next.mode
         || p.cursor_index != next.cursor_index
         || p.cursor_editing != next.cursor_editing
@@ -225,15 +225,9 @@ fn draw_status_bar(
         x += rf_w as i32 + 4;
     }
 
-    if state.nb_enabled {
-        let nb_x = x;
-        let nb_w = 12u32;
-        Text::new("NB", Point::new(x, 10), style).draw(target).ok();
-        if let Some(color) = cursor_highlight_color(state, 4) {
-            draw_cursor_outline(target, nb_x, 0, nb_w, 14, color);
-        }
-    } else if let Some(color) = cursor_highlight_color(state, 4) {
-        draw_cursor_outline(target, x, 0, 12, 14, color);
+    if state.nb_active {
+        let nb_style = MonoTextStyle::new(&FONT_6X10, RED);
+        Text::new("NB", Point::new(x, 10), nb_style).draw(target).ok();
     }
 
     let (mode_label, mode_color) = match state.mode {
@@ -344,7 +338,7 @@ fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSta
     Text::new(&bw_str, Point::new(x, y), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 5) {
+    if let Some(color) = cursor_highlight_color(state, 4) {
         draw_cursor_outline(target, bw_x, y - 10, bw_w, 14, color);
     }
     x += bw_w as i32 + 6;
@@ -362,7 +356,7 @@ fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSta
     Text::new(&pwr_str, Point::new(x, y), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 6) {
+    if let Some(color) = cursor_highlight_color(state, 5) {
         draw_cursor_outline(target, pwr_x, y - 10, pwr_w, 14, color);
     }
 }
@@ -450,7 +444,7 @@ fn draw_vol_sql(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState
         BLUE,
         DARK_GRAY,
     );
-    if let Some(color) = cursor_highlight_color(state, 7) {
+    if let Some(color) = cursor_highlight_color(state, 6) {
         draw_cursor_outline(target, 1, y, 112, bar_height + 2, color);
     }
 
@@ -469,7 +463,7 @@ fn draw_vol_sql(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState
         GREEN,
         DARK_GRAY,
     );
-    if let Some(color) = cursor_highlight_color(state, 8) {
+    if let Some(color) = cursor_highlight_color(state, 7) {
         draw_cursor_outline(target, 119, y, 112, bar_height + 2, color);
     }
 }

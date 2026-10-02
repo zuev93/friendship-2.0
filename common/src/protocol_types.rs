@@ -260,7 +260,7 @@ pub struct RadioStateCommand {
     pub filter_bw_hz: u16,
     pub frequency: u32,
     pub band: u8,
-    pub nb_enabled: bool,
+    pub nb_active: bool,
     pub clarifier_mode: u8,
     pub clarifier_raw: i16,
     pub rf_power_centipercent: u16,
@@ -316,7 +316,7 @@ impl PacketSerializable for RadioStateCommand {
         payload[13] = freq[2];
         payload[14] = freq[3];
         payload[15] = self.band;
-        payload[16] = if self.nb_enabled { 1 } else { 0 };
+        payload[16] = if self.nb_active { 1 } else { 0 };
         payload[17] = self.clarifier_mode;
         let cr = self.clarifier_raw.to_be_bytes();
         payload[18] = cr[0];
@@ -378,7 +378,7 @@ impl PacketSerializable for RadioStateCommand {
             filter_bw_hz: u16::from_be_bytes([payload[9], payload[10]]),
             frequency: u32::from_be_bytes([payload[11], payload[12], payload[13], payload[14]]),
             band: payload[15],
-            nb_enabled: payload[16] != 0,
+            nb_active: payload[16] != 0,
             clarifier_mode: payload[17],
             clarifier_raw: i16::from_be_bytes([payload[18], payload[19]]),
             rf_power_centipercent: u16::from_be_bytes([payload[20], payload[21]]),

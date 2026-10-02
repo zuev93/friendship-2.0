@@ -4,12 +4,11 @@ use embassy_time::Instant;
 use common::protocol_types::MenuCommand;
 
 use crate::app::{
-    events::{BAND, FILTER, IF_GAIN_MODE, NB_ENABLED, RF_GAIN_MODE, TRANSMIT_MODE, VOLUME},
+    events::{BAND, FILTER, IF_GAIN_MODE, RF_GAIN_MODE, TRANSMIT_MODE, VOLUME},
     tasks::arbiters::{
         filter::{FilterCommand, FILTER_CMD},
         frequency::{BandCommand, BAND_CMD},
         if_gain_mode::{IfGainModeCommand, IF_GAIN_MODE_CMD},
-        nb::{NbCommand, NB_CMD},
         rf_gain_mode::{RfGainModeCommand, RF_GAIN_MODE_CMD},
         rf_power::RF_POWER_CMD,
         squelch::{SquelchCommand, SQUELCH_CMD},
@@ -24,7 +23,7 @@ use crate::front_panel::events::{
 use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
 
-const ITEM_COUNT: u8 = 9;
+const ITEM_COUNT: u8 = 8;
 const LONG_PRESS_MS: u64 = 1000;
 const STEP_SIZE: i16 = 4;
 
@@ -41,7 +40,6 @@ enum SavedValue {
     TransmitMode(TransmitMode),
     AgcMode(IfGainMode),
     RfGainMode(RfGainMode),
-    NbEnabled(bool),
     Filter(FilterType),
     Continuous,
     Volume(i16),
@@ -110,7 +108,7 @@ pub async fn cursor_task() {
                     },
                     Either::Second(delta) => {
                         dispatch_edit(cursor_index, delta);
-                        if cursor_index != 7 {
+                        if cursor_index != 6 {
                             accumulated_delta += delta as i16 * STEP_SIZE;
                         }
                     }
@@ -166,16 +164,12 @@ fn snapshot_value(index: u8) -> SavedValue {
             .try_get()
             .map(SavedValue::RfGainMode)
             .unwrap_or(SavedValue::None),
-        4 => NB_ENABLED
-            .try_get()
-            .map(SavedValue::NbEnabled)
-            .unwrap_or(SavedValue::None),
-        5 => FILTER
+        4 => FILTER
             .try_get()
             .map(SavedValue::Filter)
             .unwrap_or(SavedValue::None),
-        6 | 8 => SavedValue::Continuous,
-        7 => VOLUME
+        5 | 7 => SavedValue::Continuous,
+        6 => VOLUME
             .try_get()
             .map(|v| SavedValue::Volume(v.raw()))
             .unwrap_or(SavedValue::Volume(500)),
@@ -202,18 +196,15 @@ fn dispatch_edit(index: u8, delta: i8) {
             RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Cycle);
         }
         4 => {
-            NB_CMD.signal(NbCommand::Toggle);
-        }
-        5 => {
             FILTER_CMD.signal(FilterCommand::Cycle);
         }
-        6 => {
+        5 => {
             RF_POWER_CMD.signal(delta as i16 * STEP_SIZE);
         }
-        7 => {
+        6 => {
             VolumeCmd::from_encoder(delta);
         }
-        8 => {
+        7 => {
             SQUELCH_CMD.signal(SquelchCommand::Delta(delta as i16 * STEP_SIZE));
         }
         _ => {}
@@ -234,15 +225,12 @@ fn revert_value(saved: &SavedValue, accumulated_delta: i16, cursor_index: u8) {
         SavedValue::RfGainMode(rf) => {
             RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Set(*rf));
         }
-        SavedValue::NbEnabled(nb) => {
-            NB_CMD.signal(NbCommand::Set(*nb));
-        }
         SavedValue::Filter(f) => {
             FILTER_CMD.signal(FilterCommand::Set(*f));
         }
         SavedValue::Continuous => match cursor_index {
-            6 => RF_POWER_CMD.signal(-accumulated_delta),
-            8 => SQUELCH_CMD.signal(SquelchCommand::Delta(-accumulated_delta)),
+            5 => RF_POWER_CMD.signal(-accumulated_delta),
+            7 => SQUELCH_CMD.signal(SquelchCommand::Delta(-accumulated_delta)),
             _ => {}
         },
         SavedValue::Volume(raw) => VolumeCmd::set(*raw),

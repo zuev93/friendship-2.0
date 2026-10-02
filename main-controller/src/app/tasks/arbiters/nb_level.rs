@@ -6,7 +6,12 @@ use embassy_sync::signal::Signal;
 use crate::app::events::NB_LEVEL;
 use crate::app::types::NbLevel;
 
-pub static NB_LEVEL_CMD: Signal<PlatformMutex, i16> = Signal::new();
+pub enum NbLevelCommand {
+    Delta(i16),
+    Set(i16),
+}
+
+pub static NB_LEVEL_CMD: Signal<PlatformMutex, NbLevelCommand> = Signal::new();
 
 #[instrumented(TaskId::NbLevelArbiter)]
 #[embassy_executor::task]
@@ -14,8 +19,10 @@ pub async fn nb_level_arbiter_task() {
     let mut nb_level = NbLevel::new(0);
 
     loop {
-        let delta = NB_LEVEL_CMD.wait().await;
-        let new_val = NbLevel::new(nb_level.raw() + delta);
+        let new_val = match NB_LEVEL_CMD.wait().await {
+            NbLevelCommand::Delta(delta) => NbLevel::new(nb_level.raw() + delta),
+            NbLevelCommand::Set(raw) => NbLevel::new(raw),
+        };
         if new_val != nb_level {
             nb_level = new_val;
             NB_LEVEL.sender().send(nb_level);

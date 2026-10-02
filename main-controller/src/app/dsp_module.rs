@@ -8,7 +8,7 @@ use crate::app::dsp_scratch;
 use crate::app::events::{
     AUDIO_AGC_MODE, CLARIFIER_MODE, CLARIFIER_VALUE, CW_PEAK_ENABLED, CW_PEAK_WIDTH, CW_PITCH,
     CW_SIDETONE_ACTIVE, DEMOD_MODE_OVERRIDE, DSP_BW, DSP_FILTER_ENABLED, DSP_PBT, FILTER, IF_GAIN,
-    NB_ENABLED, NB_LEVEL, TRANSMIT_MODE,
+    NB_LEVEL, TRANSMIT_MODE,
 };
 use crate::app::types::{
     AudioAgcMode, ClarifierMode, ClarifierValue, CwPeakWidth, CwPitch, DspBandwidth, DspShift,
@@ -72,8 +72,6 @@ pub struct DspModule {
     transmit_mode: TransmitMode,
     #[dep(AUDIO_AGC_MODE)]
     agc_mode: AudioAgcMode,
-    #[dep(NB_ENABLED)]
-    nb_enabled: bool,
     #[dep(NB_LEVEL)]
     nb_level: NbLevel,
     #[dep(CW_PITCH)]
@@ -146,7 +144,6 @@ impl DspModule {
             pbt: DspShift::new(0),
             transmit_mode: TransmitMode::Usb,
             agc_mode: AudioAgcMode::Off,
-            nb_enabled: false,
             nb_level: NbLevel::new(0),
             cw_pitch: CwPitch::new(700),
             cw_peak_enabled_dep: false,
@@ -534,7 +531,6 @@ impl DspModule {
                 };
                 self.set_agc_preset(preset);
             }
-            DspModuleDepChange::nb_enabled { to, .. } => self.set_nb_enabled(to),
             DspModuleDepChange::nb_level { to, .. } => self.set_nb_threshold(to.raw() as u8),
             DspModuleDepChange::cw_pitch { to, .. } => self.set_cw_pitch(to.raw()),
             DspModuleDepChange::cw_peak_enabled_dep { to, .. } => self.set_cw_peak_enabled(to),

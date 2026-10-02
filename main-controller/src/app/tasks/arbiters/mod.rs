@@ -16,7 +16,6 @@ pub mod if_gain;
 pub mod if_gain_mode;
 pub mod microphone;
 pub mod mode;
-pub mod nb;
 pub mod nb_level;
 pub mod nr;
 pub mod nr_level;

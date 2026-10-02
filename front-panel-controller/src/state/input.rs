@@ -35,7 +35,7 @@ pub struct RadioState {
     pub filter_bw_hz: u16,
     pub frequency: u32,
     pub band: u8,
-    pub nb_enabled: bool,
+    pub nb_active: bool,
     pub clarifier_mode: u8,
     pub clarifier_raw: i16,
     pub rf_power_centipercent: u16,

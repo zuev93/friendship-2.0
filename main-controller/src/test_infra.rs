@@ -20,7 +20,6 @@ pub mod events {
     pub static CLARIFIER_VALUE: Watch<PlatformMutex, ClarifierValue, 3> = Watch::new();
     pub static RF_GAIN_MODE: Watch<PlatformMutex, RfGainMode, 4> = Watch::new();
     pub static VOLUME: Watch<PlatformMutex, Volume, 4> = Watch::new();
-    pub static NB_ENABLED: Watch<PlatformMutex, bool, 3> = Watch::new();
     pub static NB_LEVEL: Watch<PlatformMutex, NbLevel, 2> = Watch::new();
     pub static NB_ACTIVE: Watch<PlatformMutex, bool, 2> = Watch::new();
     pub static IF_GAIN: Watch<PlatformMutex, IfGain, 2> = Watch::new();

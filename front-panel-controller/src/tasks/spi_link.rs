@@ -190,7 +190,7 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
                 filter_bw_hz: cmd.filter_bw_hz,
                 frequency: cmd.frequency,
                 band: cmd.band,
-                nb_enabled: cmd.nb_enabled,
+                nb_active: cmd.nb_active,
                 clarifier_mode: cmd.clarifier_mode,
                 clarifier_raw: cmd.clarifier_raw,
                 rf_power_centipercent: cmd.rf_power_centipercent,

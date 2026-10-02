@@ -6,7 +6,7 @@ use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
         BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, FILTER, FREQUENCY, IF_GAIN_MODE,
-        MICROPHONE, MODE, NB_ENABLED, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
+        MICROPHONE, MODE, NB_ACTIVE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
     },
     app::types::{Band, ClarifierMode, IfGainMode, Mode, RfGainMode, TransmitMode},
     front_panel::{
@@ -32,7 +32,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut filter_bw_hz: u16 = 2400;
     let mut frequency: u32 = 7_100_000;
     let mut band = Band::Band40m;
-    let mut nb_enabled = false;
+    let mut nb_active = false;
     let mut clarifier_mode = ClarifierMode::Off;
     let mut clarifier_raw: i16 = 500;
     let mut rf_power_centipercent: u16 = 5000;
@@ -52,7 +52,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut filter_rcv = FILTER.receiver().unwrap();
     let mut frequency_rcv = FREQUENCY.receiver().unwrap();
     let mut band_rcv = BAND.receiver().unwrap();
-    let mut nb_enabled_rcv = NB_ENABLED.receiver().unwrap();
+    let mut nb_active_rcv = NB_ACTIVE.receiver().unwrap();
     let mut clarifier_mode_rcv = CLARIFIER_MODE.receiver().unwrap();
     let mut clarifier_value_rcv = CLARIFIER_VALUE.receiver().unwrap();
     let mut rf_power_rcv = RF_POWER.receiver().unwrap();
@@ -76,7 +76,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 filter_rcv.changed(),
                 frequency_rcv.changed(),
                 band_rcv.changed(),
-                nb_enabled_rcv.changed(),
+                nb_active_rcv.changed(),
                 clarifier_mode_rcv.changed(),
                 clarifier_value_rcv.changed(),
             ),
@@ -123,7 +123,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                     band = b;
                 }
                 Either6::Fourth(nb) => {
-                    nb_enabled = nb;
+                    nb_active = nb;
                 }
                 Either6::Fifth(cm) => {
                     clarifier_mode = cm;
@@ -184,7 +184,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
             filter_bw_hz,
             frequency,
             band: band_u8,
-            nb_enabled,
+            nb_active,
             clarifier_mode: clarifier_mode_u8,
             clarifier_raw,
             rf_power_centipercent,
