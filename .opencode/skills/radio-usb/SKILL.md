@@ -51,4 +51,6 @@ $p.DiscardInBuffer(); $p.Write('FA;'); Start-Sleep -Milliseconds 200; $p.ReadExi
 
 `FA;` empty or missing means the set is unconfirmed. Read again. Do not continue a sweep on an unconfirmed frequency.
 
-Firmware flash is `tools/fw_flash.ps1` on the CLI port. `-Activate` sends `fwactivate`, which copies the staged bank over the running bank from RAM and resets. Do not use `SWAP_BANK`. The image that performs the copy must already be running; the first load of that image is ST-Link. Recovery is ST-Link.
+USB is the path. CLI, CAT, and UAC cover status, control, and flash. Do not look for ST-Link and do not stop because `probe-rs list` is empty.
+
+Firmware flash is `tools/fw_flash.ps1` on the CLI port. `-Activate` sends `fwactivate`: set `SWAP_BANK` and reset. The staged bank becomes active. Do not erase the running bank. ST-Link is only if USB does not enumerate, or the user asked for it.

@@ -12,7 +12,7 @@ use druzhba_macros::instrumented;
 
 type UsbDriver = Driver<'static, stm_peripherals::USB>;
 
-const FW_VERSION: u32 = 2;
+const FW_VERSION: u32 = 3;
 
 #[instrumented(TaskId::CliTask)]
 #[embassy_executor::task]
@@ -117,6 +117,16 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                     0
                 }
             };
+            let (active_base, inactive_base) = {
+                #[cfg(target_os = "none")]
+                {
+                    (fw_update::active_base(), fw_update::inactive_base())
+                }
+                #[cfg(not(target_os = "none"))]
+                {
+                    (0x0800_0000, 0x0810_0000)
+                }
+            };
             Response::Info {
                 target_mask: 0x03,
                 bank_size: BANK_SIZE,
@@ -124,6 +134,8 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                 erase_size: ERASE_SIZE as u16,
                 swap,
                 version: FW_VERSION,
+                active_base,
+                inactive_base,
             }
         }
         Command::Begin {
@@ -221,7 +233,16 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                     #[cfg(target_os = "none")]
                     {
                         match fw_update::verify_inactive(size, crc) {
-                            Ok(()) => Response::Ok,
+                            Ok(()) => match fw_update::write_image_meta(size, crc) {
+                                Ok(()) => {
+                                    fw_update::note_staged(size);
+                                    Response::Ok
+                                }
+                                Err(e) => {
+                                    session.abort();
+                                    Response::Err(e.code())
+                                }
+                            },
                             Err(e) => {
                                 session.abort();
                                 Response::Err(e.code())
@@ -274,6 +295,12 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                 error,
             }
         }
+        Command::EnterDfu => {
+            #[cfg(target_os = "none")]
+            fw_update::SystemDfu::jump();
+            #[cfg(not(target_os = "none"))]
+            Response::Ok
+        }
     }
 }
 
@@ -312,6 +339,8 @@ async fn write_text_response(
         write_gain(cdc, cmd).await
     } else if cmd == b"nb" || cmd.starts_with(b"nb ") {
         write_nb(cdc, cmd).await
+    } else if cmd == b"errors" {
+        write_errors(cdc).await
     } else if cmd == b"power" {
         use crate::app::events::MODE_CMD;
         use crate::app::tasks::arbiters::mode::ModeCommand;
@@ -321,18 +350,87 @@ async fn write_text_response(
         write_fwinfo(cdc, session).await
     } else if cmd == b"fwtest" {
         write_fwtest(cdc).await
+    } else if cmd == b"dfu" {
+        cdc.write_packet(b"dfu: jump\r\n").await?;
+        #[cfg(target_os = "none")]
+        fw_update::SystemDfu::jump();
+        #[cfg(not(target_os = "none"))]
+        cdc.write_packet(b"dfu: host\r\n").await
     } else if cmd == b"fwactivate" {
         write_fwactivate(cdc).await
     } else if cmd == b"fwbanks" {
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, mode, power, gain [att|normal|pre], vol [0-1000], nb [50-1750], fwinfo, fwtest, fwbanks, fwactivate, echo <text>, help\r\n",
+            b"Commands: version, status, stats, mode, power, errors, gain [att|normal|pre], vol [0-1000], nb [50-1750], fwinfo, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
         )
         .await
     } else {
         cdc.write_packet(b"?\r\n").await
     }
+}
+
+async fn write_errors(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use common::log::{LogRecord, Severity, Source};
+
+    fn write_u32_into(buf: &mut [u8], mut pos: usize, val: u32) -> usize {
+        if val == 0 {
+            buf[pos] = b'0';
+            return pos + 1;
+        }
+        let mut digits = [0u8; 10];
+        let mut n = val;
+        let mut count = 0;
+        while n > 0 {
+            digits[count] = b'0' + (n % 10) as u8;
+            n /= 10;
+            count += 1;
+        }
+        for i in (0..count).rev() {
+            buf[pos] = digits[i];
+            pos += 1;
+        }
+        pos
+    }
+
+    let store = crate::log_task::init_store();
+    let mut buf = [LogRecord::new(Severity::Warn, Source::Main, "", 0, ""); 32];
+    let n = {
+        let s = store.lock().await;
+        s.recent(&mut buf)
+    };
+    if n == 0 {
+        return cdc.write_packet(b"errors: none\r\n").await;
+    }
+    for rec in buf.iter().take(n) {
+        let mut line = [0u8; 64];
+        let mut pos = 0;
+        line[pos] = rec.severity.letter();
+        pos += 1;
+        line[pos] = b' ';
+        pos += 1;
+        let module = rec.module_str().as_bytes();
+        let m = module.len().min(8);
+        line[pos..pos + m].copy_from_slice(&module[..m]);
+        pos += m;
+        line[pos] = b' ';
+        pos += 1;
+        pos = write_u32_into(&mut line, pos, rec.uptime_secs);
+        let sep = b"s ";
+        line[pos..pos + sep.len()].copy_from_slice(sep);
+        pos += sep.len();
+        let text = rec.text_str().as_bytes();
+        let room = line.len() - pos - 2;
+        let t = text.len().min(room);
+        line[pos..pos + t].copy_from_slice(&text[..t]);
+        pos += t;
+        line[pos] = b'\r';
+        line[pos + 1] = b'\n';
+        cdc.write_packet(&line[..pos + 2]).await?;
+    }
+    Ok(())
 }
 
 async fn write_mode(
@@ -447,24 +545,16 @@ async fn write_fwactivate(
 ) -> Result<(), embassy_usb::driver::EndpointError> {
     #[cfg(target_os = "none")]
     {
-        if !fw_update::inactive_looks_bootable() {
+        let size = fw_update::staged_size();
+        if size == 0 || !fw_update::inactive_looks_bootable() {
             return cdc.write_packet(b"fwactivate: not_bootable\r\n").await;
         }
-        let before = if fw_update::banks_swapped() {
-            1u32
-        } else {
-            0u32
-        };
-        let mut line = [0u8; 48];
-        let len = write_u32_line(&mut line, b"fwactivate: swap_before=", before);
-        cdc.write_packet(&line[..len]).await?;
+        cdc.write_packet(b"fwactivate: swap reset\r\n").await?;
+        embassy_time::Timer::after(embassy_time::Duration::from_millis(30)).await;
         match fw_update::perform_bank_swap() {
-            Ok(()) => {
-                cdc.write_packet(b"fwactivate: opt_ok reset\r\n").await?;
-                embassy_time::Timer::after(embassy_time::Duration::from_millis(30)).await;
-                fw_update::system_reset();
-            }
+            Ok(()) => fw_update::system_reset(),
             Err(e) => {
+                let mut line = [0u8; 32];
                 let len = write_u32_line(&mut line, b"fwactivate: err=", e.code() as u32);
                 cdc.write_packet(&line[..len]).await
             }
@@ -535,8 +625,14 @@ async fn write_fwtest(
                 cdc.write_packet(&line[..len]).await
             }
             Err(e) => {
-                let mut line = [0u8; 32];
+                let mut line = [0u8; 48];
                 let len = write_u32_line(&mut line, b"fwtest_err: ", e.code() as u32);
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_hex_line(&mut line, b"nscr: ", fw_update::FlashTrace::nscr());
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_hex_line(&mut line, b"nssr: ", fw_update::FlashTrace::nssr());
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_line(&mut line, b"lock: ", fw_update::FlashTrace::lock());
                 cdc.write_packet(&line[..len]).await
             }
         }

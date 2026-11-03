@@ -57,7 +57,8 @@ When main-controller USB composite is plugged in, agent can talk without reflash
 - **CLI** `VID_1209&PID_0001&MI_02` (last seen COM6): `version` / `status` / `mode` / `power` / `stats` / `fwinfo` (line `\r\n`)
 - **CAT** `MI_00` (last seen COM5, not a fixed COM7): `ID;` `IF;` `FA;` …
 - **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX; Microphone "Druzhba-M Transceiver" = RX→PC
-- **FW update (main)**: binary frames on CLI; host `tools/fw_flash.ps1`; dual-bank swap; front TBD. Recovery = ST-Link.
+- **FW update (main)**: CLI is the path. `tools/fw_flash.ps1` on `MI_02`, then `-Activate` (`fwactivate` sets `SWAP_BANK` and resets). Do not erase the active bank. Front TBD.
+- ST-Link / `probe-rs` / `cargo run` is the exception: USB does not enumerate, or the user asked. Do not switch to it because a probe is missing. Do everything else over radio USB (CLI, CAT, UAC).
 - Resolve COM by VID/PID if numbers change. ST-Link VCP is COM3 (not radio).
 - **NanoVNA**: agent can drive it over USB shell. Ask the user to clip it, then sweep and read S11/S21 yourself. Do not ask them to paste plots. Details: `.opencode/notes.md`.
 

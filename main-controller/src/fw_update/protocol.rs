@@ -26,6 +26,7 @@ pub enum Command {
     Commit,
     Abort,
     Status,
+    EnterDfu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub enum Response {
         erase_size: u16,
         swap: u8,
         version: u32,
+        active_base: u32,
+        inactive_base: u32,
     },
     Status {
         state: u8,
@@ -128,6 +131,7 @@ pub fn parse_frame(buf: &[u8]) -> Result<(Command, usize, usize), FrameError> {
         0x04 => Command::Commit,
         0x05 => Command::Abort,
         0x06 => Command::Status,
+        0x07 => Command::EnterDfu,
         _ => return Err(FrameError::UnknownCmd),
     };
 
@@ -149,6 +153,8 @@ pub fn encode_response(resp: Response, out: &mut [u8]) -> usize {
             erase_size,
             swap,
             version,
+            active_base,
+            inactive_base,
         } => {
             payload[0] = target_mask;
             payload[1..5].copy_from_slice(&bank_size.to_le_bytes());
@@ -156,7 +162,9 @@ pub fn encode_response(resp: Response, out: &mut [u8]) -> usize {
             payload[7..9].copy_from_slice(&erase_size.to_le_bytes());
             payload[9] = swap;
             payload[10..14].copy_from_slice(&version.to_le_bytes());
-            (0, 14)
+            payload[14..18].copy_from_slice(&active_base.to_le_bytes());
+            payload[18..22].copy_from_slice(&inactive_base.to_le_bytes());
+            (0, 22)
         }
         Response::Status {
             state,

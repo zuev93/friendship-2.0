@@ -9,9 +9,7 @@ param(
 )
 
 if ($Activate) {
-    Write-Host "WARNING: -Activate disabled. SWAP_BANK bricks this board (verified: identical banks still HardFault)."
-    Write-Host "USB path is stage+CRC only. Use ST-Link / cargo run / fw_recover_main.ps1 to boot a new image."
-    $Activate = $false
+    Write-Host "Activate sets SWAP_BANK and resets. The running bank is not erased."
 }
 
 $ErrorActionPreference = "Stop"
@@ -152,8 +150,8 @@ try {
             $sec = [int]((Get-Date) - $t0).TotalSeconds
             Write-Host ("  wrote {0}/{1} ({2}s)" -f $offset, $bytes.Length, $sec)
         }
-        if (((Get-Date) - $t0).TotalSeconds -gt 90) {
-            throw "flash exceeded 90s overall budget"
+        if (((Get-Date) - $t0).TotalSeconds -gt 180) {
+            throw "flash exceeded 180s overall budget"
         }
     }
 

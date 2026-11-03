@@ -32,16 +32,9 @@ async fn main(spawner: Spawner) {
     cp.DCB.enable_trace();
     cp.DWT.enable_cycle_counter();
 
+    unsafe { core::ptr::write_volatile(0xE000_ED08 as *mut u32, 0x0800_0000) };
     druzhba_main_controller::fw_update::log_boot_bank_state();
-
-    // Under SWAP=1, full bring-up currently dies before USB enum.
-    // Keep a live marker loop so SWD can prove CPU runs, then recover via ST-Link.
-    // TODO: remove once SWAP=1 + full Hardware::new is stable.
-    if druzhba_main_controller::fw_update::banks_swapped() {
-        loop {
-            cortex_m::asm::delay(25_000_000);
-        }
-    }
+    druzhba_main_controller::fw_update::rollback_if_image_corrupt();
 
     let app_spawner = hardware::start_app_executor();
     Hardware::new(app_spawner.clone(), spawner)

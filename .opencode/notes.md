@@ -48,11 +48,13 @@ $port.Close()
 
 ### Agent usage
 
-- Prefer **CLI `MI_02`** for quick firmware health (`version`/`status`/`mode`/`power`) without reflash.
-- Prefer **CAT `MI_00`** for radio state (freq/mode/PTT). Do not hardcode COM7.
-- Prefer **probe-rs attach + DEFMT_LOG** for task-level logs.
-- No custom Windows driver: stock `usbser` + UAC.
+USB is the path. Status, mode, power, frequency, errors, and firmware update go through CLI/CAT. Do not reach for ST-Link because `probe-rs list` is empty.
+
+- **CLI `MI_02`**: `version` / `status` / `mode` / `power` / `errors` / `fwinfo` / flash.
+- **CAT `MI_00`**: freq/mode/PTT. Do not hardcode COM7.
+- **UAC**: PC audio. No custom Windows driver: stock `usbser` + UAC.
 - COM numbers may change if re-plug; re-resolve via `VID_1209&PID_0001` (`MI_00`=CAT, `MI_02`=CLI).
+- ST-Link / probe-rs is the exception: USB does not enumerate, or the user asked. Recovery only.
 
 ### Firmware update over USB CLI (main dual-bank)
 
@@ -62,7 +64,7 @@ Layout:
 - App linked to **1 MB** (`main-controller/memory.x`) = active bank at `0x0800_0000`
 - Inactive bank = second 1 MB at `0x0810_0000` (always; SWAP_BANK remaps which physical bank is active)
 - Log flash store: `0x080F_E000` (top of active 1 MB bank)
-- Factory/recovery: ST-Link / `cargo run -p …`
+- Factory/recovery only: ST-Link / `cargo run -p …`. Normal flash is CLI.
 - **Front**: same dual-bank + SPI `Fw*` packets; main proxies host→SPI
 
 CLI text:
@@ -89,7 +91,7 @@ powershell -File tools/fw_flash.ps1 -BinPath main.bin -Target main
 powershell -File tools/fw_flash.ps1 -BinPath front.bin -Target front
 ```
 
-Agent: `tools/fw_flash.ps1` on CLI (VID_1209 MI_02).
+Agent: `tools/fw_flash.ps1` on CLI (VID_1209 MI_02), then `-Activate`. That is the flash. Do not substitute ST-Link.
 
 **Main dual-bank status (debug findings, 2026-07):**
 
@@ -109,11 +111,7 @@ Proven:
 - ICACHE disable/invalidate on boot: helps entry/stability, **not enough** for full USB under SWAP=1.
 - Temporary guard in `main.rs`: if `banks_swapped()` → sticky-mark busy loop (no full init) so accidental SWAP=1 doesn’t hard-brick without evidence; remove when fixed.
 
-Safe flow for now:
-1. Stage only: `tools/fw_flash.ps1 -BinPath main.bin -Target main` (COMMIT = verify, **no swap**).
-2. **Do not `fwactivate`** until SWAP=1 + full USB enum works.
-3. Recovery: `tools/fw_recover_main.ps1` or Cube `SWAP_BANK=0` + `BOOT_UBE=0xC3` + flash ELF.
-4. Probe: `tools/fw_swap_probe.ps1`; CLI `fwbanks`.
+Current flash path: stage on CLI, then `-Activate`. `fwactivate` sets `SWAP_BANK` and resets. Do not erase or copy over the running bank. The July notes below are why SWAP=1 boot was blocked; that guard is removed. ST-Link only if USB is already gone.
 
 Next debug (OEM-iRoT path):
 1. Isolate **why `embassy_stm32::init` dies/stalls under SWAP=1** (step 10→11 never sticky).

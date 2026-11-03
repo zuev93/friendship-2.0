@@ -10,7 +10,9 @@ pub use session::{FwError, FwSession, FwStatus, FwTarget, BANK_SIZE, ERASE_SIZE,
 
 #[cfg(target_os = "none")]
 pub use flash_ops::{
-    banks_swapped, erase_inactive_bank, inactive_looks_bootable, init_flash, invalidate_icache,
-    log_boot_bank_state, optcr_raw, optsr_cur_raw, perform_bank_swap, read_flash_words,
-    system_reset, test_inactive_write, verify_inactive, write_inactive_unit,
+    active_base, banks_swapped, erase_inactive_bank, inactive_base, inactive_looks_bootable,
+    init_flash, invalidate_icache, log_boot_bank_state, note_staged, optcr_raw, optsr_cur_raw,
+    perform_bank_swap, rollback_if_image_corrupt, write_image_meta, FlashTrace, SystemDfu,
+    read_flash_words, staged_size, system_reset, test_inactive_write, verify_inactive,
+    write_inactive_unit,
 };
