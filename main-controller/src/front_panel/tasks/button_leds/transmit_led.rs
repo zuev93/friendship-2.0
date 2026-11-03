@@ -16,7 +16,7 @@ pub async fn transmit_led_task(control_bus: ControlBusType) {
 
         let state = match mode {
             Mode::Tx => LedState::Green,
-            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp | Mode::Rx => {
+            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp | Mode::Rx | Mode::Degraded => {
                 LedState::Off
             }
         };

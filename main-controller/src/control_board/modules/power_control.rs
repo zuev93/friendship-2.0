@@ -140,6 +140,14 @@ impl PowerControl {
                 }
                 Ok(())
             }
+            Mode::Degraded => {
+                self.pin_pa_enabled.set_low();
+                if self.rail_3v3_enabled {
+                    self.pin_3v3_enabled.set_high();
+                }
+                RAIL_13V8_READY.sender().send(false);
+                Ok(())
+            }
             Mode::Tx => {
                 self.pin_pa_enabled.set_high();
                 if self.rail_3v3_enabled {

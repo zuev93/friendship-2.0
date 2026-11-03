@@ -73,8 +73,13 @@ pub async fn mode_arbiter_task() {
                         c
                     }
                     Either::Second(_) => {
-                        common::log_info!(mod: "Mode", "Hardware ready - transitioning to RX");
-                        ModeCommand::SetRx
+                        if common::module::is_degraded() {
+                            common::log_error!(mod: "Mode", "hardware degraded");
+                            ModeCommand::SetRx
+                        } else {
+                            common::log_info!(mod: "Mode", "Hardware ready - transitioning to RX");
+                            ModeCommand::SetRx
+                        }
                     }
                 }
             }
@@ -126,6 +131,7 @@ pub async fn mode_arbiter_task() {
         let new_mode = match cmd {
             ModeCommand::PowerToggle => {
                 if mode == Mode::StandBy {
+                    common::module::clear_degraded();
                     crate::hardware::Hardware::reset_ready();
                     Mode::WarmUp
                 } else if mode == Mode::CoolDown {
@@ -138,6 +144,8 @@ pub async fn mode_arbiter_task() {
             ModeCommand::SetRx => {
                 if mode == Mode::CoolDown {
                     Mode::StandBy
+                } else if mode == Mode::WarmUp && common::module::is_degraded() {
+                    Mode::Degraded
                 } else if mode == Mode::WarmUp || mode == Mode::StandBy || mode == Mode::Tx {
                     ptt_front = false;
                     ptt_rear = false;

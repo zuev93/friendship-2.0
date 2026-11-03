@@ -451,11 +451,16 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                         | crate::app::types::Mode::Tx
                 ) {
                     match common::module::Module::init(&mut *module).await {
-                        Ok(()) => #struct_name::signal_ready(),
+                        Ok(()) => {
+                            init_failed = false;
+                            #struct_name::signal_ready();
+                        }
                         Err(e) => {
+                            init_failed = true;
+                            common::module::mark_degraded();
                             common::log_error!(
                                 mod: stringify!(#struct_name),
-                                "init error: {:?} — signal ready degraded",
+                                "init error: {:?} — module off",
                                 e
                             );
                             #struct_name::signal_ready();
@@ -532,12 +537,16 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     });
                 )*
 
+                let mut init_failed = false;
                 loop {
                     let pending = #wait_expr;
 
                     let mut module = mutex.lock().await;
                     let change = #apply_block;
                     #init_hook
+                    if init_failed {
+                        continue;
+                    }
                     if let Err(e) = common::module::Module::update(&mut *module, change).await {
                         common::log_error!(mod: stringify!(#struct_name), "update error: {:?}", e);
                     }

@@ -175,7 +175,7 @@ impl AudioPanel {
                 let atten = Self::volume_to_attenuation(self.volume.raw());
                 self.set_dac_volume(atten).await
             }
-            Mode::CoolDown => self.set_mute(true).await,
+            Mode::CoolDown | Mode::Degraded => self.set_mute(true).await,
             Mode::WarmUp | Mode::Booting | Mode::StandBy => Ok(()),
         }
     }

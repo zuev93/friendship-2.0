@@ -30,7 +30,7 @@ async fn mic_codec_task(
         let state = radio_rx.changed().await;
 
         match state.mode {
-            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown => {
+            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown | Mode::Degraded => {
                 if !is_initialized {
                     match mic_codec.power_up().await {
                         Ok(_) => {

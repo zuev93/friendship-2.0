@@ -81,7 +81,8 @@ async fn status_led_task(mut led: Output<'static>) {
                         | Mode::Tx
                         | Mode::StandBy
                         | Mode::WarmUp
-                        | Mode::CoolDown => {
+                        | Mode::CoolDown
+                        | Mode::Degraded => {
                             led.set_low();
                             led_on = false;
                             state = LedState::Normal;
@@ -110,7 +111,7 @@ async fn status_led_task(mut led: Output<'static>) {
                             led_on = true;
                             state = LedState::Booting;
                         }
-                        Mode::StandBy | Mode::CoolDown | Mode::Rx | Mode::Tx => {}
+                        Mode::StandBy | Mode::CoolDown | Mode::Rx | Mode::Tx | Mode::Degraded => {}
                     },
                 }
             }

@@ -197,7 +197,7 @@ impl HfAmp {
         }
 
         match self.mode {
-            Mode::StandBy | Mode::CoolDown | Mode::Booting => {
+            Mode::StandBy | Mode::CoolDown | Mode::Booting | Mode::Degraded => {
                 self.tx_entered = false;
                 self.tx_faulted = false;
                 Ok(())

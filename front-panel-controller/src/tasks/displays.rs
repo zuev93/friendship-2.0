@@ -22,7 +22,7 @@ async fn init_task(displays: &'static Displays, radio_state_signal: &'static Rad
         let state = rx.changed().await;
 
         match state.mode {
-            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown => {
+            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown | Mode::Degraded => {
                 if !is_initialized {
                     displays.init().await;
                     is_initialized = true;

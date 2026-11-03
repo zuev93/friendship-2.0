@@ -237,6 +237,7 @@ fn draw_status_bar(
         Mode::Booting => ("BOOT", CYAN),
         Mode::WarmUp => ("WARM", YELLOW),
         Mode::CoolDown => ("COOL", ORANGE),
+        Mode::Degraded => ("FAULT", RED),
     };
     let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
     let mode_x = 240 - (mode_label.len() as i32) * 6 - 2;

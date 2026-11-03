@@ -135,7 +135,7 @@ impl IfAmplifier {
 
     async fn update_outputs(&mut self) -> Result<(), IfAmplifierError> {
         match self.mode {
-            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp => Ok(()),
+            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp | Mode::Degraded => Ok(()),
             Mode::Rx => self.update_rx().await,
             Mode::Tx => self.update_tx().await,
         }

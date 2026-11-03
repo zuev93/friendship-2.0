@@ -13,6 +13,8 @@ pub enum Mode {
     CoolDown,
     Rx,
     Tx,
+    // Init of a module failed. UI stays up. RF path stays down.
+    Degraded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -290,6 +292,7 @@ impl PacketSerializable for RadioStateCommand {
             Mode::Rx => 3,
             Mode::Tx => 4,
             Mode::CoolDown => 5,
+            Mode::Degraded => 6,
         };
         payload[6] = match self.transmit_mode {
             TransmitMode::Usb => 0,
@@ -346,6 +349,7 @@ impl PacketSerializable for RadioStateCommand {
             3 => Mode::Rx,
             4 => Mode::Tx,
             5 => Mode::CoolDown,
+            6 => Mode::Degraded,
             _ => return None,
         };
         let transmit_mode = match payload[6] {

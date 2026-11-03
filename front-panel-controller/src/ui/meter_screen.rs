@@ -224,6 +224,7 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
         Mode::Booting => ("BOOT", CYAN),
         Mode::WarmUp => ("WARM", YELLOW),
         Mode::CoolDown => ("COOL", ORANGE),
+        Mode::Degraded => ("FAULT", RED),
     };
     if state.nb_active {
         let nb_style = MonoTextStyle::new(&FONT_6X10, RED);

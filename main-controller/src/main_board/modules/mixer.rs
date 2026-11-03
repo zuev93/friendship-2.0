@@ -71,7 +71,7 @@ impl Mixer {
                 self.update_vfo().await?;
                 self.update_bfo().await?;
             }
-            Mode::WarmUp | Mode::Booting | Mode::StandBy | Mode::CoolDown => {}
+            Mode::WarmUp | Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::Degraded => {}
         }
         Ok(())
     }
@@ -85,7 +85,7 @@ impl Mixer {
                     .await
                     .map_err(MixerError::SetVfo)
             }
-            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown | Mode::Degraded => Ok(()),
         }
     }
 
@@ -98,7 +98,7 @@ impl Mixer {
                     .await
                     .map_err(MixerError::SetBfo)
             }
-            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown => Ok(()),
+            Mode::Booting | Mode::WarmUp | Mode::StandBy | Mode::CoolDown | Mode::Degraded => Ok(()),
         }
     }
 
@@ -109,7 +109,7 @@ impl Mixer {
             self.vfo_frequency + self.filter.center_frequency_hz()
         };
         match self.mode {
-            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp => 0,
+            Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp | Mode::Degraded => 0,
             Mode::Rx => {
                 if self.clarifier_mode == ClarifierMode::Rit {
                     base_freq.saturating_add_signed(self.clarifier_value.raw() as i32)

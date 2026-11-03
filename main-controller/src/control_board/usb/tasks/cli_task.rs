@@ -348,6 +348,7 @@ async fn write_mode(
         Some(Mode::CoolDown) => b"mode: CoolDown\r\n",
         Some(Mode::Rx) => b"mode: Rx\r\n",
         Some(Mode::Tx) => b"mode: Tx\r\n",
+        Some(Mode::Degraded) => b"mode: Degraded\r\n",
         None => b"mode: ?\r\n",
     };
     cdc.write_packet(name).await

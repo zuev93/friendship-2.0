@@ -18,6 +18,7 @@ pub async fn mode_led_task(control_bus: ControlBusType) {
             Mode::Booting => LedState::Off,
             Mode::StandBy | Mode::CoolDown => LedState::Red,
             Mode::WarmUp | Mode::Rx | Mode::Tx => LedState::Green,
+            Mode::Degraded => LedState::Red,
         };
 
         let led_cmd = LedCommand {
