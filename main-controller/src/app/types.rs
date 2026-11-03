@@ -493,6 +493,12 @@ pub struct CouplerMetrics {
     pub vswr: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CouplerRaw {
+    pub forward: i16,
+    pub reflected: i16,
+}
+
 pub const WATERFALL_BINS: usize = 240;
 
 #[derive(Clone, Copy)]

@@ -20,17 +20,19 @@ NanoVNA-H, firmware 1.2.44. `VID_0483&PID_5740`. Not ST-Link `VID_0483&PID_374F`
 | Bin frequencies | `frequencies` |
 | S11 real imag | `data 0` |
 | S21 real imag | `data 1` |
-| LCD | `capture` then read 153613 bytes |
+| LCD | `capture` then read 153613 bytes. Do not use unless the user asked for a frame. |
 | Scale | `trace <0\|1> scale <dB/div>` then `trace <0\|1> refpos <n>` |
 | Marker | `marker 1 <index>` — index into `frequencies`, not Hz |
 
-`sweep` resets the vertical scale. Set scale after every `sweep`, then set the marker, then `capture`.
+Prefer `frequencies` + `data 1` (and `data 0` if S11 is needed). That is the measurement. `capture` is ~100× slower (153613 bytes) and is only for a saved LCD frame the user asked for. Do not set scale or marker just to grab a screenshot.
 
-Vertical +20…−20 dB, verified on the LCD: `trace 0 scale 5`, `trace 0 refpos 4`, same for trace 1. That is 5 dB/div, 0 dB four divisions down. Do not use −15…+15. A shelf of −10…−15 puts the −6 dB point off that scale.
+`sweep` resets the vertical scale. Scale and marker matter only when a capture was requested. Set them after `sweep`, then `capture`.
+
+`refpos` is the grid index of the reference level, counted from the bottom, not divisions down from the top. Verified on this NanoVNA-H 1.2.44: `scale 5` + `refpos 7` puts 0 dB on the top line and about −35 dB at the bottom. `refpos 1` puts 0 near the bottom and +30 on top. Do not use `scale 10` + `refpos 2` — that paints +50 above 0 and crams the filter into the bottom cells. A passive S21/S11 frame wants 0 at the top.
 
 ## Capture
 
-Header is 9 bytes, then 320×240 RGB565 little-endian. Wait about 2 s after `sweep` before `data` or `capture`. dB = `20*log10(hypot(re, im))`. Pair `frequencies` with `data` by line order. Ignore non-numeric lines.
+Header is 9 bytes, then 320×240 RGB565 little-endian. Wait about 2 s after `sweep` before `data` or `capture`. dB = `20*log10(hypot(re, im))`. Pair `frequencies` with `data` by line order. Ignore non-numeric lines. Default path is `data`, not `capture`.
 
 ## Filter numbers
 
@@ -42,6 +44,7 @@ BPF with no peak: do not invent fc. Report the floor.
 
 ## Do not
 
+- `capture` unless the user asked for an LCD frame. Read `data 1` / `data 0`.
 - Ask the user to read the screen or paste a plot.
 - Leave `*.py`, `fit-*`, or `scale-check*` in `docs/`.
 - Treat an open-port sweep as the filter. CH0/CH1 must be clipped through the board.

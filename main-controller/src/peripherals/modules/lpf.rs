@@ -6,12 +6,12 @@
  * ADS1015: AIN0 = forward voltage (AD8310 log detector), AIN1 = reflected voltage (AD8310 log detector)
  */
 
-#[cfg(target_os = "none")]
-use crate::runtime_stats::TaskId;
 use crate::app::events::{FREQUENCY, MODE};
 use crate::app::types::Frequency;
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
+#[cfg(target_os = "none")]
+use crate::runtime_stats::TaskId;
 use common::drivers::ads1015::ADS1015;
 use common::drivers::tca9555::{Pin as TcaPin, Port as TcaPort, TCA9555};
 #[cfg(target_os = "none")]
@@ -25,8 +25,9 @@ const COUPLER_DB: f32 = 20.0;
 #[cfg(target_os = "none")]
 const COUPLER_SAMPLE_PERIOD: Duration = Duration::from_millis(200);
 
-const FORWARD_OFFSET_RAW: i16 = 165;
-const REFLECTED_OFFSET_RAW: i16 = 177;
+const FORWARD_OFFSET_RAW: i16 = 496;
+const REFLECTED_OFFSET_RAW: i16 = 489;
+const RELAY_POWER_PORT1: u8 = 1 << 0;
 
 #[derive(Clone, Copy)]
 pub struct LpfFilter {
@@ -45,47 +46,47 @@ impl LpfConfig {
         Self {
             filters: [
                 LpfFilter {
-                    freq_max: 3_176_000,
+                    freq_max: 3_150_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin7,
                 },
                 LpfFilter {
-                    freq_max: 6_695_000,
+                    freq_max: 6_700_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin4,
                 },
                 LpfFilter {
-                    freq_max: 9_834_000,
+                    freq_max: 9_850_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin1,
                 },
                 LpfFilter {
-                    freq_max: 14_424_000,
+                    freq_max: 14_490_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin6,
                 },
                 LpfFilter {
-                    freq_max: 19_157_000,
+                    freq_max: 19_230_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin3,
                 },
                 LpfFilter {
-                    freq_max: 21_067_000,
+                    freq_max: 21_130_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin0,
                 },
                 LpfFilter {
-                    freq_max: 24_795_000,
+                    freq_max: 24_720_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin5,
                 },
                 LpfFilter {
-                    freq_max: 31_310_000,
+                    freq_max: 31_530_000,
                     port: TcaPort::Port0,
                     pin: TcaPin::Pin2,
                 },
                 LpfFilter {
-                    freq_max: 41_611_000,
+                    freq_max: 41_950_000,
                     port: TcaPort::Port1,
                     pin: TcaPin::Pin7,
                 },
@@ -153,7 +154,9 @@ impl Lpf {
     fn is_off(mode: crate::app::types::Mode) -> bool {
         matches!(
             mode,
-            crate::app::types::Mode::Booting | crate::app::types::Mode::StandBy | crate::app::types::Mode::CoolDown
+            crate::app::types::Mode::Booting
+                | crate::app::types::Mode::StandBy
+                | crate::app::types::Mode::CoolDown
         )
     }
 
@@ -162,13 +165,10 @@ impl Lpf {
             return Ok(());
         }
 
-        let mut port0 = 0u8;
-        let mut port1 = 0u8;
-
         let (filter_port, filter_pin) = self.config.find_filter(self.frequency);
-        (port0, port1) = self
+        let (port0, port1) = self
             .gpio
-            .calc_pin_value(port0, port1, filter_port, filter_pin, true);
+            .calc_pin_value(0, RELAY_POWER_PORT1, filter_port, filter_pin, true);
 
         if port0 != self.last_port0 || port1 != self.last_port1 {
             self.write_ports(port0, port1).await?;
@@ -178,11 +178,22 @@ impl Lpf {
         Ok(())
     }
 
+    pub async fn read_raw(&mut self) -> Result<crate::app::types::CouplerRaw, LpfError> {
+        let forward = self.adc.read_ain0().await.map_err(LpfError::AdcRead)?;
+        let reflected = self.adc.read_ain1().await.map_err(LpfError::AdcRead)?;
+        Ok(crate::app::types::CouplerRaw { forward, reflected })
+    }
+
     pub async fn read_coupler_metrics(
         &mut self,
     ) -> Result<crate::app::types::CouplerMetrics, LpfError> {
-        let forward_raw = self.adc.read_ain0().await.map_err(LpfError::AdcRead)?;
-        let reflected_raw = self.adc.read_ain1().await.map_err(LpfError::AdcRead)?;
+        let raw = self.read_raw().await?;
+        Ok(self.metrics_from_raw(raw))
+    }
+
+    fn metrics_from_raw(&self, raw: crate::app::types::CouplerRaw) -> crate::app::types::CouplerMetrics {
+        let forward_raw = raw.forward;
+        let reflected_raw = raw.reflected;
 
         let forward_raw_corrected = (forward_raw - FORWARD_OFFSET_RAW).max(0);
         let reflected_raw_corrected = (reflected_raw - REFLECTED_OFFSET_RAW).max(0);
@@ -196,7 +207,7 @@ impl Lpf {
         let forward_w = self.dbm_to_watts(forward_dbm);
         let reflected_w = self.dbm_to_watts(reflected_dbm);
 
-        let vswr = if forward_dbm < -40.0 {
+        let vswr = if forward_raw_corrected == 0 || reflected_raw_corrected == 0 {
             1.0
         } else {
             let return_loss_db = (forward_dbm - reflected_dbm).max(0.1);
@@ -211,11 +222,11 @@ impl Lpf {
             }
         };
 
-        Ok(crate::app::types::CouplerMetrics {
+        crate::app::types::CouplerMetrics {
             forward_w,
             reflected_w,
             vswr,
-        })
+        }
     }
 
     async fn init(&mut self) -> Result<(), LpfError> {
@@ -232,14 +243,27 @@ impl Lpf {
             .await
             .map_err(LpfError::GpioWrite)?;
 
-        self.last_port0 = 0xFF;
-        self.last_port1 = 0xFF;
+        self.gpio
+            .write_port(TcaPort::Port0, 0x00)
+            .await
+            .map_err(LpfError::GpioWrite)?;
+        self.gpio
+            .write_port(TcaPort::Port1, 0x00)
+            .await
+            .map_err(LpfError::GpioWrite)?;
+
+        self.gpio
+            .write_port(TcaPort::Port1, RELAY_POWER_PORT1)
+            .await
+            .map_err(LpfError::GpioWrite)?;
+
+        self.last_port0 = 0x00;
+        self.last_port1 = RELAY_POWER_PORT1;
         Ok(())
     }
 
-
-
     async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), LpfError> {
+        let port1 = port1 | RELAY_POWER_PORT1;
         self.gpio
             .write_port(TcaPort::Port0, port0)
             .await
@@ -298,7 +322,7 @@ mod tests {
     #[test]
     fn test_lpf_filter_selection_boundary() {
         let config = LpfConfig::default();
-        let (port, pin) = config.find_filter(3_176_000);
+        let (port, pin) = config.find_filter(3_150_000);
         assert_eq!(port, TcaPort::Port0);
         assert_eq!(pin, TcaPin::Pin7);
     }
@@ -351,9 +375,7 @@ mod firmware {
             Timer::after(COUPLER_SAMPLE_PERIOD).await;
             {
                 let lpf = mutex.lock().await;
-                if lpf.mode == crate::app::types::Mode::Booting
-                    || lpf.mode == crate::app::types::Mode::StandBy || lpf.mode == crate::app::types::Mode::CoolDown
-                {
+                if lpf.mode != crate::app::types::Mode::Tx {
                     continue;
                 }
             }

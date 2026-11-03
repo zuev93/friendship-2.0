@@ -24,7 +24,9 @@ Get-CimInstance Win32_SerialPort | Where-Object { $_.PNPDeviceID -match 'VID_120
 
 ## CLI
 
-Commands: `version`, `status`, `mode`, `power`, `gain`, `gain att|normal|pre`, `nb`, `nb 1000`, `nb on|off`, `fwinfo`, `fwtest`, `help`.
+Commands: `version`, `status`, `mode`, `power`, `errors`, `gain`, `gain att|normal|pre`, `nb`, `nb 1000`, `nb on|off`, `fwinfo`, `fwtest`, `help`.
+
+`errors` prints the main log. One line per record: severity, module, uptime, text. `errors: none` means the store is empty.
 
 `power` is a toggle. BPF GPIO is live only outside `Booting` / `StandBy` / `CoolDown`, and only if frequency ≠ 0. Set frequency after `Rx`.
 
@@ -49,4 +51,4 @@ $p.DiscardInBuffer(); $p.Write('FA;'); Start-Sleep -Milliseconds 200; $p.ReadExi
 
 `FA;` empty or missing means the set is unconfirmed. Read again. Do not continue a sweep on an unconfirmed frequency.
 
-Firmware flash is `tools/fw_flash.ps1` on the CLI port. Do not pass `-Activate`. `SWAP_BANK` breaks USB. Recovery is ST-Link.
+Firmware flash is `tools/fw_flash.ps1` on the CLI port. `-Activate` sends `fwactivate`, which copies the staged bank over the running bank from RAM and resets. Do not use `SWAP_BANK`. The image that performs the copy must already be running; the first load of that image is ST-Link. Recovery is ST-Link.
