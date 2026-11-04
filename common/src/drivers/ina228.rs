@@ -40,19 +40,33 @@ impl<I2C> Ina228<I2C>
 where
     I2C: I2c + 'static,
 {
+    pub fn calibration(shunt_resistor_mohm: u16, max_current_ma: u32) -> (u16, u32) {
+        let current_lsb_na = (max_current_ma as u64 * 1_000_000) / (1u64 << 19);
+        let current_lsb_na = current_lsb_na.max(1);
+        let shunt_cal = (13_107_200_000u64
+            * shunt_resistor_mohm as u64
+            * current_lsb_na)
+            / 1_000_000_000_000u64;
+        ((shunt_cal.min(0x7FFF)) as u16, current_lsb_na as u32)
+    }
+
+    pub fn current_counts(raw24: u32) -> i32 {
+        ((raw24 as i32) << 8) >> 12
+    }
+
+    pub fn current_ma_from_raw(raw24: u32, current_lsb_na: u32) -> i32 {
+        let na = Self::current_counts(raw24) as i64 * current_lsb_na as i64;
+        (na / 1_000_000) as i32
+    }
+
     pub fn new(
         address: u8,
         shunt_resistor_mohm: u16,
         max_current_ma: u32,
         i2c: &'static Mutex<PlatformMutex, I2C>,
     ) -> Self {
-        let current_lsb_na = (max_current_ma as u64 * 1_000_000) / (1u64 << 19);
-        let current_lsb_na = current_lsb_na.max(1) as u32;
-
-        let shunt_cal = (13107_200_000u64 * shunt_resistor_mohm as u64 * current_lsb_na as u64)
-            / 1_000_000_000u64;
-        let shunt_cal = (shunt_cal & 0x7FFF) as u16;
-
+        let (shunt_cal, current_lsb_na) =
+            Self::calibration(shunt_resistor_mohm, max_current_ma);
         Self {
             address,
             shunt_cal,
@@ -88,9 +102,7 @@ where
 
     pub async fn read_current_ma(&self) -> Result<i32, I2C::Error> {
         let raw = self.read_reg24(REG_CURRENT).await?;
-        let raw20 = (raw as i32) >> 4;
-        let na = raw20 as i64 * self.current_lsb_na as i64;
-        Ok((na / 1_000_000) as i32)
+        Ok(Self::current_ma_from_raw(raw, self.current_lsb_na))
     }
 
     pub async fn read_power_mw(&self) -> Result<u32, I2C::Error> {

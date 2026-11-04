@@ -1,5 +1,5 @@
-use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE};
-use crate::app::types::{Frequency, Mode, RfGainMode};
+use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE, TX_DRIVE};
+use crate::app::types::{Frequency, Mode, RfGainMode, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::tca9555::{Port as TcaPort, TCA9555};
@@ -222,6 +222,9 @@ pub struct Bpf {
 
     #[dep(RF_GAIN_MODE)]
     rf_gain_mode: RfGainMode,
+
+    #[dep(TX_DRIVE)]
+    drive: TxDrive,
 }
 
 impl Bpf {
@@ -234,16 +237,32 @@ impl Bpf {
         (port0, port1)
     }
 
-    pub fn gpio_image(frequency: Frequency, gain: RfGainMode) -> (u8, u8) {
+    pub fn front_pin(tx: bool, gain: RfGainMode, urc_on: bool) -> u8 {
+        if tx {
+            if urc_on {
+                3
+            } else {
+                1
+            }
+        } else {
+            match gain {
+                RfGainMode::Normal => 1,
+                RfGainMode::Preamp => 3,
+                RfGainMode::Attenuator => 4,
+            }
+        }
+    }
+
+    fn gpio_for(&self) -> (u8, u8) {
+        let tx = self.mode == Mode::Tx;
         let (mut port0, mut port1) = Self::idle_ports();
-        Band::pick(HPF, frequency).apply(&mut port0, &mut port1);
-        Band::pick(BPF, frequency).apply(&mut port0, &mut port1);
-        let front_pin = match gain {
-            RfGainMode::Normal => 1,
-            RfGainMode::Preamp => 3,
-            RfGainMode::Attenuator => 4,
-        };
-        Mux::of(7).select(front_pin, &mut port0, &mut port1);
+        Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
+        Band::pick(BPF, self.frequency).apply(&mut port0, &mut port1);
+        Mux::of(7).select(
+            Self::front_pin(tx, self.rf_gain_mode, self.drive.urc_on),
+            &mut port0,
+            &mut port1,
+        );
         (port0, port1)
     }
 
@@ -254,6 +273,7 @@ impl Bpf {
             last_tca1: 0xFF,
             mode: Mode::StandBy,
             rf_gain_mode: RfGainMode::Normal,
+            drive: TxDrive::default(),
             frequency: 0,
         }
     }
@@ -282,7 +302,7 @@ impl Bpf {
             return Ok(());
         }
 
-        let (port0, port1) = Self::gpio_image(self.frequency, self.rf_gain_mode);
+        let (port0, port1) = self.gpio_for();
         self.write_ports(port0, port1).await
     }
 
@@ -432,6 +452,9 @@ mod tests {
             Bpf::gpio_image(3_000_000, RfGainMode::Normal),
             Bpf::gpio_image(1_800_000, RfGainMode::Normal)
         );
+        assert_eq!(Bpf::front_pin(true, RfGainMode::Attenuator, true), 3);
+        assert_eq!(Bpf::front_pin(true, RfGainMode::Preamp, false), 1);
+        assert_eq!(Bpf::front_pin(false, RfGainMode::Attenuator, true), 4);
     }
 
     #[test]

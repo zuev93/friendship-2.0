@@ -25,7 +25,6 @@ pub mod events {
     pub static IF_GAIN: Watch<PlatformMutex, IfGain, 2> = Watch::new();
     pub static IF_GAIN_MODE: Watch<PlatformMutex, IfGainMode, 4> = Watch::new();
     pub static RF_POWER: Watch<PlatformMutex, RfPower, 4> = Watch::new();
-    pub static ALC_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
     pub static COUPLER_METRICS: Watch<PlatformMutex, CouplerMetrics, 2> = Watch::new();
     pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 2> = Watch::new();
     pub static PA_TEMPERATURES: Watch<PlatformMutex, PaTemperatures, 2> = Watch::new();

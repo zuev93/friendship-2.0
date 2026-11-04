@@ -9,9 +9,9 @@ use embassy_stm32::Peri;
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex};
 use static_cell::StaticCell;
 
-use super::session::{
-    FwError, BANK_SIZE, ERASE_SIZE, IMAGE_META_MAGIC, IMAGE_META_OFFSET, WRITE_SIZE,
-};
+use super::session::{FwError, BANK_SIZE, ERASE_SIZE, IMAGE_META_OFFSET, WRITE_SIZE};
+
+const IMAGE_META_MAGIC: u32 = 0x4657_4831;
 
 type FlashMutex =
     Mutex<CriticalSectionRawMutex, RefCell<Option<Flash<'static, embassy_stm32::flash::Blocking>>>>;

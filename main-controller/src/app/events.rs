@@ -12,7 +12,7 @@ use super::types::{
     CwBreakInDelay, CwKeyMode, CwPeakWidth, CwPitch, CwWeight, CwWpm, DisplayFps, DspBandwidth,
     DspShift, EqGain, FilterType, Frequency, IfGain, IfGainMode, Microphone, Mode, NbLevel,
     NrLevel, PaTemperatures, RfGainMode, RfPower, ScanResume, ScanStep, Squelch, SweepRequest,
-    TransmitMode, Volume, VoxAntiTrip, VoxDelay, VoxGain, WaterfallLine,
+    TransmitMode, TxDrive, Volume, VoxAntiTrip, VoxDelay, VoxGain, WaterfallLine,
 };
 use crate::app::tasks::arbiters::mode::ModeCommand;
 
@@ -31,6 +31,8 @@ pub static SWEEP_DATA: Watch<PlatformMutex, WaterfallLine, 4> = Watch::new();
 pub static VOLUME: Watch<PlatformMutex, Volume, 8> = Watch::new();
 pub static MICROPHONE: Watch<PlatformMutex, Microphone, 4> = Watch::new();
 pub static RF_POWER: Watch<PlatformMutex, RfPower, 8> = Watch::new();
+pub static TX_DRIVE: Watch<PlatformMutex, TxDrive, 4> = Watch::new();
+pub static HF_AMP_ENABLED: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static IF_GAIN: Watch<PlatformMutex, IfGain, 4> = Watch::new();
 pub static CLARIFIER_MODE: Watch<PlatformMutex, ClarifierMode, 8> = Watch::new();
 pub static CLARIFIER_VALUE: Watch<PlatformMutex, ClarifierValue, 8> = Watch::new();
@@ -41,13 +43,11 @@ pub static NB_ACTIVE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static NR_ENABLED: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static NR_LEVEL: Watch<PlatformMutex, NrLevel, 4> = Watch::new();
 
-pub static TX_THERMAL_CONSTRAINT: Watch<PlatformMutex, i32, 4> = Watch::new();
 pub static TRANSMIT_MODE: Watch<PlatformMutex, TransmitMode, 16> = Watch::new();
 pub static RF_GAIN_MODE: Watch<PlatformMutex, RfGainMode, 8> = Watch::new();
 pub static TONE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static BUTTON_BEEP: Watch<PlatformMutex, (), 4> = Watch::new();
 
-pub static ALC_CONSTRAINT: Watch<PlatformMutex, i32, 4> = Watch::new();
 pub static COUPLER_METRICS: Watch<PlatformMutex, CouplerMetrics, 4> = Watch::new();
 pub static PA_TEMPERATURES: Watch<PlatformMutex, PaTemperatures, 4> = Watch::new();
 

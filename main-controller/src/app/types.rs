@@ -259,6 +259,25 @@ pub struct RfPowerPercent {
     pub centipercent: u16, // 0-10000 (0.00% - 100.00%)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TxDrive {
+    pub if_cp: u16,
+    pub urc_on: bool,
+    pub driver_mv: u16,
+    pub final_mv: u16,
+}
+
+impl Default for TxDrive {
+    fn default() -> Self {
+        Self {
+            if_cp: 0,
+            urc_on: false,
+            driver_mv: 0,
+            final_mv: 0,
+        }
+    }
+}
+
 impl RfPowerPercent {
     pub fn new(centipercent: u16) -> Self {
         Self {
@@ -485,6 +504,8 @@ pub struct PaTemperatures {
     pub driver_c: i16,
     pub final_c: i16,
 }
+
+pub const PA_THERMAL_LIMIT_C: i16 = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CouplerMetrics {

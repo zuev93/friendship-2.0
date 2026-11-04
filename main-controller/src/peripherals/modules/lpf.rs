@@ -27,7 +27,6 @@ const COUPLER_SAMPLE_PERIOD: Duration = Duration::from_millis(200);
 
 const FORWARD_OFFSET_RAW: i16 = 496;
 const REFLECTED_OFFSET_RAW: i16 = 489;
-const RELAY_POWER_PORT1: u8 = 1 << 0;
 
 #[derive(Clone, Copy)]
 pub struct LpfFilter {
@@ -168,7 +167,7 @@ impl Lpf {
         let (filter_port, filter_pin) = self.config.find_filter(self.frequency);
         let (port0, port1) = self
             .gpio
-            .calc_pin_value(0, RELAY_POWER_PORT1, filter_port, filter_pin, true);
+            .calc_pin_value(0, 0, filter_port, filter_pin, true);
 
         if port0 != self.last_port0 || port1 != self.last_port1 {
             self.write_ports(port0, port1).await?;
@@ -252,18 +251,12 @@ impl Lpf {
             .await
             .map_err(LpfError::GpioWrite)?;
 
-        self.gpio
-            .write_port(TcaPort::Port1, RELAY_POWER_PORT1)
-            .await
-            .map_err(LpfError::GpioWrite)?;
-
         self.last_port0 = 0x00;
-        self.last_port1 = RELAY_POWER_PORT1;
+        self.last_port1 = 0x00;
         Ok(())
     }
 
     async fn write_ports(&mut self, port0: u8, port1: u8) -> Result<(), LpfError> {
-        let port1 = port1 | RELAY_POWER_PORT1;
         self.gpio
             .write_port(TcaPort::Port0, port0)
             .await

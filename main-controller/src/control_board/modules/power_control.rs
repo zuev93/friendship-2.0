@@ -3,12 +3,12 @@ use embassy_stm32::Peri;
 use embassy_time::{Duration, Ticker, Timer};
 
 use crate::{
-    app::events::{MODE, POWER_READY},
+    app::events::{HF_AMP_ENABLED, MODE, POWER_READY},
     app::types::Mode,
     control_board::{
         events::{
-            EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PA_CURRENT_READING,
-            PA_CURRENT_REQUEST, PA_FAST_MODE, PD_CONTRACT, POWER_TELEMETRY, RAIL_13V8_READY,
+            EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PA_BIAS_CLAMPED,
+            PD_CONTRACT, POWER_TELEMETRY, RAIL_PROBE,
         },
         types::{ControlBoardI2C, ControlBoardI2cMutex},
     },
@@ -53,6 +53,12 @@ pub struct PowerControl {
 
     #[dep(MODE)]
     mode: Mode,
+
+    #[dep(HF_AMP_ENABLED)]
+    amp_enabled: bool,
+
+    #[dep(PA_BIAS_CLAMPED)]
+    bias_clamped: bool,
 }
 
 impl PowerControl {
@@ -68,6 +74,8 @@ impl PowerControl {
             pin_pa_enabled: Output::new(pin_pa_enabled, Level::Low, Speed::Medium),
             pin_3v3_enabled: Output::new(pin_3v3_enabled, Level::Low, Speed::Medium),
             mode: Mode::Booting,
+            amp_enabled: false,
+            bias_clamped: false,
             rail_3v3_enabled: false,
             rail_3v3_uvlo_hits: 0,
             rail_3v3_blank_until: embassy_time::Instant::from_ticks(0),
@@ -89,29 +97,59 @@ impl PowerControl {
     }
 
     async fn update(&mut self, change: PowerControlDepChange) -> Result<(), PowerControlError> {
-        let PowerControlDepChange::mode { from, to } = change;
-        self.apply_mode(from, to).await
+        match change {
+            PowerControlDepChange::mode { from, to } => self.apply_mode(from, to).await,
+            PowerControlDepChange::amp_enabled { .. } => {
+                self.set_pa_rail(self.mode == Mode::Tx && self.amp_enabled);
+                Ok(())
+            }
+            PowerControlDepChange::bias_clamped { to: true, .. } => self.probe_rail().await,
+            PowerControlDepChange::bias_clamped { to: false, .. } => Ok(()),
+        }
+    }
+
+    fn set_pa_rail(&mut self, on: bool) {
+        if on {
+            self.pin_pa_enabled.set_high();
+        } else {
+            self.pin_pa_enabled.set_low();
+        }
+    }
+
+    async fn probe_rail(&mut self) -> Result<(), PowerControlError> {
+        self.pin_pa_enabled.set_high();
+        Timer::after_millis(100).await;
+        match self.ina_pa.read_all().await {
+            Ok(reading) => common::log_warn!(
+                mod: "Pwr",
+                "rail {}mV {}mA",
+                reading.bus_voltage_mv,
+                reading.current_ma
+            ),
+            Err(_) => common::log_error!(mod: "Pwr", "rail nack"),
+        }
+        self.pin_pa_enabled.set_low();
+        PA_BIAS_CLAMPED.sender().send(false);
+        RAIL_PROBE.sender().send(false);
+        Ok(())
     }
 
     async fn apply_mode(&mut self, prev: Mode, mode: Mode) -> Result<(), PowerControlError> {
         match mode {
-            Mode::Booting => {
-                match self.init().await {
-                    Ok(()) => {
-                        POWER_READY.signal(());
-                        Ok(())
-                    }
-                    Err(e) => {
-                        common::log_error!(mod: "Power", "boot init failed");
-                        common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
-                        Err(e)
-                    }
+            Mode::Booting => match self.init().await {
+                Ok(()) => {
+                    POWER_READY.signal(());
+                    Ok(())
                 }
-            }
+                Err(e) => {
+                    common::log_error!(mod: "Power", "boot init failed");
+                    common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
+                    Err(e)
+                }
+            },
             Mode::StandBy => {
                 self.pin_pa_enabled.set_low();
                 self.disable_3v3_rail();
-                RAIL_13V8_READY.sender().send(false);
                 Ok(())
             }
             Mode::CoolDown => {
@@ -119,7 +157,6 @@ impl PowerControl {
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
-                RAIL_13V8_READY.sender().send(false);
                 Ok(())
             }
             Mode::WarmUp => {
@@ -127,13 +164,11 @@ impl PowerControl {
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
-                RAIL_13V8_READY.sender().send(false);
                 Ok(())
             }
             Mode::Rx => {
                 if prev == Mode::Tx {
                     self.pin_pa_enabled.set_low();
-                    RAIL_13V8_READY.sender().send(false);
                 }
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
@@ -145,16 +180,13 @@ impl PowerControl {
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
-                RAIL_13V8_READY.sender().send(false);
                 Ok(())
             }
             Mode::Tx => {
-                self.pin_pa_enabled.set_high();
+                self.set_pa_rail(self.amp_enabled);
                 if self.rail_3v3_enabled {
                     self.pin_3v3_enabled.set_high();
                 }
-                Timer::after_millis(50).await;
-                RAIL_13V8_READY.sender().send(true);
                 Ok(())
             }
         }
@@ -178,8 +210,7 @@ impl PowerControl {
                         voltage_mv
                     );
                     self.disable_3v3_rail();
-                    self.rail_3v3_retry_after =
-                        now + Duration::from_millis(RAIL_3V3_RETRY_MS);
+                    self.rail_3v3_retry_after = now + Duration::from_millis(RAIL_3V3_RETRY_MS);
                 }
             } else {
                 self.rail_3v3_uvlo_hits = 0;
@@ -217,7 +248,6 @@ impl PowerControl {
     }
 
     pub async fn set_pa_fast_mode(&mut self) -> Result<(), PowerControlError> {
-
         self.ina_pa
             .set_fast_mode()
             .await
@@ -225,7 +255,6 @@ impl PowerControl {
     }
 
     pub async fn set_pa_normal_mode(&mut self) -> Result<(), PowerControlError> {
-
         self.ina_pa
             .set_normal_mode()
             .await
@@ -242,11 +271,19 @@ impl PowerControl {
             return Some(EmergencyReason::VbusOvercurrent);
         }
 
+        if telemetry.pa_current_ma > 2500 {
+            return Some(EmergencyReason::PaOvercurrent);
+        }
+
         if self.mode != Mode::Tx && telemetry.pa_power_mw > 500 {
             return Some(EmergencyReason::PaOvercurrent);
         }
 
         None
+    }
+
+    pub fn drop_pa_rail(&mut self) {
+        self.pin_pa_enabled.set_low();
     }
 
     pub fn emergency_shutdown(&mut self) {
@@ -300,8 +337,6 @@ impl PowerControl {
             .map_err(|_| PowerControlError::Init)?;
         Ok(())
     }
-
-
 }
 
 #[cfg(target_os = "none")]
@@ -309,7 +344,7 @@ mod firmware {
     use super::*;
     use common::PlatformMutex;
     use embassy_executor::SendSpawner;
-    use embassy_futures::select::{select4, Either4};
+    use embassy_futures::select::{select, Either};
     use embassy_sync::mutex::Mutex;
 
     impl PowerControl {
@@ -326,27 +361,18 @@ mod firmware {
     async fn power_monitor_task(mutex: &'static Mutex<PlatformMutex, PowerControl>) {
         let mut ticker = Ticker::every(TELEMETRY_PERIOD);
         let mut last_contract = PdContract::default();
-        let mut pa_current_req_rcv = PA_CURRENT_REQUEST.receiver().unwrap();
-        let mut pa_fast_mode_rcv = PA_FAST_MODE.receiver().unwrap();
         let mut pd_contract_rcv = PD_CONTRACT.receiver().unwrap();
 
         loop {
-            match select4(
-                ticker.next(),
-                pa_current_req_rcv.changed(),
-                pa_fast_mode_rcv.changed(),
-                pd_contract_rcv.changed(),
-            )
-            .await
-            {
-                Either4::First(_) => {
+            match select(ticker.next(), pd_contract_rcv.changed()).await {
+                Either::First(_) => {
                     let mut pc = mutex.lock().await;
                     match pc.read_power_telemetry().await {
                         Ok(telemetry) => {
                             pc.update_3v3_rail(telemetry.rail_3v3_voltage_mv).await;
                             if let Some(reason) = pc.check_limits(&telemetry, &last_contract) {
                                 pc.emergency_shutdown();
-                                EMERGENCY_SHUTDOWN.sender().send(reason);
+                                EMERGENCY_SHUTDOWN.signal(reason);
                                 match reason {
                                     EmergencyReason::VbusOvercurrent => {
                                         common::log_error!(mod: "Power", "Emergency: VBUS overcurrent");
@@ -372,28 +398,7 @@ mod firmware {
                         }
                     }
                 }
-                Either4::Second(_) => {
-                    let mut pc = mutex.lock().await;
-                    match pc.read_pa_current_ma().await {
-                        Ok(current) => PA_CURRENT_READING.sender().send(current),
-                        Err(_e) => {
-                            common::log_error!(mod: "Power", "PA current read failed");
-                            PA_CURRENT_READING.sender().send(0);
-                        }
-                    }
-                }
-                Either4::Third(fast) => {
-                    let mut pc = mutex.lock().await;
-                    let result = if fast {
-                        pc.set_pa_fast_mode().await
-                    } else {
-                        pc.set_pa_normal_mode().await
-                    };
-                    if let Err(_e) = result {
-                        common::log_error!(mod: "Power", "PA mode set failed");
-                    }
-                }
-                Either4::Fourth(contract) => {
+                Either::Second(contract) => {
                     last_contract = contract;
                 }
             }

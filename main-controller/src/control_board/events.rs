@@ -1,13 +1,32 @@
 use common::PlatformMutex;
+use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, defmt::Format)]
 pub enum EmergencyReason {
     VbusOvercurrent,
     PaOvercurrent,
     Thermal,
     VswrCritical,
     VbusUndervoltage,
+}
+
+impl EmergencyReason {
+    pub fn log(self) {
+        match self {
+            Self::VbusOvercurrent => {
+                common::log_error!(mod: "Mode", "emergency VBUS overcurrent");
+            }
+            Self::PaOvercurrent => {
+                common::log_error!(mod: "Mode", "emergency PA overcurrent");
+            }
+            Self::Thermal => common::log_error!(mod: "Mode", "emergency thermal"),
+            Self::VswrCritical => common::log_error!(mod: "Mode", "emergency VSWR"),
+            Self::VbusUndervoltage => {
+                common::log_error!(mod: "Mode", "emergency VBUS undervoltage");
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,8 +73,6 @@ impl Default for PdContract {
 
 pub static POWER_TELEMETRY: Watch<PlatformMutex, PowerTelemetry, 6> = Watch::new();
 pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 6> = Watch::new();
-pub static PA_CURRENT_REQUEST: Watch<PlatformMutex, (), 2> = Watch::new();
-pub static PA_CURRENT_READING: Watch<PlatformMutex, i32, 2> = Watch::new();
-pub static PA_FAST_MODE: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static RAIL_13V8_READY: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static EMERGENCY_SHUTDOWN: Watch<PlatformMutex, EmergencyReason, 4> = Watch::new();
+pub static RAIL_PROBE: Watch<PlatformMutex, bool, 2> = Watch::new();
+pub static PA_BIAS_CLAMPED: Watch<PlatformMutex, bool, 2> = Watch::new();
+pub static EMERGENCY_SHUTDOWN: Signal<PlatformMutex, EmergencyReason> = Signal::new();

@@ -41,25 +41,18 @@ fn estimate_freq_hz(buf: &[u16]) -> Option<f32> {
 }
 
 #[test]
-fn melody_continues_after_rx() {
+fn operating_modes_stay_silent_without_tone_button() {
     let mut tone = make_tone();
-    tone.set_mode(Mode::WarmUp);
-
-    for _ in 0..4 {
-        let _ = tone.next_buffer();
-    }
-
-    tone.set_mode(Mode::Rx);
-
-    let mut still_playing = false;
-    for _ in 0..8 {
-        let buf = tone.next_buffer();
-        if estimate_freq_hz(&buf).is_some() {
-            still_playing = true;
-            break;
+    for mode in [Mode::WarmUp, Mode::Rx, Mode::Tx, Mode::CoolDown] {
+        tone.set_mode(mode);
+        for _ in 0..40 {
+            let buf = tone.next_buffer();
+            assert!(
+                buf.iter().all(|&s| s == 32768),
+                "{mode:?} must not inject a test tone"
+            );
         }
     }
-    assert!(still_playing, "melody should continue after WarmUp→Rx");
 }
 
 #[test]

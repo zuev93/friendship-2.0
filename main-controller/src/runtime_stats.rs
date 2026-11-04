@@ -13,7 +13,6 @@ pub const CPU_MHZ: u32 = 250;
 #[repr(usize)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TaskId {
-    Alc,
     Buttons,
     Encoder,
     SweepScheduler,
@@ -52,6 +51,7 @@ pub enum TaskId {
     VolumeArbiter,
     MicrophoneArbiter,
     RfPowerArbiter,
+    RfPowerManager,
     IfGainArbiter,
     ClarifierValueArbiter,
     SquelchArbiter,
@@ -117,7 +117,6 @@ pub enum TaskId {
 impl TaskId {
     pub const fn name(self) -> &'static str {
         match self {
-            TaskId::Alc => "Alc",
             TaskId::Buttons => "Buttons",
             TaskId::Encoder => "Encoder",
             TaskId::SweepScheduler => "SweepSched",
@@ -155,6 +154,7 @@ impl TaskId {
             TaskId::VolumeArbiter => "VolArb",
             TaskId::MicrophoneArbiter => "MicArb",
             TaskId::RfPowerArbiter => "RfPwrArb",
+            TaskId::RfPowerManager => "RfPwrMgr",
             TaskId::IfGainArbiter => "IfGainArb",
             TaskId::ClarifierValueArbiter => "ClarValArb",
             TaskId::SquelchArbiter => "SqlArb",

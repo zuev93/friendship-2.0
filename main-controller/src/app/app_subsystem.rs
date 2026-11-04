@@ -4,9 +4,9 @@ use embassy_stm32::Peri;
 
 use crate::app::audio_module::Audio;
 use crate::app::cordic_math::CordicMutex;
+use crate::app::rf_power_manager::RfPowerManager;
 
 use super::tasks::{
-    alc::alc_task,
     arbiters::{
         anf::anf_arbiter_task, audio_agc::audio_agc_arbiter_task,
         clarifier_mode::clarifier_mode_arbiter_task, clarifier_value::clarifier_value_arbiter_task,
@@ -39,12 +39,16 @@ pub enum AppSubsystemError {}
 pub struct AppSubsystem {
     #[submodule]
     pub audio: Audio,
+
+    #[submodule]
+    pub rf_power: RfPowerManager,
 }
 
 impl AppSubsystem {
     pub fn new(cordic: &'static CordicMutex, fmac_peri: Peri<'static, FMAC>) -> Self {
         Self {
             audio: Audio::new(cordic, fmac_peri),
+            rf_power: RfPowerManager::new(),
         }
     }
 
@@ -53,7 +57,6 @@ impl AppSubsystem {
         scheduler_monitor_task::spawn_tasks(spawner);
         spawner.spawn(stats_task().unwrap());
         spawner.spawn(idle_counter_task().unwrap());
-        spawner.spawn(alc_task().unwrap());
         spawner.spawn(buttons_task().unwrap());
         spawner.spawn(encoder_task().unwrap());
         spawner.spawn(sweep_scheduler_task().unwrap());

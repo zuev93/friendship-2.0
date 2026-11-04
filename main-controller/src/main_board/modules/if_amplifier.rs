@@ -1,10 +1,7 @@
 #[cfg(target_os = "none")]
 use crate::runtime_stats::TaskId;
-use crate::app::events::{
-    ALC_CONSTRAINT, IF_GAIN, IF_GAIN_MODE, MODE, RF_POWER, TX_THERMAL_CONSTRAINT,
-};
-use crate::app::types::{IfGain, IfGainMode, Mode, RfPowerPercent};
-use crate::control_board::events::{PdContract, PowerTelemetry, PD_CONTRACT, POWER_TELEMETRY};
+use crate::app::events::{IF_GAIN, IF_GAIN_MODE, MODE, TX_DRIVE};
+use crate::app::types::{IfGain, IfGainMode, Mode, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::main_board::types::RssiDbm;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex};
@@ -53,7 +50,6 @@ pub struct IfAmplifier {
     desired_manual_gain: i16,
     current_agc_gain: i16,
     last_agc_update: Instant,
-    budget_cp: i32,
     rssi_dbm: RssiDbm,
 
     #[dep(IF_GAIN)]
@@ -65,20 +61,8 @@ pub struct IfAmplifier {
     #[dep(MODE)]
     mode: Mode,
 
-    #[dep(RF_POWER)]
-    user_power: RfPowerPercent,
-
-    #[dep(POWER_TELEMETRY)]
-    power_telemetry: PowerTelemetry,
-
-    #[dep(PD_CONTRACT)]
-    last_contract: PdContract,
-
-    #[dep(TX_THERMAL_CONSTRAINT)]
-    thermal_cp: i32,
-
-    #[dep(ALC_CONSTRAINT)]
-    alc_cp: i32,
+    #[dep(TX_DRIVE)]
+    drive: TxDrive,
 }
 
 impl IfAmplifier {
@@ -97,12 +81,7 @@ impl IfAmplifier {
             current_agc_gain: MAX_GAIN / 2,
             last_agc_update: Instant::now(),
             mode: Mode::StandBy,
-            user_power: RfPowerPercent::new(0),
-            budget_cp: 10000,
-            thermal_cp: 10000,
-            alc_cp: 10000,
-            last_contract: PdContract::default(),
-            power_telemetry: PowerTelemetry::default(),
+            drive: TxDrive::default(),
         }
     }
 
@@ -128,8 +107,6 @@ impl IfAmplifier {
 
         self.desired_manual_gain =
             ((self.if_gain.raw().max(0) as u32 * DAC_MAX as u32) / 1000) as i16;
-        self.budget_cp = self.power_telemetry.power_budget(&self.last_contract);
-
         self.update_outputs().await
     }
 
@@ -159,8 +136,7 @@ impl IfAmplifier {
     }
 
     async fn update_tx(&mut self) -> Result<(), IfAmplifierError> {
-        let effective = self.effective_power();
-        let dac_value = ((effective as u32 * DAC_MAX as u32) / CENTIPERCENT_MAX) as u16;
+        let dac_value = ((self.drive.if_cp as u32 * DAC_MAX as u32) / CENTIPERCENT_MAX) as u16;
 
         let (agc1, agc2) = Self::distribute_gain(dac_value as u32);
 
@@ -169,11 +145,6 @@ impl IfAmplifier {
             .fast_write(values)
             .await
             .map_err(IfAmplifierError::SetDac)
-    }
-
-    fn effective_power(&self) -> u16 {
-        let limit = self.budget_cp.min(self.thermal_cp).min(self.alc_cp).max(0) as u16;
-        self.user_power.centipercent.min(limit)
     }
 
     fn calculate_agc_gain(&mut self, is_slow: bool) -> i16 {
@@ -343,42 +314,6 @@ mod tests {
         assert_eq!(values[CH_AGC2 as usize], 2000);
         assert_eq!(values[CH_AGC1 as usize], 1000);
         assert_eq!(values[CH_RX as usize], 3000);
-    }
-
-    #[test]
-    fn test_effective_power_no_constraints() {
-        let user_power: u16 = 5000;
-        let budget_cp: i32 = 10000;
-        let thermal_cp: i32 = 10000;
-        let alc_cp: i32 = 10000;
-        
-        let limit = budget_cp.min(thermal_cp).min(alc_cp).max(0) as u16;
-        let effective = user_power.min(limit);
-        assert_eq!(effective, 5000);
-    }
-
-    #[test]
-    fn test_effective_power_thermal_limit() {
-        let user_power: u16 = 8000;
-        let budget_cp: i32 = 10000;
-        let thermal_cp: i32 = 5000;
-        let alc_cp: i32 = 10000;
-        
-        let limit = budget_cp.min(thermal_cp).min(alc_cp).max(0) as u16;
-        let effective = user_power.min(limit);
-        assert_eq!(effective, 5000);
-    }
-
-    #[test]
-    fn test_effective_power_budget_limit() {
-        let user_power: u16 = 10000;
-        let budget_cp: i32 = 3000;
-        let thermal_cp: i32 = 10000;
-        let alc_cp: i32 = 10000;
-        
-        let limit = budget_cp.min(thermal_cp).min(alc_cp).max(0) as u16;
-        let effective = user_power.min(limit);
-        assert_eq!(effective, 3000);
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod tasks;
 pub mod audio_frames;
 #[cfg(target_os = "none")]
 pub mod audio_module;
+pub mod rf_power_manager;
 pub mod audio_path_stats;
 pub mod dsp_scratch;
 pub mod mixer_pcm;

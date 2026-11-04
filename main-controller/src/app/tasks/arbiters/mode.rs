@@ -5,10 +5,12 @@ use druzhba_macros::instrumented;
 #[cfg(target_os = "none")]
 use embassy_futures::join::join;
 #[cfg(target_os = "none")]
-use embassy_futures::select::{select, Either};
+use embassy_futures::select::{select, select3, Either, Either3};
 
 #[cfg(target_os = "none")]
 use crate::app::events::{FRONT_PANEL_LINK_READY, MODE, MODE_CMD, POWER_READY};
+#[cfg(target_os = "none")]
+use crate::control_board::events::EMERGENCY_SHUTDOWN;
 #[cfg(target_os = "none")]
 use crate::app::types::Mode;
 
@@ -54,25 +56,44 @@ pub async fn mode_arbiter_task() {
     loop {
         let cmd = match mode {
             Mode::StandBy => {
-                let c = MODE_CMD.wait().await;
-                MODE_CMD.reset();
-                match c {
-                    ModeCommand::PowerToggle => c,
-                    _ => continue,
+                match select(MODE_CMD.wait(), EMERGENCY_SHUTDOWN.wait()).await {
+                    Either::First(c) => {
+                        MODE_CMD.reset();
+                        match c {
+                            ModeCommand::PowerToggle => c,
+                            _ => continue,
+                        }
+                    }
+                    Either::Second(reason) => {
+                        reason.log();
+                        continue;
+                    }
                 }
             }
             Mode::WarmUp => {
-                match select(
+                match select3(
                     MODE_CMD.wait(),
                     crate::hardware::Hardware::wait_ready(),
+                    EMERGENCY_SHUTDOWN.wait(),
                 )
                 .await
                 {
-                    Either::First(c) => {
+                    Either3::First(c) => {
                         MODE_CMD.reset();
                         c
                     }
-                    Either::Second(_) => {
+                    Either3::Third(reason) => {
+                        reason.log();
+                        ptt_front = false;
+                        ptt_rear = false;
+                        ptt_cat = false;
+                        ptt_mic = false;
+                        tone_held = false;
+                        vox_active = false;
+                        cw_key_active = false;
+                        ModeCommand::SetRx
+                    }
+                    Either3::Second(_) => {
                         if common::module::is_degraded() {
                             common::log_error!(mod: "Mode", "hardware degraded");
                             ModeCommand::SetRx
@@ -84,27 +105,51 @@ pub async fn mode_arbiter_task() {
                 }
             }
             Mode::CoolDown => {
-                match select(
+                match select3(
                     MODE_CMD.wait(),
                     crate::hardware::Hardware::wait_shutdown(),
+                    EMERGENCY_SHUTDOWN.wait(),
                 )
                 .await
                 {
-                    Either::First(c) => {
+                    Either3::First(c) => {
                         MODE_CMD.reset();
                         c
                     }
-                    Either::Second(_) => {
+                    Either3::Third(reason) => {
+                        reason.log();
+                        ptt_front = false;
+                        ptt_rear = false;
+                        ptt_cat = false;
+                        ptt_mic = false;
+                        tone_held = false;
+                        vox_active = false;
+                        cw_key_active = false;
+                        ModeCommand::SetRx
+                    }
+                    Either3::Second(_) => {
                         common::log_info!(mod: "Mode", "Shutdown done - StandBy");
                         ModeCommand::SetRx
                     }
                 }
             }
-            _ => {
-                let c = MODE_CMD.wait().await;
-                MODE_CMD.reset();
-                c
-            }
+            _ => match select(MODE_CMD.wait(), EMERGENCY_SHUTDOWN.wait()).await {
+                Either::First(c) => {
+                    MODE_CMD.reset();
+                    c
+                }
+                Either::Second(reason) => {
+                    reason.log();
+                    ptt_front = false;
+                    ptt_rear = false;
+                    ptt_cat = false;
+                    ptt_mic = false;
+                    tone_held = false;
+                    vox_active = false;
+                    cw_key_active = false;
+                    ModeCommand::SetRx
+                }
+            },
         };
 
         match cmd {

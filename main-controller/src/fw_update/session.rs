@@ -1,7 +1,6 @@
 pub const BANK_SIZE: u32 = 1024 * 1024;
 pub const ERASE_SIZE: u32 = 8192;
 pub const IMAGE_META_OFFSET: u32 = 0x000F_DF00;
-pub const IMAGE_META_MAGIC: u32 = 0x4657_4831;
 pub const WRITE_SIZE: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
