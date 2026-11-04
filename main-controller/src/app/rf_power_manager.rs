@@ -197,6 +197,11 @@ impl RfPowerManager {
                 self.coupler_at = None;
                 self.coupler_faulted = false;
                 self.drive = Self::idle_drive();
+                self.publish_amp(Self::supply_for_amp(
+                    self.contract.power_mw,
+                    self.telem.vbus_power_mw,
+                    self.telem.pa_power_mw,
+                ));
             } else {
                 self.tx_since = None;
                 self.coupler_at = None;
@@ -217,12 +222,7 @@ impl RfPowerManager {
             TX_DRIVE.sender().send(self.drive);
             return Ok(());
         }
-        let amp_on = Self::supply_for_amp(
-            self.contract.power_mw,
-            self.telem.vbus_power_mw,
-            self.telem.pa_power_mw,
-        );
-        self.publish_amp(amp_on);
+        let amp_on = self.amp_on;
         let coupler_ok = match self.coupler_at {
             Some(t) => t.elapsed().as_millis() < 500,
             None => self.tx_since.is_some_and(|t| t.elapsed().as_millis() < 500),
@@ -231,7 +231,6 @@ impl RfPowerManager {
             self.coupler_faulted = true;
             common::log_error!(mod: "RfPwr", "coupler missing");
         }
-        let prev = self.drive;
         self.drive = if self.coupler_at.is_none() {
             Self::idle_drive()
         } else {
@@ -249,20 +248,6 @@ impl RfPowerManager {
                 amp_on,
             )
         };
-        if self.drive != prev {
-            let ms = self.tx_since.map(|t| t.elapsed().as_millis() as u32).unwrap_or(0);
-            let fw = (self.coupler.forward_w * 1000.0) as u32;
-            common::log_warn!(
-                mod: "RfPwr",
-                "t{} i{} u{} d{} f{} a{}",
-                ms,
-                self.drive.if_cp,
-                self.drive.urc_on as u8,
-                self.drive.driver_mv,
-                fw,
-                self.amp_on as u8
-            );
-        }
         TX_DRIVE.sender().send(self.drive);
         Ok(())
     }

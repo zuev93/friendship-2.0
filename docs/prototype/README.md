@@ -12,7 +12,7 @@ Status: `blocked` needs a part or a fix before the check can pass. `open` can be
 | Crystal filter | enabled | complete | Levels are too low. Il ~ -2.5db |
 | BPF / HPF | enabled | blocked | [bpf.md](bpf.md). Missing `SN74CBTLV3253DGVR`. HPF is working but 3 top bands are flaky. BPF are not tested nor tuned. Firmware must be updated with real cuttof frequencies. |
 | LPF | enabled | open | [lpf.md](lpf.md). IL −1.4 dB. 160/80 2nd harmonic is −6…−10 dB. SWR zeros 496/489. |
-| HF PA | enabled | unknown | LPF is measured. See [lpf.md](lpf.md) before keying. |
+| HF PA | enabled | blocked | [hf-amp.md](hf-amp.md). Driver burned, replace it. Logic ran. Power not measured. |
 | IF amplifier | disabled | unknown | same. Two AD8367. |
 | Audio panel | enabled | blocked | [audio-panel.md](audio-panel.md). +5 V bad, CS4272 silent on I2C. |
 | Front panel | separate firmware | open | [front-panel.md](front-panel.md). Checked except WM8940. No +8 V for the hand mic. |

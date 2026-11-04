@@ -331,8 +331,6 @@ async fn write_text_response(
         cdc.write_packet(b"\r\n").await
     } else if cmd == b"stats" {
         write_stats(cdc).await
-    } else if cmd == b"tasks" {
-        write_tasks(cdc).await
     } else if cmd == b"vol" || cmd.starts_with(b"vol ") {
         write_vol(cdc, cmd).await
     } else if cmd == b"pwr" || cmd.starts_with(b"pwr ") {
@@ -693,71 +691,6 @@ async fn write_fwinfo(
     let len = write_u32_line(&mut line, b"swap: ", swap);
     cdc.write_packet(&line[..len]).await?;
     cdc.write_packet(b"targets: main,front\r\n").await
-}
-
-async fn write_tasks(
-    cdc: &mut CdcAcmClass<'static, UsbDriver>,
-) -> Result<(), embassy_usb::driver::EndpointError> {
-    #[cfg(target_os = "none")]
-    {
-        use crate::runtime_stats::{self, CPU_MHZ};
-        let _ = runtime_stats::take_top_tasks(8);
-        embassy_time::Timer::after_millis(1000).await;
-        let sample = runtime_stats::take_top_tasks(8);
-        let wall = 1_000_000u64 * CPU_MHZ as u64;
-        let busy = if wall > 0 {
-            (sample.busy_cycles as u64 * 100) / wall
-        } else {
-            0
-        };
-        let mut line = [0u8; 64];
-        let len = write_u32_line(&mut line, b"cpu%: ", busy as u32);
-        cdc.write_packet(&line[..len]).await?;
-        for entry in sample.top.iter() {
-            let pct = if wall > 0 {
-                (entry.cycles as u64 * 100) / wall
-            } else {
-                0
-            };
-            let ms = entry.cycles / CPU_MHZ / 1000;
-            let name = entry.task.name().as_bytes();
-            let mut pos = 0;
-            let n = name.len().min(16);
-            line[pos..pos + n].copy_from_slice(&name[..n]);
-            pos += n;
-            line[pos] = b' ';
-            pos += 1;
-            pos = write_u32_into_line(&mut line, pos, pct as u32);
-            line[pos] = b'%';
-            pos += 1;
-            line[pos] = b' ';
-            pos += 1;
-            pos = write_u32_into_line(&mut line, pos, ms);
-            line[pos] = b'm';
-            pos += 1;
-            line[pos] = b's';
-            pos += 1;
-            line[pos] = b'\r';
-            pos += 1;
-            line[pos] = b'\n';
-            pos += 1;
-            cdc.write_packet(&line[..pos]).await?;
-        }
-        return Ok(());
-    }
-    #[cfg(not(target_os = "none"))]
-    {
-        let _ = cdc;
-        Ok(())
-    }
-}
-
-fn write_u32_into_line(buf: &mut [u8], pos: usize, val: u32) -> usize {
-    let mut tmp = [0u8; 16];
-    let n = write_u32_line(&mut tmp, b"", val);
-    let n = n.min(buf.len() - pos);
-    buf[pos..pos + n].copy_from_slice(&tmp[..n]);
-    pos + n
 }
 
 async fn write_stats(
