@@ -9,9 +9,7 @@ use embassy_stm32::peripherals::{
     self as stm_peripherals, GPDMA1_CH6, GPDMA1_CH7, IWDG, PB13, PB14, RTC as RTC_PERI, TIM4, UCPD1,
 };
 use embassy_stm32::rtc::{Rtc, RtcConfig, RtcTimeProvider};
-use embassy_stm32::spi::{
-    self, CkPin as I2sCkPin, I2sSdPin, MckPin as I2sMckPin, TxDma, WsPin as I2sWsPin,
-};
+use embassy_stm32::spi::{self, CkPin, I2sSdPin, MckPin, TxDma, WsPin};
 use embassy_stm32::timer::{Ch1, TimerPin};
 use embassy_stm32::{dma, usb};
 use embassy_stm32::{interrupt, Peri};
@@ -57,10 +55,14 @@ impl ControlBoard {
 
     pub async fn new<
         T1: i2c::Instance,
-        T2: spi::Instance,
-        D1: TxDma<T2>,
         D2: I2cTxDma<T1>,
         D3: I2cRxDma<T1>,
+        SpkT: spi::Instance + Send,
+        SpkSd: I2sSdPin<SpkT> + Send,
+        SpkWs: WsPin<SpkT> + Send,
+        SpkCk: CkPin<SpkT> + Send,
+        SpkMck: MckPin<SpkT> + Send,
+        SpkD: TxDma<SpkT> + Send,
     >(
         usb_spawner: Spawner,
         i2c_map: ControlBoardI2cMap,
@@ -73,16 +75,17 @@ impl ControlBoard {
         dma_rx: Peri<'static, D3>,
         irqs: impl interrupt::typelevel::Binding<T1::EventInterrupt, EventInterruptHandler<T1>>
             + interrupt::typelevel::Binding<T1::ErrorInterrupt, ErrorInterruptHandler<T1>>
-            + interrupt::typelevel::Binding<D1::Interrupt, dma::InterruptHandler<D1>>
             + interrupt::typelevel::Binding<D2::Interrupt, dma::InterruptHandler<D2>>
             + interrupt::typelevel::Binding<D3::Interrupt, dma::InterruptHandler<D3>>
+            + interrupt::typelevel::Binding<SpkD::Interrupt, dma::InterruptHandler<SpkD>>
+            + Send
             + 'static,
-        spi_peri: Peri<'static, T2>,
-        spi_txsd: Peri<'static, impl I2sSdPin<T2>>,
-        spi_ws: Peri<'static, impl I2sWsPin<T2>>,
-        spi_ck: Peri<'static, impl I2sCkPin<T2>>,
-        spi_mck: Peri<'static, impl I2sMckPin<T2>>,
-        spi_txdma: Peri<'static, D1>,
+        speaker_spi: Peri<'static, SpkT>,
+        speaker_sd: Peri<'static, SpkSd>,
+        speaker_ws: Peri<'static, SpkWs>,
+        speaker_ck: Peri<'static, SpkCk>,
+        speaker_mck: Peri<'static, SpkMck>,
+        speaker_dma: Peri<'static, SpkD>,
         ucpd_peri: Peri<'static, UCPD1>,
         ucpd_cc1: Peri<'static, PB13>,
         ucpd_cc2: Peri<'static, PB14>,
@@ -134,7 +137,15 @@ impl ControlBoard {
         let usb = Usb::new(usb_peri, usb_dp, usb_dm, usb_irqs);
         usb.spawn_tasks(usb_spawner);
 
-        let audio = ControlBoardAudio::new(spi_peri, spi_txsd, spi_ws, spi_ck, spi_mck, spi_txdma, irqs);
+        let audio = ControlBoardAudio::new(
+            speaker_spi,
+            speaker_sd,
+            speaker_ws,
+            speaker_ck,
+            speaker_mck,
+            speaker_dma,
+            irqs,
+        );
         let fan = Fan::new(fan_tim, fan_pin);
         let back_panel = BackPanel::new(dit_pin, dah_pin, ptt_pin);
         let watchdog = Watchdog::new(iwdg_peri);

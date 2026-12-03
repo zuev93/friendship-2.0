@@ -98,7 +98,10 @@ pub fn is_active() -> bool {
 }
 
 pub fn poll_error_chime() {
-    if common::log::ERROR_CHIME.try_take().is_some() {
+    // An error chime never cuts a clip short: the startup melody coincides
+    // with the init errors of a degraded board and would otherwise be
+    // replaced by the ding.
+    if common::log::ERROR_CHIME.try_take().is_some() && !sound_busy() {
         request_ding();
     }
 }
@@ -177,6 +180,9 @@ impl SamplePlayer {
     }
 
     fn poll_requests(&mut self, resolve: impl Fn(SoundId) -> Option<&'static PcmClip>) {
+        if !sink_live() {
+            return;
+        }
         if let Some(id) = take_pending() {
             if let Some(clip) = resolve(id) {
                 self.play(clip);

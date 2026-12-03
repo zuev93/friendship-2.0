@@ -2,7 +2,9 @@ use std::cell::RefCell;
 
 use embassy_sync::blocking_mutex::Mutex;
 
+use druzhba_main_controller::app::sample_player::{self, SoundId};
 use druzhba_main_controller::app::types::Mode;
+use druzhba_main_controller::consts::AUDIO_BUFFER_SIZE;
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::tone_module::ToneModule;
 
@@ -79,6 +81,86 @@ fn tone_button_overrides_warmup_for_stable_test_tone() {
             "tone_button should force 1kHz, got {f}"
         );
     }
+}
+
+fn buffer_has_audible(buf: &[u16; AUDIO_BUFFER_SIZE]) -> bool {
+    buf.iter().any(|&s| s != 32768)
+}
+
+#[test]
+fn startup_stays_silent_until_sink_live_then_plays() {
+    sample_player::cancel();
+    sample_player::set_sink_live(false);
+
+    sample_player::request(SoundId::Startup);
+    assert!(
+        sample_player::stream_keepalive(),
+        "Startup request must arm keepalive so I2S can start"
+    );
+
+    let mut out = [32768u16; AUDIO_BUFFER_SIZE];
+    for _ in 0..8 {
+        out.fill(0);
+        let active = sample_player::drive(&mut out);
+        assert!(
+            !active,
+            "Startup must not claim an active audible clip while sink_live is false"
+        );
+        assert!(
+            !sample_player::is_active(),
+            "clip must not start before sink_live"
+        );
+        assert!(
+            out.iter().all(|&s| s == 0),
+            "drive must not write Startup PCM while sink_live is false"
+        );
+    }
+
+    sample_player::set_sink_live(true);
+
+    let mut heard = false;
+    for _ in 0..32 {
+        out.fill(32768);
+        let active = sample_player::drive(&mut out);
+        assert!(active, "Startup must drive after sink_live");
+        assert!(sample_player::is_active() || buffer_has_audible(&out));
+        if buffer_has_audible(&out) {
+            heard = true;
+            break;
+        }
+    }
+    assert!(
+        heard,
+        "Startup must produce audible samples once sink_live is true"
+    );
+
+    sample_player::cancel();
+    sample_player::set_sink_live(false);
+}
+
+#[test]
+fn cancel_clears_pending_startup_before_sink_live() {
+    sample_player::cancel();
+    sample_player::set_sink_live(false);
+    sample_player::request(SoundId::Startup);
+    assert!(sample_player::stream_keepalive());
+
+    sample_player::cancel();
+    assert!(
+        !sample_player::stream_keepalive(),
+        "cancel must drop Startup keepalive while sink is still false"
+    );
+    assert!(!sample_player::is_active());
+
+    let mut out = [0u16; AUDIO_BUFFER_SIZE];
+    sample_player::set_sink_live(true);
+    assert!(!sample_player::drive(&mut out));
+    assert!(
+        out.iter().all(|&s| s == 0),
+        "cancelled Startup must not write PCM after sink becomes live"
+    );
+
+    sample_player::set_sink_live(false);
 }
 
 

@@ -64,8 +64,7 @@ pub enum TaskId {
     IfAmplifier,
     RssiRead,
 
-    AudioPanelSaiRx,
-    AudioPanelSaiTx,
+    AudioPanelSai,
     AudioPanel,
 
     Bpf,
@@ -165,8 +164,7 @@ impl TaskId {
             TaskId::NbActivity => "NbAct",
             TaskId::IfAmplifier => "IfAmp",
             TaskId::RssiRead => "Rssi",
-            TaskId::AudioPanelSaiRx => "ApSaiRx",
-            TaskId::AudioPanelSaiTx => "ApSaiTx",
+            TaskId::AudioPanelSai => "ApSai",
             TaskId::AudioPanel => "ApCtrl",
             TaskId::Bpf => "Bpf",
             TaskId::Lpf => "Lpf",

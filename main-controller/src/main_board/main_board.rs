@@ -47,8 +47,13 @@ impl MainBoard {
         T1: i2c::Instance,
         D1: TxDma<T1>,
         D2: RxDma<T1>,
-        SaiDmaA: Dma<stm_peripherals::SAI2, sai::A>,
-        SaiDmaB: Dma<stm_peripherals::SAI2, sai::B>,
+        SaiSck: SckPin<stm_peripherals::SAI2, sai::B> + Send,
+        SaiSdA: SdPin<stm_peripherals::SAI2, sai::A> + Send,
+        SaiSdB: SdPin<stm_peripherals::SAI2, sai::B> + Send,
+        SaiFs: FsPin<stm_peripherals::SAI2, sai::B> + Send,
+        SaiMclk: MclkPin<stm_peripherals::SAI2, sai::B> + Send,
+        SaiDmaA: Dma<stm_peripherals::SAI2, sai::A> + Send,
+        SaiDmaB: Dma<stm_peripherals::SAI2, sai::B> + Send,
     >(
         main_i2c_map: MainI2cMap,
         irqs: impl interrupt::typelevel::Binding<T1::EventInterrupt, EventInterruptHandler<T1>>
@@ -57,6 +62,7 @@ impl MainBoard {
             + Binding<D2::Interrupt, InterruptHandler<D2>>
             + Binding<SaiDmaA::Interrupt, InterruptHandler<SaiDmaA>>
             + Binding<SaiDmaB::Interrupt, InterruptHandler<SaiDmaB>>
+            + Send
             + 'static,
         i2c_periph: Peri<'static, T1>,
         sda: Peri<'static, impl SdaPin<T1>>,
@@ -64,11 +70,11 @@ impl MainBoard {
         i2c_txdma: Peri<'static, D1>,
         i2c_rxdma: Peri<'static, D2>,
         sai_peri: Peri<'static, stm_peripherals::SAI2>,
-        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI2, sai::B>>,
-        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::A>>,
-        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI2, sai::B>>,
-        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI2, sai::B>>,
-        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI2, sai::B>>,
+        sai_sck: Peri<'static, SaiSck>,
+        sai_sd_a: Peri<'static, SaiSdA>,
+        sai_sd_b: Peri<'static, SaiSdB>,
+        sai_fs: Peri<'static, SaiFs>,
+        sai_mclk: Peri<'static, SaiMclk>,
         sai_dma_a: Peri<'static, SaiDmaA>,
         sai_dma_b: Peri<'static, SaiDmaB>,
     ) -> Self {
@@ -78,7 +84,6 @@ impl MainBoard {
             Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
         > = StaticCell::new();
         let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
-        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
 
         Self {
             mixer: Mixer::new(main_i2c_map.si5351, i2c_mutex),
@@ -96,8 +101,7 @@ impl MainBoard {
                 i2c_mutex,
                 main_i2c_map.audio_cs4272,
                 main_i2c_map.audio_panel_tca9537,
-                sai_a,
-                sai_b,
+                sai_peri,
                 sai_sck,
                 sai_sd_a,
                 sai_sd_b,

@@ -106,3 +106,4 @@ pub mod control_board;
 pub mod peripherals;
 pub mod main_board;
 pub mod runtime_stats;
+pub mod static_zst;

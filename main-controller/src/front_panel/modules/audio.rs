@@ -2,67 +2,117 @@ use common::protocol_types::Wm8940Command;
 use embassy_stm32::interrupt::typelevel::Binding;
 use embassy_stm32::peripherals as stm_peripherals;
 use embassy_stm32::sai::{
-    self, Dma, FsPin, MasterClockDivider, MclkPin, Sai, SckPin, SdPin, SubBlockInstance, TxRx,
+    self, Dma, FsPin, MasterClockDivider, MclkPin, Sai, SckPin, SdPin, TxRx,
 };
 use embassy_stm32::Peri;
-use static_cell::StaticCell;
+use static_cell::ConstStaticCell;
 
 use crate::app::events::{MICROPHONE, MODE, VOLUME};
 use crate::app::types::{Microphone, Mode, Volume};
 use crate::consts::AUDIO_BUFFER_SIZE;
+use crate::static_zst::leak_zst;
 use crate::front_panel::types::ControlBusType;
 
 pub const FP_SAI_STEREO_WORDS: usize = AUDIO_BUFFER_SIZE * 2;
 pub const FP_SAI_DMA_WORDS: usize = FP_SAI_STEREO_WORDS * 2;
 
-static TX_BUFFER: StaticCell<[u16; FP_SAI_DMA_WORDS]> = StaticCell::new();
-static RX_BUFFER: StaticCell<[u16; FP_SAI_DMA_WORDS]> = StaticCell::new();
-static SAI_TX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
-static SAI_RX: StaticCell<Sai<'static, stm_peripherals::SAI1, u16>> = StaticCell::new();
+static TX_BUFFER: ConstStaticCell<[u16; FP_SAI_DMA_WORDS]> =
+    ConstStaticCell::new([0u16; FP_SAI_DMA_WORDS]);
+static RX_BUFFER: ConstStaticCell<[u16; FP_SAI_DMA_WORDS]> =
+    ConstStaticCell::new([0u16; FP_SAI_DMA_WORDS]);
 
-#[derive(Debug, defmt::Format)]
-pub enum AudioError {
-    Codec,
+pub type FrontSai<'a> = Sai<'a, stm_peripherals::SAI1, u16>;
+
+/// The SAI link to the front-panel codec, opened only while a stream runs.
+///
+/// The front codec rail is off in StandBy and any driven line back-feeds it,
+/// so the link is not kept alive across StandBy: dropping both halves
+/// disables the sub-blocks, stops their DMA and hands every pin back as
+/// disconnected, and `open` configures everything again for the next stream.
+pub trait FrontSaiBus: Send {
+    /// Returns (TX master on sub-block A, RX synchronous on sub-block B).
+    fn open<'a>(
+        &'a mut self,
+        tx_buf: &'a mut [u16],
+        rx_buf: &'a mut [u16],
+    ) -> (FrontSai<'a>, FrontSai<'a>);
 }
 
-#[druzhba_macros::module(error = AudioError)]
-pub struct FrontPanelAudio {
-    control_bus: ControlBusType,
-    sai_tx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
-    sai_rx: Option<&'static mut Sai<'static, stm_peripherals::SAI1, u16>>,
-    codec_ready: bool,
-
-    #[dep(MODE)]
-    mode: Mode,
-
-    #[dep(MICROPHONE)]
-    microphone: Microphone,
-
-    #[dep(VOLUME)]
-    volume: Volume,
+/// Owns SAI1, its pins and both DMA channels for `FrontSaiBus`.
+pub struct FrontSaiLink<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq>
+where
+    Sck: SckPin<stm_peripherals::SAI1, sai::A>,
+    SdA: SdPin<stm_peripherals::SAI1, sai::A>,
+    SdB: SdPin<stm_peripherals::SAI1, sai::B>,
+    Fs: FsPin<stm_peripherals::SAI1, sai::A>,
+    Mclk: MclkPin<stm_peripherals::SAI1, sai::A>,
+    DA: Dma<stm_peripherals::SAI1, sai::A>,
+    DB: Dma<stm_peripherals::SAI1, sai::B>,
+{
+    sai: Peri<'static, stm_peripherals::SAI1>,
+    sck: Peri<'static, Sck>,
+    sd_a: Peri<'static, SdA>,
+    sd_b: Peri<'static, SdB>,
+    fs: Peri<'static, Fs>,
+    mclk: Peri<'static, Mclk>,
+    dma_a: Peri<'static, DA>,
+    dma_b: Peri<'static, DB>,
+    irq: Irq,
 }
 
-impl FrontPanelAudio {
-    pub fn new<
-        S1: SubBlockInstance,
-        S2: SubBlockInstance,
-        D1: Dma<stm_peripherals::SAI1, S1>,
-        D2: Dma<stm_peripherals::SAI1, S2>,
-    >(
-        control_bus: ControlBusType,
-        sub_block_b: sai::SubBlock<'static, stm_peripherals::SAI1, S2>,
-        sub_block_a: sai::SubBlock<'static, stm_peripherals::SAI1, S1>,
-        sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, S1>>,
-        sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, S2>>,
-        sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, S1>>,
-        fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, S1>>,
-        mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, S1>>,
-        dma_b: Peri<'static, D2>,
-        dma_a: Peri<'static, D1>,
-        irqs: impl Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
-            + Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
-            + 'static,
+impl<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq> FrontSaiLink<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq>
+where
+    Sck: SckPin<stm_peripherals::SAI1, sai::A>,
+    SdA: SdPin<stm_peripherals::SAI1, sai::A>,
+    SdB: SdPin<stm_peripherals::SAI1, sai::B>,
+    Fs: FsPin<stm_peripherals::SAI1, sai::A>,
+    Mclk: MclkPin<stm_peripherals::SAI1, sai::A>,
+    DA: Dma<stm_peripherals::SAI1, sai::A>,
+    DB: Dma<stm_peripherals::SAI1, sai::B>,
+    Irq: Binding<DA::Interrupt, embassy_stm32::dma::InterruptHandler<DA>>
+        + Binding<DB::Interrupt, embassy_stm32::dma::InterruptHandler<DB>>
+        + Copy
+        + Send
+        + 'static,
+{
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        sai: Peri<'static, stm_peripherals::SAI1>,
+        sck: Peri<'static, Sck>,
+        sd_a: Peri<'static, SdA>,
+        sd_b: Peri<'static, SdB>,
+        fs: Peri<'static, Fs>,
+        mclk: Peri<'static, Mclk>,
+        dma_a: Peri<'static, DA>,
+        dma_b: Peri<'static, DB>,
+        irq: Irq,
     ) -> Self {
+        Self { sai, sck, sd_a, sd_b, fs, mclk, dma_a, dma_b, irq }
+    }
+}
+
+impl<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq> FrontSaiBus
+    for FrontSaiLink<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq>
+where
+    Sck: SckPin<stm_peripherals::SAI1, sai::A>,
+    SdA: SdPin<stm_peripherals::SAI1, sai::A>,
+    SdB: SdPin<stm_peripherals::SAI1, sai::B>,
+    Fs: FsPin<stm_peripherals::SAI1, sai::A>,
+    Mclk: MclkPin<stm_peripherals::SAI1, sai::A>,
+    DA: Dma<stm_peripherals::SAI1, sai::A>,
+    DB: Dma<stm_peripherals::SAI1, sai::B>,
+    Irq: Binding<DA::Interrupt, embassy_stm32::dma::InterruptHandler<DA>>
+        + Binding<DB::Interrupt, embassy_stm32::dma::InterruptHandler<DB>>
+        + Copy
+        + Send
+        + 'static,
+    Self: Send,
+{
+    fn open<'a>(
+        &'a mut self,
+        tx_buf: &'a mut [u16],
+        rx_buf: &'a mut [u16],
+    ) -> (FrontSai<'a>, FrontSai<'a>) {
         let mut tx_config = sai::Config::new();
         tx_config.mode = sai::Mode::Master;
         tx_config.tx_rx = TxRx::Transmitter;
@@ -103,34 +153,105 @@ impl FrontPanelAudio {
         rx_config.master_clock_divider = MasterClockDivider::Div5;
         rx_config.nodiv = false;
 
-        let tx_buffer = TX_BUFFER.init([0u16; FP_SAI_DMA_WORDS]);
-        let rx_buffer = RX_BUFFER.init([0u16; FP_SAI_DMA_WORDS]);
-
-        let sai_tx = Sai::new_asynchronous_with_mclk(
-            sub_block_a,
-            sck,
-            sd_a,
-            fs,
-            mclk,
-            dma_a,
-            tx_buffer,
-            irqs,
+        let (sub_a, sub_b) = sai::split_subblocks(self.sai.reborrow());
+        let tx = Sai::new_asynchronous_with_mclk(
+            sub_a,
+            self.sck.reborrow(),
+            self.sd_a.reborrow(),
+            self.fs.reborrow(),
+            self.mclk.reborrow(),
+            self.dma_a.reborrow(),
+            tx_buf,
+            self.irq,
             tx_config,
         );
-        let sai_rx = Sai::new_synchronous(sub_block_b, sd_b, dma_b, rx_buffer, irqs, rx_config);
+        let rx = Sai::new_synchronous(
+            sub_b,
+            self.sd_b.reborrow(),
+            self.dma_b.reborrow(),
+            rx_buf,
+            self.irq,
+            rx_config,
+        );
+        (tx, rx)
+    }
+}
 
-        let sai_tx = SAI_TX.init(sai_tx);
-        let sai_rx = SAI_RX.init(sai_rx);
+#[derive(Debug, defmt::Format)]
+pub enum AudioError {
+    Codec,
+}
 
+#[druzhba_macros::module(error = AudioError)]
+pub struct FrontPanelAudio {
+    control_bus: ControlBusType,
+    bus: Option<&'static mut dyn FrontSaiBus>,
+    codec_ready: bool,
+
+    #[dep(MODE)]
+    mode: Mode,
+
+    #[dep(MICROPHONE)]
+    microphone: Microphone,
+
+    #[dep(VOLUME)]
+    volume: Volume,
+}
+
+impl FrontPanelAudio {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new<Sck, SdA, SdB, Fs, Mclk, DA, DB, Irq>(
+        control_bus: ControlBusType,
+        sai: Peri<'static, stm_peripherals::SAI1>,
+        sck: Peri<'static, Sck>,
+        sd_a: Peri<'static, SdA>,
+        sd_b: Peri<'static, SdB>,
+        fs: Peri<'static, Fs>,
+        mclk: Peri<'static, Mclk>,
+        dma_a: Peri<'static, DA>,
+        dma_b: Peri<'static, DB>,
+        irq: Irq,
+    ) -> Self
+    where
+    Sck: SckPin<stm_peripherals::SAI1, sai::A> + Send,
+    SdA: SdPin<stm_peripherals::SAI1, sai::A> + Send,
+    SdB: SdPin<stm_peripherals::SAI1, sai::B> + Send,
+    Fs: FsPin<stm_peripherals::SAI1, sai::A> + Send,
+    Mclk: MclkPin<stm_peripherals::SAI1, sai::A> + Send,
+    DA: Dma<stm_peripherals::SAI1, sai::A> + Send,
+    DB: Dma<stm_peripherals::SAI1, sai::B> + Send,
+    Irq: Binding<DA::Interrupt, embassy_stm32::dma::InterruptHandler<DA>>
+        + Binding<DB::Interrupt, embassy_stm32::dma::InterruptHandler<DB>>
+        + Copy
+        + Send
+        + 'static,
+    {
+        let bus = leak_zst(FrontSaiLink::new(
+            sai, sck, sd_a, sd_b, fs, mclk, dma_a, dma_b, irq,
+        ));
         Self {
             control_bus,
-            sai_tx: Some(sai_tx),
-            sai_rx: Some(sai_rx),
+            bus: Some(bus),
             codec_ready: false,
             mode: Mode::StandBy,
             microphone: Microphone::new(300),
             volume: Volume::new(500),
         }
+    }
+
+    /// Hands the SAI link to the task that opens and closes it.
+    pub fn take_bus(&mut self) -> Option<&'static mut dyn FrontSaiBus> {
+        self.bus.take()
+    }
+
+    /// The link runs from WarmUp through Rx/Tx and closes on CoolDown, as the
+    /// displays do: the front codec is not needed for the shutdown melody.
+    pub fn stream_enabled(&self) -> bool {
+        Self::mode_needs_link(self.mode)
+    }
+
+    fn mode_needs_link(mode: Mode) -> bool {
+        matches!(mode, Mode::WarmUp | Mode::Rx | Mode::Tx)
     }
 
     fn codec_cmd(&self) -> Wm8940Command {
@@ -139,7 +260,7 @@ impl FrontPanelAudio {
         Wm8940Command {
             mic_gain,
             dac_volume,
-            enable: true,
+            enable: self.stream_enabled(),
         }
     }
 
@@ -153,17 +274,6 @@ impl FrontPanelAudio {
             .map_err(|_| AudioError::Codec)
     }
 
-    pub fn split_sai(
-        &mut self,
-    ) -> (
-        &'static mut Sai<'static, stm_peripherals::SAI1, u16>,
-        &'static mut Sai<'static, stm_peripherals::SAI1, u16>,
-    ) {
-        let tx = self.sai_tx.take().expect("SAI TX already split");
-        let rx = self.sai_rx.take().expect("SAI RX already split");
-        (tx, rx)
-    }
-
     pub async fn push_codec_config(&self) -> Result<(), AudioError> {
         self.update_codec().await
     }
@@ -175,14 +285,12 @@ impl FrontPanelAudio {
     async fn update(&mut self, change: FrontPanelAudioDepChange) -> Result<(), AudioError> {
         match change {
             FrontPanelAudioDepChange::mode { to, .. } => {
-                if matches!(
-                    to,
-                    Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
-                ) {
+                if Self::mode_needs_link(to) {
                     self.update_codec().await?;
                     self.codec_ready = true;
                 } else {
                     self.codec_ready = false;
+                    self.update_codec().await?;
                 }
                 Ok(())
             }
@@ -202,9 +310,13 @@ impl FrontPanelAudio {
         mutex: &'static embassy_sync::mutex::Mutex<common::PlatformMutex, Self>,
         spawner: embassy_executor::SendSpawner,
     ) {
-        spawner.spawn(
-            crate::front_panel::tasks::audio_tasks::front_panel_audio_sai_bootstrap(mutex, spawner)
-                .unwrap(),
-        );
+        match crate::front_panel::tasks::audio_tasks::front_panel_audio_sai_task(
+            mutex,
+            TX_BUFFER.take(),
+            RX_BUFFER.take(),
+        ) {
+            Ok(token) => spawner.spawn(token),
+            Err(_) => common::log_error!(mod: "FpAudio", "spawn SAI task failed"),
+        }
     }
 }

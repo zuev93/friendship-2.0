@@ -44,8 +44,13 @@ impl FrontPanel {
         T: spi::Instance,
         D1: TxDma<T>,
         D2: RxDma<T>,
-        SaiDma1: Dma<stm_peripherals::SAI1, sai::A>,
-        SaiDma2: Dma<stm_peripherals::SAI1, sai::B>,
+        Sck: SckPin<stm_peripherals::SAI1, sai::A> + Send,
+        SdA: SdPin<stm_peripherals::SAI1, sai::A> + Send,
+        SdB: SdPin<stm_peripherals::SAI1, sai::B> + Send,
+        Fs: FsPin<stm_peripherals::SAI1, sai::A> + Send,
+        Mclk: MclkPin<stm_peripherals::SAI1, sai::A> + Send,
+        DA: Dma<stm_peripherals::SAI1, sai::A> + Send,
+        DB: Dma<stm_peripherals::SAI1, sai::B> + Send,
     >(
         spawner: SendSpawner,
         spi_bus: Peri<'static, T>,
@@ -62,17 +67,18 @@ impl FrontPanel {
                 exti::InterruptHandler<<P::ExtiChannel as Channel>::IRQ>,
             > + Binding<D1::Interrupt, embassy_stm32::dma::InterruptHandler<D1>>
             + Binding<D2::Interrupt, embassy_stm32::dma::InterruptHandler<D2>>
-            + Binding<SaiDma1::Interrupt, embassy_stm32::dma::InterruptHandler<SaiDma1>>
-            + Binding<SaiDma2::Interrupt, embassy_stm32::dma::InterruptHandler<SaiDma2>>
+            + Binding<DA::Interrupt, embassy_stm32::dma::InterruptHandler<DA>>
+            + Binding<DB::Interrupt, embassy_stm32::dma::InterruptHandler<DB>>
+            + Send
             + 'static,
-        sai_peri: Peri<'static, stm_peripherals::SAI1>,
-        sai_sck: Peri<'static, impl SckPin<stm_peripherals::SAI1, sai::A>>,
-        sai_sd_a: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::A>>,
-        sai_sd_b: Peri<'static, impl SdPin<stm_peripherals::SAI1, sai::B>>,
-        sai_fs: Peri<'static, impl FsPin<stm_peripherals::SAI1, sai::A>>,
-        sai_mclk: Peri<'static, impl MclkPin<stm_peripherals::SAI1, sai::A>>,
-        sai_dma_a: Peri<'static, SaiDma1>,
-        sai_dma_b: Peri<'static, SaiDma2>,
+        sai: Peri<'static, stm_peripherals::SAI1>,
+        sai_sck: Peri<'static, Sck>,
+        sai_sd_a: Peri<'static, SdA>,
+        sai_sd_b: Peri<'static, SdB>,
+        sai_fs: Peri<'static, Fs>,
+        sai_mclk: Peri<'static, Mclk>,
+        sai_dma_a: Peri<'static, DA>,
+        sai_dma_b: Peri<'static, DB>,
     ) -> Self {
         static SPI_LINK: StaticCell<Mutex<PlatformMutex, ControlBus>> = StaticCell::new();
 
@@ -102,10 +108,8 @@ impl FrontPanel {
 
         FRONT_PANEL_LINK_READY.signal(());
 
-        let (sai_a, sai_b) = sai::split_subblocks(sai_peri);
         let audio = FrontPanelAudio::new(
-            bus, sai_b, sai_a, sai_sck, sai_sd_b, sai_sd_a, sai_fs, sai_mclk, sai_dma_b, sai_dma_a,
-            irqs,
+            bus, sai, sai_sck, sai_sd_a, sai_sd_b, sai_fs, sai_mclk, sai_dma_a, sai_dma_b, irqs,
         );
 
         Self { audio }

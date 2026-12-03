@@ -30,3 +30,16 @@ main-controller/test-output/
 *.bak
 
 .history/
+essences/architecture.md
+essences/capabilities.md
+essences/core.md
+essences/decisions.jsonl
+essences/firmware-system.md
+essences/frontend.md
+essences/handoff-report.md
+essences/map.jsonl
+essences/power-management.md
+essences/product.md
+essences/README.md
+essences/signal-path.md
+essences/usb-system.md
