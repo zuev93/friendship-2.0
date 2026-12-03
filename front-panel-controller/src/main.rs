@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod boot_guard;
 mod constants;
 mod fw_update;
 mod hardware;
@@ -17,6 +18,16 @@ use static_cell::StaticCell;
 
 static INPUT_STATE: StaticCell<InputState> = StaticCell::new();
 
+#[cortex_m_rt::pre_init]
+unsafe fn boot_trial_step() {
+    boot_guard::BootGuard::pre_init_step();
+}
+
+#[cortex_m_rt::exception]
+unsafe fn NonMaskableInt() {
+    boot_guard::BootGuard::on_nmi()
+}
+
 #[export_name = "_defmt_panic"]
 fn defmt_panic() -> ! {
     panic!("defmt panic")
@@ -26,6 +37,8 @@ fn defmt_panic() -> ! {
 async fn main(_spawner: Spawner) {
     druzhba_common::log::init_source(druzhba_common::log::Source::Front);
     druzhba_common::log_info!(mod: "Boot", "HELLO WORLD - STARTING");
+
+    boot_guard::BootGuard::run_at_boot();
 
     let input_state = INPUT_STATE.init(InputState::new());
 

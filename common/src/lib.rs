@@ -63,6 +63,7 @@ mod host_stubs {
 
 pub mod drivers;
 pub mod error;
+pub mod fw_image;
 pub mod log;
 pub mod module;
 pub mod protocol_types;

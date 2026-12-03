@@ -130,6 +130,18 @@ impl Hardware {
         let p = embassy_stm32::init(config);
 
         crate::crash_info::init(p.BKPSRAM);
+        if let Some(l) = crate::crash_info::take_link_failure() {
+            common::log_warn!(
+                mod: "FrontLnk",
+                "last pre-reset: {} #{} @{}s",
+                crate::front_panel::modules::control_bus::site_name(l.site),
+                l.count,
+                l.uptime
+            );
+            let n = l.holder_file.iter().position(|&b| b == 0).unwrap_or(24);
+            let hf = core::str::from_utf8(&l.holder_file[..n]).unwrap_or("?");
+            common::log_warn!(mod: "FrontLnk", "holder {}:{} since {}s", hf, l.holder_line, l.holder_since);
+        }
         if let Some(c) = crate::crash_info::check_and_take() {
             let file_len = c
                 .panic_file

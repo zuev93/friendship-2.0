@@ -27,7 +27,7 @@ pub async fn transmit_led_task(control_bus: ControlBusType) {
         };
 
         let response = {
-            let mut spi = control_bus.lock().await;
+            let mut spi = crate::bus_lock!(control_bus);
             spi.send(&led_cmd).await
         };
 

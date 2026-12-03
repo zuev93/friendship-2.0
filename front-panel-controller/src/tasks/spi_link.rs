@@ -4,7 +4,7 @@ use core::cell::RefCell;
 use druzhba_common::log::Source;
 use druzhba_common::protocol_types::{
     BsodEvent, CrashInfoCommand, FwAbortCommand, FwBeginCommand, FwCommitCommand, FwDataCommand,
-    FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
+    FwInfoQuery, FwInfoResponse, FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
@@ -16,6 +16,7 @@ use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Timer};
 
+use crate::boot_guard::BootGuard;
 use crate::constants::TX_QUEUE_SIZE;
 use crate::fw_update::{self, Session};
 use crate::hardware::SpiLink;
@@ -80,6 +81,8 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
     let mut rx_packet = Packet::new();
     let mut idle_packet = Packet::new();
     idle_packet.set_type(PacketType::Idle);
+    let mut confirmed = false;
+    let mut reset_pending = false;
 
     loop {
         let tx_data = match TX_QUEUE.try_receive() {
@@ -99,11 +102,15 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
             continue;
         }
 
-        let do_reset = handle_rx_packet(&rx_packet, input_state).await;
-        if do_reset {
+        if reset_pending {
             Timer::after(Duration::from_millis(20)).await;
             fw_update::system_reset();
         }
+        if !confirmed && rx_packet.packet_type().is_some_and(|t| t != PacketType::Idle) {
+            BootGuard::confirm();
+            confirmed = true;
+        }
+        reset_pending = handle_rx_packet(&rx_packet, input_state).await;
     }
 }
 
@@ -120,12 +127,25 @@ fn queue_fw_status() {
     let _ = TX_QUEUE.try_send(packet);
 }
 
+fn queue_fw_info() {
+    let state = FW_SESSION.lock(|s| s.borrow().status_bytes().0);
+    let swap = fw_update::banks_swapped() as u8;
+    let version = concat!(env!("CARGO_PKG_VERSION"), "+", env!("FRONT_BUILD_ID"));
+    let mut packet = Packet::new();
+    FwInfoResponse::new(swap, state, version.as_bytes()).serialize(&mut packet);
+    let _ = TX_QUEUE.try_send(packet);
+}
+
 fn kick_erase() {
     FW_ERASE_KICK.signal(());
 }
 
 async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> bool {
     if let Some(cmd) = FwBeginCommand::deserialize(packet) {
+        if FW_SESSION.lock(|s| s.borrow().is_same_begin(cmd.size, cmd.crc32)) {
+            queue_fw_status();
+            return false;
+        }
         FW_SESSION.lock(|s| {
             s.borrow_mut().abort();
             let _ = s.borrow_mut().begin(cmd.size, cmd.crc32);
@@ -159,6 +179,10 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
     if let Some(_cmd) = FwAbortCommand::deserialize(packet) {
         FW_SESSION.lock(|s| s.borrow_mut().abort());
         queue_fw_status();
+        return false;
+    }
+    if FwInfoQuery::deserialize(packet).is_some() {
+        queue_fw_info();
         return false;
     }
     if let Some(_cmd) = FwStatusQuery::deserialize(packet) {

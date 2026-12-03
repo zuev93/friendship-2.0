@@ -86,12 +86,14 @@ impl FrontPanel {
             spi_bus, bus_mosi, bus_miso, bus_sck, bus_dma_tx, bus_dma_rx, bus_cs_pin, irqs,
         );
         let bus = SPI_LINK.init(Mutex::new(control_bus_instance));
-        crate::front_panel::fw_proxy::register_bus(bus);
+        crate::front_panel::fw_proxy::FrontProxy::register_bus(bus);
 
         let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Down, irqs);
         common::log::init_source(common::log::Source::Main);
         crate::log_task::load_and_spawn(spawner, bus).await;
         spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
+        spawner.spawn(crate::front_panel::fw_proxy::front_fw_watchdog_task().unwrap());
+        spawner.spawn(crate::front_panel::fw_proxy::fw_proxy_task().unwrap());
         spawner.spawn(mode_led_task(bus).unwrap());
         spawner.spawn(transmit_led_task(bus).unwrap());
         spawner.spawn(agc_mode_led_task(bus).unwrap());

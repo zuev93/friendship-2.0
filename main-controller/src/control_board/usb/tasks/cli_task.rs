@@ -167,7 +167,7 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
             Ok(FwTarget::Front) => {
                 #[cfg(target_os = "none")]
                 {
-                    match crate::front_panel::fw_proxy::front_begin(size, crc32).await {
+                    match crate::front_panel::fw_proxy::FrontProxy::begin(size, crc32).await {
                         Ok(()) => {
                             session.mark_erased();
                             Response::Ok
@@ -208,11 +208,21 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                     }
                 }
                 Some(FwTarget::Front) => {
+                    let Some(end) = offset.checked_add(data.len() as u32) else {
+                        return Response::Err(FwError::BadOffset.code());
+                    };
                     #[cfg(target_os = "none")]
                     {
-                        match crate::front_panel::fw_proxy::front_data(offset, data).await {
+                        if !crate::front_panel::fw_proxy::FrontProxy::session_open() {
+                            session.abort();
+                            return Response::Err(FwError::BadState.code());
+                        }
+                        if offset < session.next_offset && end == session.next_offset {
+                            return Response::Ok;
+                        }
+                        match crate::front_panel::fw_proxy::FrontProxy::data(offset, data).await {
                             Ok(()) => {
-                                session.mark_front_progress(offset + data.len() as u32);
+                                session.mark_front_progress(end);
                                 Response::Ok
                             }
                             Err(e) => Response::Err(e.code()),
@@ -220,7 +230,7 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                     }
                     #[cfg(not(target_os = "none"))]
                     {
-                        session.mark_front_progress(offset + data.len() as u32);
+                        session.mark_front_progress(end);
                         Response::Ok
                     }
                 }
@@ -260,7 +270,11 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
             Some(FwTarget::Front) => {
                 #[cfg(target_os = "none")]
                 {
-                    match crate::front_panel::fw_proxy::front_commit().await {
+                    if !crate::front_panel::fw_proxy::FrontProxy::session_open() {
+                        session.abort();
+                        return Response::Err(FwError::BadState.code());
+                    }
+                    match crate::front_panel::fw_proxy::FrontProxy::commit().await {
                         Ok(()) => {
                             session.mark_front_ready();
                             Response::Ok
@@ -278,13 +292,18 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
         },
         Command::Abort => {
             #[cfg(target_os = "none")]
-            {
-                if session.target() == Some(FwTarget::Front) {
-                    let _ = crate::front_panel::fw_proxy::front_abort().await;
-                }
-            }
+            let front_err = if session.target() == Some(FwTarget::Front) {
+                crate::front_panel::fw_proxy::FrontProxy::abort().await.err()
+            } else {
+                None
+            };
+            #[cfg(not(target_os = "none"))]
+            let front_err: Option<crate::front_panel::fw_front_error::FrontError> = None;
             session.abort();
-            Response::Ok
+            match front_err {
+                Some(e) => Response::Err(e.code()),
+                None => Response::Ok,
+            }
         }
         Command::Status => {
             let (state, offset, size, error) = session.status_tuple();
@@ -354,6 +373,10 @@ async fn write_text_response(
         cdc.write_packet(b"power: toggle\r\n").await
     } else if cmd == b"fwinfo" {
         write_fwinfo(cdc, session).await
+    } else if cmd == b"frontinfo" {
+        write_frontinfo(cdc).await
+    } else if cmd == b"frontfw" {
+        write_frontfw(cdc).await
     } else if cmd == b"fwtest" {
         write_fwtest(cdc).await
     } else if cmd == b"dfu" {
@@ -368,7 +391,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, mode, power, errors, gain [att|normal|pre], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
+            b"Commands: version, status, stats, mode, power, errors, gain [att|normal|pre], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -691,6 +714,73 @@ async fn write_fwinfo(
     let len = write_u32_line(&mut line, b"swap: ", swap);
     cdc.write_packet(&line[..len]).await?;
     cdc.write_packet(b"targets: main,front\r\n").await
+}
+
+async fn write_frontinfo(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    match crate::front_panel::fw_proxy::FrontProxy::info().await {
+        Ok(info) => {
+            let mut line = [0u8; 64];
+            let prefix = b"front_version: ";
+            let ver = info.version_bytes();
+            line[..prefix.len()].copy_from_slice(prefix);
+            line[prefix.len()..prefix.len() + ver.len()].copy_from_slice(ver);
+            let len = prefix.len() + ver.len();
+            line[len] = b'\r';
+            line[len + 1] = b'\n';
+            cdc.write_packet(&line[..len + 2]).await?;
+            let len = write_u32_line(&mut line, b"front_bank: ", info.swap as u32 + 1);
+            cdc.write_packet(&line[..len]).await?;
+            let len = write_u32_line(&mut line, b"front_swap: ", info.swap as u32);
+            cdc.write_packet(&line[..len]).await?;
+            let state: &[u8] = match info.state {
+                0 => b"front_fw_state: idle\r\n",
+                1 => b"front_fw_state: receiving\r\n",
+                2 => b"front_fw_state: ready\r\n",
+                3 => b"front_fw_state: committing\r\n",
+                4 => b"front_fw_state: error\r\n",
+                5 => b"front_fw_state: erasing\r\n",
+                _ => b"front_fw_state: unknown\r\n",
+            };
+            cdc.write_packet(state).await
+        }
+        Err(_) => cdc.write_packet(b"front_version: unknown\r\n").await,
+    }
+}
+
+async fn write_frontfw(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    let mut line = [0u8; 64];
+    #[cfg(target_os = "none")]
+    {
+        use crate::front_panel::fw_proxy::FrontProxy;
+        let open = if FrontProxy::session_open() { 1 } else { 0 };
+        let len = write_u32_line(&mut line, b"front_open: ", open);
+        cdc.write_packet(&line[..len]).await?;
+        match FrontProxy::status().await {
+            Ok(st) => {
+                let len = write_u32_line(&mut line, b"front_state: ", st.state as u32);
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_line(&mut line, b"front_error: ", st.error as u32);
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_line(&mut line, b"front_offset: ", st.offset);
+                cdc.write_packet(&line[..len]).await?;
+                let len = write_u32_line(&mut line, b"front_size: ", st.size);
+                cdc.write_packet(&line[..len]).await
+            }
+            Err(e) => {
+                let len = write_u32_line(&mut line, b"front_link_error: ", e.code() as u32);
+                cdc.write_packet(&line[..len]).await
+            }
+        }
+    }
+    #[cfg(not(target_os = "none"))]
+    {
+        let len = write_u32_line(&mut line, b"front_open: ", 0);
+        cdc.write_packet(&line[..len]).await
+    }
 }
 
 async fn write_stats(

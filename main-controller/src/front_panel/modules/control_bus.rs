@@ -6,6 +6,51 @@ use embassy_stm32::{
     time::Hertz,
 };
 
+use core::sync::atomic::{AtomicU32, Ordering};
+use embassy_time::{with_timeout, Duration};
+
+const TRANSFER_TIMEOUT_MS: u64 = 200;
+
+/// Where a bounded wait on the front link gave up; each site keeps a counter.
+#[derive(Clone, Copy)]
+pub enum TimeoutSite {
+    SpiTransfer = 0,
+    RxLock = 1,
+    RxLoopCap = 2,
+    ProxyLock = 3,
+    ProxyPoll = 4,
+    SpiError = 5,
+}
+
+const SITE_NAMES: [&str; 6] = [
+    "spi xfer 200ms",
+    "rx lock 2s",
+    "rx loop cap",
+    "proxy lock 2s",
+    "proxy poll",
+    "spi error",
+];
+static TIMEOUTS: [AtomicU32; 6] = [const { AtomicU32::new(0) }; 6];
+
+pub fn site_name(i: u32) -> &'static str {
+    SITE_NAMES.get(i as usize).copied().unwrap_or("?")
+}
+
+/// Count a timeout and put it in the error log (first 8, then every 16th) so the
+/// CLI `errors` verb shows the site and running count.
+pub fn note_timeout(site: TimeoutSite) {
+    let n = TIMEOUTS[site as usize].fetch_add(1, Ordering::Relaxed) + 1;
+    let (hfile, hline, hsince) = HOLDER.lock(|h| h.get());
+    let now = crate::runtime_stats::UPTIME_SECS.load(Ordering::Relaxed);
+    crate::crash_info::write_link_failure(site as u32, n, now, hfile, hline, hsince);
+    if n <= 8 || n % 16 == 0 {
+        common::log_warn!(mod: "FrontLnk", "{} #{}", SITE_NAMES[site as usize], n);
+        if matches!(site, TimeoutSite::RxLock | TimeoutSite::ProxyLock) {
+            common::log_warn!(mod: "FrontLnk", "held by {}:{} since {}s", tail(hfile, 24), hline, hsince);
+        }
+    }
+}
+
 pub struct ControlBus {
     spi: Spi<'static, embassy_stm32::mode::Async, spi::mode::Master>,
     cs: Output<'static>,
@@ -67,20 +112,105 @@ impl ControlBus {
         self.rx_buf = Packet::new();
         self.cs.set_high();
 
-        let result = self
-            .spi
-            .transfer::<u8>(&mut self.rx_buf.data, &self.tx_buf.data)
-            .await;
+        // Dropping a timed-out transfer stops both DMA channels; the next
+        // transfer_inner() clears SPE and re-arms DMA, so the bus recovers.
+        let result = with_timeout(
+            Duration::from_millis(TRANSFER_TIMEOUT_MS),
+            self.spi
+                .transfer::<u8>(&mut self.rx_buf.data, &self.tx_buf.data),
+        )
+        .await;
 
         self.cs.set_low();
 
         match result {
-            Ok(()) => Ok(self.rx_buf),
-            Err(e) => {
-                common::log_error!(mod: "SPI", "bus error");
+            Err(_) => {
+                note_timeout(TimeoutSite::SpiTransfer);
+                Err(())
+            }
+            Ok(Ok(())) => Ok(self.rx_buf),
+            Ok(Err(e)) => {
+                // Counted, not logged per failure: log records of source Main are
+                // forwarded over this same bus by log_task, so logging every error
+                // on a failing link would generate more traffic. note_timeout()
+                // rate-limits its own log line (first 8, then every 16th).
                 let _ = e;
+                note_timeout(TimeoutSite::SpiError);
                 Err(())
             }
         }
     }
+}
+
+// ---- who holds the bus ----------------------------------------------------
+
+type BusMutex = embassy_sync::mutex::Mutex<common::PlatformMutex, ControlBus>;
+
+/// (file, line, uptime secs) of the current bus lock holder; ("", 0, 0) = free.
+static HOLDER: embassy_sync::blocking_mutex::Mutex<
+    embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex,
+    core::cell::Cell<(&'static str, u32, u32)>,
+> = embassy_sync::blocking_mutex::Mutex::new(core::cell::Cell::new(("", 0, 0)));
+
+pub fn tail(s: &str, n: usize) -> &str {
+    &s[s.len().saturating_sub(n)..]
+}
+
+/// Bus guard that records its acquiring call site so a stall can name the holder.
+pub struct BusGuard {
+    inner: embassy_sync::mutex::MutexGuard<'static, common::PlatformMutex, ControlBus>,
+}
+
+impl core::ops::Deref for BusGuard {
+    type Target = ControlBus;
+    fn deref(&self) -> &ControlBus {
+        &self.inner
+    }
+}
+
+impl core::ops::DerefMut for BusGuard {
+    fn deref_mut(&mut self) -> &mut ControlBus {
+        &mut self.inner
+    }
+}
+
+impl Drop for BusGuard {
+    fn drop(&mut self) {
+        HOLDER.lock(|h| h.set(("", 0, 0)));
+    }
+}
+
+fn held(
+    inner: embassy_sync::mutex::MutexGuard<'static, common::PlatformMutex, ControlBus>,
+    file: &'static str,
+    line: u32,
+) -> BusGuard {
+    let now = crate::runtime_stats::UPTIME_SECS.load(Ordering::Relaxed);
+    HOLDER.lock(|h| h.set((file, line, now)));
+    BusGuard { inner }
+}
+
+pub async fn lock_bus(bus: &'static BusMutex, file: &'static str, line: u32) -> BusGuard {
+    held(bus.lock().await, file, line)
+}
+
+/// Bounded variant; None on timeout (the caller notes which site timed out).
+pub async fn lock_bus_timeout(
+    bus: &'static BusMutex,
+    timeout: Duration,
+    file: &'static str,
+    line: u32,
+) -> Option<BusGuard> {
+    with_timeout(timeout, bus.lock())
+        .await
+        .ok()
+        .map(|g| held(g, file, line))
+}
+
+/// `bus_lock!(bus)` = `lock_bus(bus, file!(), line!()).await`
+#[macro_export]
+macro_rules! bus_lock {
+    ($bus:expr) => {
+        $crate::front_panel::modules::control_bus::lock_bus($bus, file!(), line!()).await
+    };
 }

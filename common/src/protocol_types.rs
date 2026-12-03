@@ -983,3 +983,108 @@ impl PacketSerializable for FwStatusResponse {
         })
     }
 }
+
+pub const FW_INFO_VERSION_MAX: usize = 32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwInfoQuery;
+
+impl PacketSerializable for FwInfoQuery {
+    const PACKET_TYPE: PacketType = PacketType::FwInfo;
+
+    fn write_payload(&self, _payload: &mut [u8]) {}
+
+    fn read_payload(_payload: &[u8]) -> Option<Self> {
+        Some(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwInfoResponse {
+    pub swap: u8,
+    pub state: u8,
+    pub version_len: u8,
+    pub version: [u8; FW_INFO_VERSION_MAX],
+}
+
+impl FwInfoResponse {
+    pub fn new(swap: u8, state: u8, version: &[u8]) -> Self {
+        let len = version.len().min(FW_INFO_VERSION_MAX);
+        let mut buf = [0u8; FW_INFO_VERSION_MAX];
+        buf[..len].copy_from_slice(&version[..len]);
+        Self {
+            swap,
+            state,
+            version_len: len as u8,
+            version: buf,
+        }
+    }
+
+    pub fn version_bytes(&self) -> &[u8] {
+        &self.version[..self.version_len as usize]
+    }
+}
+
+impl PacketSerializable for FwInfoResponse {
+    const PACKET_TYPE: PacketType = PacketType::FwInfo;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = self.swap;
+        payload[1] = self.state;
+        payload[2] = self.version_len;
+        payload[3..3 + FW_INFO_VERSION_MAX].copy_from_slice(&self.version);
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 3 + FW_INFO_VERSION_MAX {
+            return None;
+        }
+        let version_len = payload[2];
+        if version_len as usize > FW_INFO_VERSION_MAX {
+            return None;
+        }
+        let mut version = [0u8; FW_INFO_VERSION_MAX];
+        version.copy_from_slice(&payload[3..3 + FW_INFO_VERSION_MAX]);
+        Some(Self {
+            swap: payload[0],
+            state: payload[1],
+            version_len,
+            version,
+        })
+    }
+}
+
+#[cfg(test)]
+mod fw_info_tests {
+    use super::*;
+    use crate::spi_protocol::Packet;
+
+    #[test]
+    fn fw_info_response_round_trip() {
+        let msg = FwInfoResponse::new(1, 2, b"0.1.0+abc1234");
+        let mut pkt = Packet::new();
+        msg.serialize(&mut pkt);
+        assert_eq!(pkt.data[0], 0x25);
+        let got = FwInfoResponse::deserialize(&pkt).unwrap();
+        assert_eq!(got, msg);
+        assert_eq!(got.version_bytes(), b"0.1.0+abc1234");
+    }
+
+    #[test]
+    fn fw_info_query_round_trip_and_type_isolation() {
+        let mut pkt = Packet::new();
+        FwInfoQuery.serialize(&mut pkt);
+        assert!(FwInfoQuery::deserialize(&pkt).is_some());
+        assert!(FwStatusResponse::deserialize(&pkt).is_none());
+    }
+
+    #[test]
+    fn fw_info_version_truncates_and_rejects_bad_len() {
+        let long = [b'x'; 40];
+        assert_eq!(FwInfoResponse::new(0, 0, &long).version_bytes().len(), FW_INFO_VERSION_MAX);
+        let mut pkt = Packet::new();
+        FwInfoResponse::new(0, 0, b"a").serialize(&mut pkt);
+        pkt.data[3] = 200;
+        assert!(FwInfoResponse::deserialize(&pkt).is_none());
+    }
+}

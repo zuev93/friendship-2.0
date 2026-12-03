@@ -23,6 +23,7 @@ pub enum PacketType {
     FwCommit = 0x22,
     FwAbort = 0x23,
     FwStatus = 0x24,
+    FwInfo = 0x25,
 }
 
 impl PacketType {
@@ -48,6 +49,7 @@ impl PacketType {
             0x22 => Some(PacketType::FwCommit),
             0x23 => Some(PacketType::FwAbort),
             0x24 => Some(PacketType::FwStatus),
+            0x25 => Some(PacketType::FwInfo),
             _ => None,
         }
     }

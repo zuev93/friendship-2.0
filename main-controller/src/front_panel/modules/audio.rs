@@ -267,7 +267,7 @@ impl FrontPanelAudio {
     async fn update_codec(&self) -> Result<(), AudioError> {
         let wm8940_cmd = self.codec_cmd();
 
-        let mut spi = self.control_bus.lock().await;
+        let mut spi = crate::bus_lock!(self.control_bus);
         spi.send(&wm8940_cmd)
             .await
             .map(|_| ())

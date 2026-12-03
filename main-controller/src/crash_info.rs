@@ -152,3 +152,81 @@ pub fn write_watchdog(uptime: u32) {
         core::ptr::write_volatile(&raw mut (*info).magic, CRASH_MAGIC);
     }
 }
+
+/// Last front-link failure, kept in BKPSRAM beside the crash record so it
+/// survives the reset that follows a wedge (the error log lives in RAM).
+#[repr(C)]
+struct LinkFailure {
+    magic: u32,
+    site: u32,
+    count: u32,
+    uptime_secs: u32,
+    holder_line: u32,
+    holder_since: u32,
+    holder_file: [u8; 24],
+}
+
+const LINK_MAGIC: u32 = 0x4C4E_4B31;
+const LINK_OFFSET: usize = 0x100;
+
+fn link_failure_ptr() -> Option<*mut LinkFailure> {
+    if !READY.load(Ordering::Acquire) {
+        return None;
+    }
+    Some((BKPSRAM_BASE + LINK_OFFSET) as *mut LinkFailure)
+}
+
+pub fn write_link_failure(
+    site: u32,
+    count: u32,
+    uptime: u32,
+    holder_file: &str,
+    holder_line: u32,
+    holder_since: u32,
+) {
+    let Some(p) = link_failure_ptr() else {
+        return;
+    };
+    unsafe {
+        core::ptr::write_volatile(&raw mut (*p).site, site);
+        core::ptr::write_volatile(&raw mut (*p).count, count);
+        core::ptr::write_volatile(&raw mut (*p).uptime_secs, uptime);
+        let mut f = [0u8; 24];
+        let t = holder_file.as_bytes();
+        let t = &t[t.len().saturating_sub(24)..];
+        f[..t.len()].copy_from_slice(t);
+        core::ptr::write_volatile(&raw mut (*p).holder_file, f);
+        core::ptr::write_volatile(&raw mut (*p).holder_line, holder_line);
+        core::ptr::write_volatile(&raw mut (*p).holder_since, holder_since);
+        core::ptr::write_volatile(&raw mut (*p).magic, LINK_MAGIC);
+    }
+}
+
+/// (site, count, uptime of the last failure before the previous reset).
+pub struct LinkFailureSnapshot {
+    pub site: u32,
+    pub count: u32,
+    pub uptime: u32,
+    pub holder_line: u32,
+    pub holder_since: u32,
+    pub holder_file: [u8; 24],
+}
+
+pub fn take_link_failure() -> Option<LinkFailureSnapshot> {
+    let p = link_failure_ptr()?;
+    unsafe {
+        if core::ptr::read_volatile(&raw const (*p).magic) != LINK_MAGIC {
+            return None;
+        }
+        let r = LinkFailureSnapshot {
+            site: core::ptr::read_volatile(&raw const (*p).site),
+            count: core::ptr::read_volatile(&raw const (*p).count),
+            uptime: core::ptr::read_volatile(&raw const (*p).uptime_secs),
+            holder_line: core::ptr::read_volatile(&raw const (*p).holder_line),
+            holder_since: core::ptr::read_volatile(&raw const (*p).holder_since),
+            holder_file: core::ptr::read_volatile(&raw const (*p).holder_file),
+        };
+        core::ptr::write_volatile(&raw mut (*p).magic, 0);
+        Some(r)
+    }
+}

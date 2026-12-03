@@ -37,7 +37,7 @@ pub async fn load_and_spawn(spawner: SendSpawner, control_bus: ControlBusType) {
         drop(s);
         for rec in buf.iter().take(n) {
             if rec.source == Source::Main {
-                let mut spi = control_bus.lock().await;
+                let mut spi = crate::bus_lock!(control_bus);
                 match spi.send(&LogEvent::from(*rec)).await {
                     Ok(resp) => {
                         crate::front_panel::tasks::spi_receiver::handle_response_packet(&resp)
@@ -71,7 +71,7 @@ async fn log_task(
         LOG_NOTIFY.signal(());
 
         if record.source == Source::Main {
-            let mut spi = control_bus.lock().await;
+            let mut spi = crate::bus_lock!(control_bus);
             match spi.send(&LogEvent::from(record)).await {
                 Ok(resp) => {
                     crate::front_panel::tasks::spi_receiver::handle_response_packet(&resp).await;

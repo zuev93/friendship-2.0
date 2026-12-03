@@ -87,9 +87,16 @@ Host flash:
 cargo build -p druzhba-main-controller
 rust-objcopy -O binary target/thumbv8m.main-none-eabihf/debug/druzhba-main-controller main.bin
 powershell -File tools/fw_flash.ps1 -BinPath main.bin -Target main
-# front (needs front already running fw with SPI Fw* support):
-powershell -File tools/fw_flash.ps1 -BinPath front.bin -Target front
 ```
+
+Front (separate command, never combined with main):
+
+```powershell
+powershell -File tools/fw_flash_front.ps1            # build + objcopy + flash + wait reset + frontinfo check
+powershell -File tools/fw_flash_front.ps1 -BinPath front.bin
+```
+
+Exit 0 only if `frontinfo` `front_version` equals `<pkg>+<FRONT_BUILD_ID>` of the sent image. Reflashing the identical build (same version and bank) fails with code 3, because main cannot prove a swap: commit or rebuild first. A hand-made front .bin must use `rust-objcopy -O binary --only-section=.vector_table --only-section=.text --only-section=.rodata --only-section=.data` (plain objcopy emits the RAM display buffers, 403 MB). Errors: front codes 2-9 pass through (8 = FlashEcc); 10 = timeout, 11 = SPI link. Interrupted transfer: rerun. Bad image: front rolls back automatically within 3 resets (script exits non-zero, version mismatch); trial counter is in TAMP without VBAT, so power loss mid-trial is not covered. SWD recovery on front: probe-rs / `cargo run -p druzhba-front-panel-controller`. Do not touch `tools/fw_flash.ps1 -Target front` (legacy).
 
 Agent: `tools/fw_flash.ps1` on CLI (VID_1209 MI_02), then `-Activate`. That is the flash. Do not substitute ST-Link.
 

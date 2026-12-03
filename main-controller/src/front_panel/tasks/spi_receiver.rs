@@ -1,4 +1,10 @@
 use embassy_stm32::{exti::ExtiInput, mode::Async};
+use embassy_time::{Duration, Timer};
+
+use crate::front_panel::modules::control_bus::{lock_bus_timeout, note_timeout, TimeoutSite};
+
+const MAX_PACKETS_PER_ALERT: u32 = 64;
+const RETRY_BACKOFF_MS: u64 = 2;
 
 use crate::front_panel::{
     config::{default_button_mapping, default_encoder_mapping},
@@ -77,9 +83,23 @@ pub async fn spi_receiver_task(
     loop {
         alert_pin.wait_for_high().await;
 
-        let mut spi = control_bus.lock().await;
+        let mut spi = match lock_bus_timeout(control_bus, Duration::from_secs(2), file!(), line!()).await {
+            Some(g) => g,
+            None => {
+                note_timeout(TimeoutSite::RxLock);
+                Timer::after(Duration::from_millis(10)).await;
+                continue;
+            }
+        };
 
+        let mut served = 0u32;
         while alert_pin.is_high() {
+            served += 1;
+            if served > MAX_PACKETS_PER_ALERT {
+                // Release the bus so other senders (and the fw proxy) get a turn.
+                note_timeout(TimeoutSite::RxLoopCap);
+                break;
+            }
             let packet = spi.receive_packet().await;
 
             if let Ok(packet) = packet {
@@ -90,6 +110,15 @@ pub async fn spi_receiver_task(
             } else {
                 break;
             }
+        }
+        drop(spi);
+
+        // ALERT still high after we gave up (Idle reply, SPI error, loop cap):
+        // wait for real time to pass. wait_for_high() returns at once while the
+        // line is high, so without this the task spins at P3 and starves
+        // thread-mode (USB/CLI) forever.
+        if alert_pin.is_high() {
+            Timer::after(Duration::from_millis(RETRY_BACKOFF_MS)).await;
         }
     }
 }
