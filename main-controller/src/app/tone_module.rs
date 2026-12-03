@@ -133,7 +133,13 @@ impl ToneModule {
     async fn shutdown(&mut self) -> Result<(), ToneModuleError> {
         self.beep_remaining = 0;
         crate::app::sample_player::request(SoundId::Shutdown);
-        crate::app::sample_player::wait_sound_idle().await;
+        // Shutdown must not hang if the audio sink never plays the clip (~2.2 s).
+        embassy_futures::select::select(
+            crate::app::sample_player::wait_sound_idle(),
+            embassy_time::Timer::after_secs(4),
+        )
+        .await;
+        crate::app::sample_player::cancel();
         Ok(())
     }
 

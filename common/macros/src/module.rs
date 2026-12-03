@@ -422,6 +422,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     crate::app::types::Mode::WarmUp
                         | crate::app::types::Mode::Rx
                         | crate::app::types::Mode::Tx
+                        | crate::app::types::Mode::Degraded
                 ) {
                     match common::module::Module::shutdown(&mut *module).await {
                         Ok(()) => #struct_name::signal_shutdown_done(),
