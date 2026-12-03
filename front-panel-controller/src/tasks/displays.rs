@@ -22,15 +22,17 @@ async fn init_task(displays: &'static Displays, radio_state_signal: &'static Rad
         let state = rx.changed().await;
 
         match state.mode {
-            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown | Mode::Degraded => {
+            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::Degraded => {
                 if !is_initialized {
                     displays.init().await;
                     is_initialized = true;
                 }
             }
-            Mode::StandBy | Mode::Booting => {
+            Mode::CoolDown | Mode::StandBy | Mode::Booting => {
                 is_initialized = false;
-                displays.mark_not_ready();
+                if displays.mark_not_ready().await.is_err() {
+                    druzhba_common::log_error!(mod: "Disp", "sleep failed");
+                }
             }
         }
     }

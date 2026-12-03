@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use druzhba_common::{
-    drivers::st7789::{Rotation, ST7789},
+    drivers::st7789::{Error as St7789Error, Rotation, ST7789},
     PlatformMutex,
 };
 use embassy_stm32::{
@@ -120,10 +120,10 @@ impl Displays {
             DC_MUTEX.init(Mutex::new(dc))
         };
 
-        let cs1 = Output::new(cs1_pin, Level::High, Speed::VeryHigh);
-        let cs2 = Output::new(cs2_pin, Level::High, Speed::VeryHigh);
-        let cs3 = Output::new(cs3_pin, Level::High, Speed::VeryHigh);
-        let reset = Output::new(reset_pin, Level::High, Speed::VeryHigh);
+        let cs1 = Output::new(cs1_pin, Level::Low, Speed::VeryHigh);
+        let cs2 = Output::new(cs2_pin, Level::Low, Speed::VeryHigh);
+        let cs3 = Output::new(cs3_pin, Level::Low, Speed::VeryHigh);
+        let reset = Output::new(reset_pin, Level::Low, Speed::VeryHigh);
 
         let bl_pin = PwmPin::new(backlight_pin, OutputType::PushPull);
         let backlight = SimplePwm::new(
@@ -193,6 +193,12 @@ impl Displays {
 
     pub async fn init(&self) {
         DISPLAYS_READY.store(false, Ordering::Release);
+        for (i, slot) in self.slots.iter().enumerate() {
+            let mut d = slot.lock().await;
+            if d.driver.wake().await.is_err() {
+                druzhba_common::log_error!(mod: "Disp", "Display {} wake failed", i + 1);
+            }
+        }
         {
             let mut ctl = self.control.lock().await;
             ctl.reset.set_low();
@@ -224,8 +230,20 @@ impl Displays {
         }
     }
 
-    pub fn mark_not_ready(&self) {
+    /// Puts every display to sleep and lowers all control lines. Every step
+    /// runs even if one fails, so the lines are never left high; the first
+    /// error is returned.
+    pub async fn mark_not_ready(&self) -> Result<(), St7789Error> {
         DISPLAYS_READY.store(false, Ordering::Release);
+        let mut result = Ok(());
+        for slot in self.slots {
+            let mut d = slot.lock().await;
+            result = result.and(d.driver.sleep().await);
+        }
+        self.set_brightness(0).await;
+        let mut ctl = self.control.lock().await;
+        ctl.reset.set_low();
+        result
     }
 
     pub async fn paint_fatal_all(

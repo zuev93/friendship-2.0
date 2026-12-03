@@ -94,6 +94,7 @@ where
     rotation: Rotation,
     col_offset: u16,
     row_offset: u16,
+    sleep: bool,
 }
 
 impl<SPI, DC, CS> ST7789<SPI, DC, CS>
@@ -116,6 +117,7 @@ where
             rotation,
             col_offset,
             row_offset,
+            sleep: false,
         }
     }
 
@@ -176,6 +178,23 @@ where
         self.send_command(CMD_DISPON).await?;
         Timer::after_millis(120).await;
 
+        Ok(())
+    }
+
+    pub async fn sleep(&mut self) -> Result<(), Error> {
+        let mut spi = self.spi.lock().await;
+        let mut dc = self.dc.lock().await;
+        self.sleep = true;
+        self.cs.set_low().map_err(|_| Error::Gpio)?;
+        dc.set_low().map_err(|_| Error::Gpio)?;
+        // MOSI keeps the last bit shifted out; clock one zero byte (a NOP for
+        // the ST7789) so SCK and MOSI rest low while the display rail is off.
+        spi.write(&[0u8]).await.map_err(|_| Error::Spi)
+    }
+
+    pub async fn wake(&mut self) -> Result<(), Error> {
+        self.cs.set_high().map_err(|_| Error::Gpio)?;
+        self.sleep = false;
         Ok(())
     }
 
@@ -244,6 +263,9 @@ where
     }
 
     async fn send_command(&mut self, cmd: u8) -> Result<(), Error> {
+        if self.sleep {
+            return Ok(());
+        }
         let mut spi = self.spi.lock().await;
         let mut dc = self.dc.lock().await;
         self.cs.set_low().map_err(|_| Error::Gpio)?;
@@ -258,6 +280,9 @@ where
     }
 
     async fn send_data(&mut self, data: &[u8]) -> Result<(), Error> {
+        if self.sleep {
+            return Ok(());
+        }
         let mut spi = self.spi.lock().await;
         let mut dc = self.dc.lock().await;
         self.cs.set_low().map_err(|_| Error::Gpio)?;

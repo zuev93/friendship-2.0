@@ -54,6 +54,7 @@ bind_interrupts!(pub struct Irqs {
     GPDMA1_CHANNEL2 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH2>;
     GPDMA1_CHANNEL3 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH3>;
     GPDMA1_CHANNEL4 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH4>;
+    GPDMA1_CHANNEL5 => dma::InterruptHandler<stm_peripherals::GPDMA1_CH5>;
 });
 
 static EXECUTOR_HIGH: InterruptExecutor = InterruptExecutor::new();
