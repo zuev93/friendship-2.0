@@ -27,6 +27,7 @@ const PULL_UP_R: f32 = 10000.0;
 const VCC: f32 = 3.3;
 const ADC_FSR: f32 = 4.096;
 const ADC_MAX: f32 = 2048.0;
+const SENSOR_FAULT_C: i16 = 150;
 
 #[derive(Debug, Clone, Copy, defmt::Format)]
 pub enum HfAmpError {
@@ -137,27 +138,34 @@ impl HfAmp {
             .read_ain1()
             .await
             .map_err(|_| HfAmpError::AdcRead)?;
-        Ok(PaTemperatures {
-            driver_c: Self::celsius(driver_raw, self.cordic),
-            final_c: Self::celsius(final_raw, self.cordic),
-        })
+        let driver_c = Self::celsius(driver_raw, self.cordic).ok_or(HfAmpError::AdcRead)?;
+        let final_c = Self::celsius(final_raw, self.cordic).ok_or(HfAmpError::AdcRead)?;
+        Ok(PaTemperatures { driver_c, final_c })
     }
 
-    fn celsius(raw: i16, cordic: &'static CordicMutex) -> i16 {
+    pub fn failed_temperatures(&self) -> PaTemperatures {
+        let c = if self.amp_enabled { SENSOR_FAULT_C } else { 0 };
+        PaTemperatures {
+            driver_c: c,
+            final_c: c,
+        }
+    }
+
+    fn celsius(raw: i16, cordic: &'static CordicMutex) -> Option<i16> {
         if raw <= 0 {
-            return 150;
+            return None;
         }
         let voltage = raw as f32 * ADC_FSR / ADC_MAX;
         if voltage >= VCC {
-            return 150;
+            return None;
         }
         let r_ntc = PULL_UP_R * voltage / (VCC - voltage);
         if r_ntc <= 0.0 {
-            return 150;
+            return None;
         }
         let ln_r_ratio = with_cordic(cordic, |c| c.lnf(r_ntc / NTC_R0));
         let t_kelvin = 1.0 / (1.0 / NTC_T0 + ln_r_ratio / NTC_B);
-        (t_kelvin - 273.15) as i16
+        Some((t_kelvin - 273.15) as i16)
     }
 }
 
@@ -195,7 +203,10 @@ mod firmware {
                 Ok(temps) => {
                     PA_TEMPERATURES.sender().send(temps);
                 }
-                Err(_) => common::log_error!(mod: "HfAmp", "thermal read error"),
+                Err(_) => {
+                    common::log_error!(mod: "HfAmp", "thermal read error");
+                    PA_TEMPERATURES.sender().send(hf.failed_temperatures());
+                }
             }
         }
     }

@@ -213,6 +213,10 @@ async fn audio_i2s_speakers_task(
             continue;
         }
 
+        hold_sample_to_stereo(last_sample, stereo);
+        for half in dma_buf.chunks_exact_mut(STEREO_CHUNK) {
+            half.copy_from_slice(stereo);
+        }
         let mut i2s = bus.open(dma_buf);
         i2s.start();
         crate::app::sample_player::set_sink_live(true);

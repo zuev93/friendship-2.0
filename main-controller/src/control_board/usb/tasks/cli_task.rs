@@ -350,6 +350,8 @@ async fn write_text_response(
         cdc.write_packet(b"\r\n").await
     } else if cmd == b"stats" {
         write_stats(cdc).await
+    } else if cmd == b"cpu" {
+        write_cpu(cdc).await
     } else if cmd == b"vol" || cmd.starts_with(b"vol ") {
         write_vol(cdc, cmd).await
     } else if cmd == b"pwr" || cmd.starts_with(b"pwr ") {
@@ -391,7 +393,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, mode, power, errors, gain [att|normal|pre], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
+            b"Commands: version, status, stats, cpu, mode, power, errors, gain [att|normal|pre], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -781,6 +783,85 @@ async fn write_frontfw(
         let len = write_u32_line(&mut line, b"front_open: ", 0);
         cdc.write_packet(&line[..len]).await
     }
+}
+
+struct LineBuf {
+    buf: [u8; 64],
+    len: usize,
+}
+
+impl LineBuf {
+    fn new() -> Self {
+        Self {
+            buf: [0; 64],
+            len: 0,
+        }
+    }
+
+    fn s(&mut self, t: &[u8]) -> &mut Self {
+        let n = t.len().min(62 - self.len);
+        self.buf[self.len..self.len + n].copy_from_slice(&t[..n]);
+        self.len += n;
+        self
+    }
+
+    fn n(&mut self, mut v: u32) -> &mut Self {
+        let mut d = [0u8; 10];
+        let mut c = 0;
+        loop {
+            d[c] = b'0' + (v % 10) as u8;
+            c += 1;
+            v /= 10;
+            if v == 0 {
+                break;
+            }
+        }
+        while c > 0 {
+            c -= 1;
+            self.s(&d[c..c + 1]);
+        }
+        self
+    }
+
+    fn pct(&mut self, hundredths: u32) -> &mut Self {
+        self.n(hundredths / 100).s(b".");
+        if hundredths % 100 < 10 {
+            self.s(b"0");
+        }
+        self.n(hundredths % 100).s(b"%")
+    }
+
+    fn end(&mut self) -> &[u8] {
+        self.buf[self.len] = b'\r';
+        self.buf[self.len + 1] = b'\n';
+        &self.buf[..self.len + 2]
+    }
+}
+
+async fn write_cpu(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    let snap = crate::runtime_stats::cpu_snapshot();
+    if !snap.valid {
+        return cdc.write_packet(b"cpu: no sample yet (5 s window)\r\n").await;
+    }
+    let mut l = LineBuf::new();
+    l.s(b"window_ms: ").n(snap.window_ms).s(b" up_s: ").n(snap.uptime_s);
+    cdc.write_packet(l.end()).await?;
+    let mut l = LineBuf::new();
+    l.s(b"busy: ").pct(snap.busy_pct as u32).s(b" (no WFE idle)");
+    cdc.write_packet(l.end()).await?;
+    let mut l = LineBuf::new();
+    l.s(b"poll: ").pct(snap.poll_pct as u32).s(b" sched: ").pct(snap.sched_pct as u32);
+    cdc.write_packet(l.end()).await?;
+    for e in &snap.top[..snap.top_len as usize] {
+        let mut l = LineBuf::new();
+        l.s(b"  ").s(e.task.name().as_bytes()).s(b" ").pct(e.pct as u32).s(b" ").n(e.ms).s(b"ms");
+        cdc.write_packet(l.end()).await?;
+    }
+    let mut l = LineBuf::new();
+    l.s(b"  other ").pct(snap.other_pct as u32).s(b" ").n(snap.other_ms).s(b"ms");
+    cdc.write_packet(l.end()).await
 }
 
 async fn write_stats(

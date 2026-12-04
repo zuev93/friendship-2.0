@@ -149,8 +149,8 @@ impl PcmClip {
 
 struct SamplePlayer {
     clip: Option<&'static PcmClip>,
-    pos_fp: u32,
-    step_fp: u32,
+    pos_fp: u64,
+    step_fp: u64,
 }
 
 impl SamplePlayer {
@@ -165,7 +165,7 @@ impl SamplePlayer {
     fn play(&mut self, clip: &'static PcmClip) {
         self.clip = Some(clip);
         self.pos_fp = 0;
-        self.step_fp = (((clip.rate_hz as u64) << 16) / DSP_SAMPLE_RATE as u64) as u32;
+        self.step_fp = ((clip.rate_hz as u64) << 16) / DSP_SAMPLE_RATE as u64;
         if self.step_fp == 0 {
             self.step_fp = 1;
         }
@@ -210,7 +210,7 @@ impl SamplePlayer {
 
         let mut done = false;
         for s in out.iter_mut() {
-            let idx = self.pos_fp >> 16;
+            let idx = (self.pos_fp >> 16) as u32;
             if idx >= n {
                 *s = 32768;
                 done = true;
@@ -225,10 +225,10 @@ impl SamplePlayer {
             let frac = (self.pos_fp & 0xFFFF) as i32;
             let y = a + (((b - a) * frac) >> 16);
             *s = (y + 32768).clamp(0, 65535) as u16;
-            self.pos_fp = self.pos_fp.wrapping_add(self.step_fp);
+            self.pos_fp += self.step_fp;
         }
 
-        if done || (self.pos_fp >> 16) >= n {
+        if done || (self.pos_fp >> 16) >= n as u64 {
             self.stop();
         }
         true

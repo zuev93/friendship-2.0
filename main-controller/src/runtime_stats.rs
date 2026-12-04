@@ -559,6 +559,61 @@ mod embassy_trace {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct CpuEntry {
+    pub task: TaskId,
+    pub pct: u16,
+    pub ms: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct CpuSnapshot {
+    pub valid: bool,
+    pub window_ms: u32,
+    pub uptime_s: u32,
+    pub busy_pct: u16,
+    pub poll_pct: u16,
+    pub sched_pct: u16,
+    pub other_pct: u16,
+    pub other_ms: u32,
+    pub top_len: u8,
+    pub top: [CpuEntry; 5],
+}
+
+impl CpuSnapshot {
+    pub const fn empty() -> Self {
+        Self {
+            valid: false,
+            window_ms: 0,
+            uptime_s: 0,
+            busy_pct: 0,
+            poll_pct: 0,
+            sched_pct: 0,
+            other_pct: 0,
+            other_ms: 0,
+            top_len: 0,
+            top: [CpuEntry {
+                task: TaskId::COUNT,
+                pct: 0,
+                ms: 0,
+            }; 5],
+        }
+    }
+}
+
+static CPU_SNAPSHOT: embassy_sync::blocking_mutex::Mutex<
+    common::PlatformMutex,
+    core::cell::Cell<CpuSnapshot>,
+> = embassy_sync::blocking_mutex::Mutex::new(core::cell::Cell::new(CpuSnapshot::empty()));
+
+pub fn publish_cpu_snapshot(snapshot: CpuSnapshot) {
+    CPU_SNAPSHOT.lock(|c| c.set(snapshot));
+}
+
+pub fn cpu_snapshot() -> CpuSnapshot {
+    CPU_SNAPSHOT.lock(|c| c.get())
+}
+
 #[cfg(not(target_os = "none"))]
 pub static TASK_STATS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
