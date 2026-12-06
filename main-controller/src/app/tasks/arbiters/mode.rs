@@ -10,13 +10,15 @@ use embassy_futures::select::{select, select3, Either, Either3};
 #[cfg(target_os = "none")]
 use crate::app::events::{FRONT_PANEL_LINK_READY, MODE, MODE_CMD, POWER_READY};
 #[cfg(target_os = "none")]
-use crate::control_board::events::EMERGENCY_SHUTDOWN;
+use crate::control_board::events::{EmergencyReason, PA_EMERGENCY, POWER_EMERGENCY};
 #[cfg(target_os = "none")]
 use crate::app::types::Mode;
 
 pub enum ModeCommand {
     PowerToggle,
     SetRx,
+    /// Supply fault: straight to StandBy.
+    PowerFault,
     PttFrontPress,
     PttFrontRelease,
     PttRearPress,
@@ -31,6 +33,36 @@ pub enum ModeCommand {
     VoxDeactivate,
     CwKeyDown,
     CwKeyUp,
+}
+
+/// An amp fault drops to Rx; a supply fault goes to StandBy.
+#[cfg(target_os = "none")]
+enum Emergency {
+    Pa(EmergencyReason),
+    Power(EmergencyReason),
+}
+
+#[cfg(target_os = "none")]
+impl Emergency {
+    async fn wait() -> Self {
+        match select(PA_EMERGENCY.wait(), POWER_EMERGENCY.wait()).await {
+            Either::First(reason) => Self::Pa(reason),
+            Either::Second(reason) => Self::Power(reason),
+        }
+    }
+
+    fn command(self) -> ModeCommand {
+        match self {
+            Self::Pa(reason) => {
+                reason.log();
+                ModeCommand::SetRx
+            }
+            Self::Power(reason) => {
+                reason.log();
+                ModeCommand::PowerFault
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "none")]
@@ -56,7 +88,7 @@ pub async fn mode_arbiter_task() {
     loop {
         let cmd = match mode {
             Mode::StandBy => {
-                match select(MODE_CMD.wait(), EMERGENCY_SHUTDOWN.wait()).await {
+                match select(MODE_CMD.wait(), Emergency::wait()).await {
                     Either::First(c) => {
                         MODE_CMD.reset();
                         match c {
@@ -64,8 +96,8 @@ pub async fn mode_arbiter_task() {
                             _ => continue,
                         }
                     }
-                    Either::Second(reason) => {
-                        reason.log();
+                    Either::Second(emergency) => {
+                        emergency.command();
                         continue;
                     }
                 }
@@ -74,7 +106,7 @@ pub async fn mode_arbiter_task() {
                 match select3(
                     MODE_CMD.wait(),
                     crate::hardware::Hardware::wait_ready(),
-                    EMERGENCY_SHUTDOWN.wait(),
+                    Emergency::wait(),
                 )
                 .await
                 {
@@ -82,8 +114,7 @@ pub async fn mode_arbiter_task() {
                         MODE_CMD.reset();
                         c
                     }
-                    Either3::Third(reason) => {
-                        reason.log();
+                    Either3::Third(emergency) => {
                         ptt_front = false;
                         ptt_rear = false;
                         ptt_cat = false;
@@ -91,7 +122,7 @@ pub async fn mode_arbiter_task() {
                         tone_held = false;
                         vox_active = false;
                         cw_key_active = false;
-                        ModeCommand::SetRx
+                        emergency.command()
                     }
                     Either3::Second(_) => {
                         if common::module::is_degraded() {
@@ -108,7 +139,7 @@ pub async fn mode_arbiter_task() {
                 match select3(
                     MODE_CMD.wait(),
                     crate::hardware::Hardware::wait_shutdown(),
-                    EMERGENCY_SHUTDOWN.wait(),
+                    Emergency::wait(),
                 )
                 .await
                 {
@@ -116,8 +147,7 @@ pub async fn mode_arbiter_task() {
                         MODE_CMD.reset();
                         c
                     }
-                    Either3::Third(reason) => {
-                        reason.log();
+                    Either3::Third(emergency) => {
                         ptt_front = false;
                         ptt_rear = false;
                         ptt_cat = false;
@@ -125,7 +155,7 @@ pub async fn mode_arbiter_task() {
                         tone_held = false;
                         vox_active = false;
                         cw_key_active = false;
-                        ModeCommand::SetRx
+                        emergency.command()
                     }
                     Either3::Second(_) => {
                         common::log_info!(mod: "Mode", "Shutdown done - StandBy");
@@ -133,13 +163,12 @@ pub async fn mode_arbiter_task() {
                     }
                 }
             }
-            _ => match select(MODE_CMD.wait(), EMERGENCY_SHUTDOWN.wait()).await {
+            _ => match select(MODE_CMD.wait(), Emergency::wait()).await {
                 Either::First(c) => {
                     MODE_CMD.reset();
                     c
                 }
-                Either::Second(reason) => {
-                    reason.log();
+                Either::Second(emergency) => {
                     ptt_front = false;
                     ptt_rear = false;
                     ptt_cat = false;
@@ -147,7 +176,7 @@ pub async fn mode_arbiter_task() {
                     tone_held = false;
                     vox_active = false;
                     cw_key_active = false;
-                    ModeCommand::SetRx
+                    emergency.command()
                 }
             },
         };
@@ -167,13 +196,14 @@ pub async fn mode_arbiter_task() {
             ModeCommand::VoxDeactivate => vox_active = false,
             ModeCommand::CwKeyDown => cw_key_active = true,
             ModeCommand::CwKeyUp => cw_key_active = false,
-            ModeCommand::PowerToggle | ModeCommand::SetRx => {}
+            ModeCommand::PowerToggle | ModeCommand::SetRx | ModeCommand::PowerFault => {}
         }
 
         let any_tx =
             ptt_front || ptt_rear || ptt_cat || ptt_mic || tone_held || vox_active || cw_key_active;
 
         let new_mode = match cmd {
+            ModeCommand::PowerFault => Mode::StandBy,
             ModeCommand::PowerToggle => {
                 if mode == Mode::StandBy {
                     common::module::clear_degraded();

@@ -6,6 +6,8 @@ use embassy_sync::watch::Watch;
 pub enum EmergencyReason {
     VbusOvercurrent,
     PaOvercurrent,
+    /// PA rail draws power outside TX: it should be off.
+    PaLeak,
     Thermal,
     VswrCritical,
     VbusUndervoltage,
@@ -20,6 +22,7 @@ impl EmergencyReason {
             Self::PaOvercurrent => {
                 common::log_error!(mod: "Mode", "emergency PA overcurrent");
             }
+            Self::PaLeak => common::log_error!(mod: "Mode", "emergency PA power outside TX"),
             Self::Thermal => common::log_error!(mod: "Mode", "emergency thermal"),
             Self::VswrCritical => common::log_error!(mod: "Mode", "emergency VSWR"),
             Self::VbusUndervoltage => {
@@ -73,6 +76,9 @@ impl Default for PdContract {
 
 pub static POWER_TELEMETRY: Watch<PlatformMutex, PowerTelemetry, 6> = Watch::new();
 pub static PD_CONTRACT: Watch<PlatformMutex, PdContract, 6> = Watch::new();
-pub static RAIL_PROBE: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static PA_BIAS_CLAMPED: Watch<PlatformMutex, bool, 2> = Watch::new();
-pub static EMERGENCY_SHUTDOWN: Signal<PlatformMutex, EmergencyReason> = Signal::new();
+/// Switched 3V3 wanted on; decided by the rail_3v3 arbiter.
+pub static RAIL_3V3_ENABLED: Watch<PlatformMutex, bool, 2> = Watch::new();
+/// The amp misbehaves (thermal, PA overcurrent, VSWR): the mode arbiter drops to Rx.
+pub static PA_EMERGENCY: Signal<PlatformMutex, EmergencyReason> = Signal::new();
+/// Supply fault (VBUS, PA rail live outside TX): the mode arbiter goes to StandBy.
+pub static POWER_EMERGENCY: Signal<PlatformMutex, EmergencyReason> = Signal::new();

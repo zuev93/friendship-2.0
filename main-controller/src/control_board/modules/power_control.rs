@@ -1,14 +1,15 @@
 use embassy_stm32::gpio::{Level, Output, Pin, Speed};
 use embassy_stm32::Peri;
-use embassy_time::{Duration, Ticker, Timer};
+use embassy_time::{Duration, Ticker};
+use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::{
     app::events::{HF_AMP_ENABLED, MODE, POWER_READY},
     app::types::Mode,
     control_board::{
         events::{
-            EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PA_BIAS_CLAMPED,
-            PD_CONTRACT, POWER_TELEMETRY, RAIL_PROBE,
+            EmergencyReason, PdContract, PowerTelemetry, PA_EMERGENCY, PD_CONTRACT,
+            POWER_EMERGENCY, POWER_TELEMETRY, RAIL_3V3_ENABLED,
         },
         types::{ControlBoardI2C, ControlBoardI2cMutex},
     },
@@ -23,11 +24,10 @@ const VBUS_MAX_CURRENT_MA: u32 = 5000;
 const PA_MAX_CURRENT_MA: u32 = 5000;
 const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
 
-const RAIL_3V3_ENABLE_MV: u32 = 2700;
-const RAIL_3V3_DISABLE_MV: u32 = 2500;
-const RAIL_3V3_UVLO_HITS: u8 = 4;
-const RAIL_3V3_UVLO_BLANK_MS: u64 = 200;
-const RAIL_3V3_RETRY_MS: u64 = 500;
+/// Port*16+pin of the two rail enables, recorded by `new` for `panic_power_off`;
+/// `NO_PIN` until then.
+const NO_PIN: u8 = u8::MAX;
+static PANIC_OFF_PINS: [AtomicU8; 2] = [AtomicU8::new(NO_PIN), AtomicU8::new(NO_PIN)];
 
 const TELEMETRY_PERIOD: Duration = Duration::from_millis(50);
 
@@ -46,19 +46,17 @@ pub struct PowerControl {
     ina_vbus: Ina228<ControlBoardI2C>,
     ina_pa: Ina228<ControlBoardI2C>,
     ina_3v3: Ina228<ControlBoardI2C>,
-    rail_3v3_enabled: bool,
-    rail_3v3_uvlo_hits: u8,
-    rail_3v3_blank_until: embassy_time::Instant,
-    rail_3v3_retry_after: embassy_time::Instant,
 
     #[dep(MODE)]
     mode: Mode,
 
+    /// PA (13V8) rail; decided by RfPowerManager.
     #[dep(HF_AMP_ENABLED)]
     amp_enabled: bool,
 
-    #[dep(PA_BIAS_CLAMPED)]
-    bias_clamped: bool,
+    /// Switched 3V3; decided by the rail_3v3 arbiter.
+    #[dep(RAIL_3V3_ENABLED)]
+    rail_3v3_enabled: bool,
 }
 
 impl PowerControl {
@@ -70,16 +68,18 @@ impl PowerControl {
         ina228_pa_addr: I2cAddress,
         ina228_3v3_addr: I2cAddress,
     ) -> Self {
+        for (slot, pin) in PANIC_OFF_PINS
+            .iter()
+            .zip([pin_pa_enabled.port() * 16 + pin_pa_enabled.pin(), pin_3v3_enabled.port() * 16 + pin_3v3_enabled.pin()])
+        {
+            slot.store(pin, Ordering::Relaxed);
+        }
         Self {
             pin_pa_enabled: Output::new(pin_pa_enabled, Level::Low, Speed::Medium),
             pin_3v3_enabled: Output::new(pin_3v3_enabled, Level::Low, Speed::Medium),
             mode: Mode::Booting,
             amp_enabled: false,
-            bias_clamped: false,
             rail_3v3_enabled: false,
-            rail_3v3_uvlo_hits: 0,
-            rail_3v3_blank_until: embassy_time::Instant::from_ticks(0),
-            rail_3v3_retry_after: embassy_time::Instant::from_ticks(0),
             ina_vbus: Ina228::new(
                 ina228_vbus_addr.into(),
                 SHUNT_MOHM,
@@ -97,147 +97,22 @@ impl PowerControl {
     }
 
     async fn update(&mut self, change: PowerControlDepChange) -> Result<(), PowerControlError> {
-        match change {
-            PowerControlDepChange::mode { from, to } => self.apply_mode(from, to).await,
-            PowerControlDepChange::amp_enabled { .. } => {
-                self.set_pa_rail(self.mode == Mode::Tx && self.amp_enabled);
-                Ok(())
+        if let PowerControlDepChange::mode { to: Mode::Booting, .. } = change {
+            if let Err(e) = self.init().await {
+                common::log_error!(mod: "Power", "boot init failed");
+                common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
+                return Err(e);
             }
-            PowerControlDepChange::bias_clamped { to: true, .. } => self.probe_rail().await,
-            PowerControlDepChange::bias_clamped { to: false, .. } => Ok(()),
+            POWER_READY.signal(());
         }
-    }
-
-    fn set_pa_rail(&mut self, on: bool) {
-        if on {
-            self.pin_pa_enabled.set_high();
-        } else {
-            self.pin_pa_enabled.set_low();
-        }
-    }
-
-    async fn probe_rail(&mut self) -> Result<(), PowerControlError> {
-        self.pin_pa_enabled.set_high();
-        Timer::after_millis(100).await;
-        match self.ina_pa.read_all().await {
-            Ok(reading) => common::log_warn!(
-                mod: "Pwr",
-                "rail {}mV {}mA",
-                reading.bus_voltage_mv,
-                reading.current_ma
-            ),
-            Err(_) => common::log_error!(mod: "Pwr", "rail nack"),
-        }
-        self.pin_pa_enabled.set_low();
-        PA_BIAS_CLAMPED.sender().send(false);
-        RAIL_PROBE.sender().send(false);
+        self.update_outputs();
         Ok(())
     }
 
-    async fn apply_mode(&mut self, prev: Mode, mode: Mode) -> Result<(), PowerControlError> {
-        match mode {
-            Mode::Booting => match self.init().await {
-                Ok(()) => {
-                    POWER_READY.signal(());
-                    Ok(())
-                }
-                Err(e) => {
-                    common::log_error!(mod: "Power", "boot init failed");
-                    common::log_bsod!(mod: "Power", BsodError::PowerInitFailed);
-                    Err(e)
-                }
-            },
-            Mode::StandBy => {
-                self.pin_pa_enabled.set_low();
-                self.disable_3v3_rail();
-                Ok(())
-            }
-            Mode::CoolDown => {
-                self.pin_pa_enabled.set_low();
-                if self.rail_3v3_enabled {
-                    self.pin_3v3_enabled.set_high();
-                }
-                Ok(())
-            }
-            Mode::WarmUp => {
-                self.pin_pa_enabled.set_low();
-                if self.rail_3v3_enabled {
-                    self.pin_3v3_enabled.set_high();
-                }
-                Ok(())
-            }
-            Mode::Rx => {
-                if prev == Mode::Tx {
-                    self.pin_pa_enabled.set_low();
-                }
-                if self.rail_3v3_enabled {
-                    self.pin_3v3_enabled.set_high();
-                }
-                Ok(())
-            }
-            Mode::Degraded => {
-                self.pin_pa_enabled.set_low();
-                if self.rail_3v3_enabled {
-                    self.pin_3v3_enabled.set_high();
-                }
-                Ok(())
-            }
-            Mode::Tx => {
-                self.set_pa_rail(self.amp_enabled);
-                if self.rail_3v3_enabled {
-                    self.pin_3v3_enabled.set_high();
-                }
-                Ok(())
-            }
-        }
-    }
-
-    pub async fn update_3v3_rail(&mut self, voltage_mv: u32) {
-        let now = embassy_time::Instant::now();
-
-        if self.rail_3v3_enabled {
-            if now < self.rail_3v3_blank_until {
-                self.rail_3v3_uvlo_hits = 0;
-                return;
-            }
-
-            if voltage_mv < RAIL_3V3_DISABLE_MV {
-                self.rail_3v3_uvlo_hits = self.rail_3v3_uvlo_hits.saturating_add(1);
-                if self.rail_3v3_uvlo_hits >= RAIL_3V3_UVLO_HITS {
-                    common::log_warn!(
-                        mod: "Power",
-                        "3V3 UVLO trip: {} mV (inrush/load)",
-                        voltage_mv
-                    );
-                    self.disable_3v3_rail();
-                    self.rail_3v3_retry_after = now + Duration::from_millis(RAIL_3V3_RETRY_MS);
-                }
-            } else {
-                self.rail_3v3_uvlo_hits = 0;
-            }
-            return;
-        }
-
-        if voltage_mv >= RAIL_3V3_ENABLE_MV && now >= self.rail_3v3_retry_after {
-            self.enable_3v3_rail();
-        }
-    }
-
-    fn enable_3v3_rail(&mut self) {
-        self.rail_3v3_enabled = true;
-        self.rail_3v3_uvlo_hits = 0;
-        self.rail_3v3_blank_until =
-            embassy_time::Instant::now() + Duration::from_millis(RAIL_3V3_UVLO_BLANK_MS);
-        if self.mode != Mode::StandBy && self.mode != Mode::Booting {
-            self.pin_3v3_enabled.set_high();
-        }
-        // CoolDown keeps 3V3 for shutdown audio
-    }
-
-    fn disable_3v3_rail(&mut self) {
-        self.rail_3v3_enabled = false;
-        self.rail_3v3_uvlo_hits = 0;
-        self.pin_3v3_enabled.set_low();
+    /// The only method that drives the power pins: they follow the arbiters' flags.
+    fn update_outputs(&mut self) {
+        self.pin_pa_enabled.set_level(Level::from(self.amp_enabled));
+        self.pin_3v3_enabled.set_level(Level::from(self.rail_3v3_enabled));
     }
 
     pub async fn read_pa_current_ma(&mut self) -> Result<i32, PowerControlError> {
@@ -276,20 +151,26 @@ impl PowerControl {
         }
 
         if self.mode != Mode::Tx && telemetry.pa_power_mw > 500 {
-            return Some(EmergencyReason::PaOvercurrent);
+            return Some(EmergencyReason::PaLeak);
         }
 
         None
     }
 
-    pub fn drop_pa_rail(&mut self) {
-        self.pin_pa_enabled.set_low();
-    }
-
-    pub fn emergency_shutdown(&mut self) {
-        self.pin_3v3_enabled.set_low();
-        self.pin_pa_enabled.set_low();
-        self.mode = Mode::StandBy;
+    /// Panic/fault path: drive the PA rail and switched 3V3 enables low through
+    /// their GPIO registers (`self` is out of reach there). Nothing else.
+    #[cfg(target_os = "none")]
+    pub fn panic_power_off() {
+        use embassy_stm32::gpio::AnyPin;
+        for slot in &PANIC_OFF_PINS {
+            let pin_port = slot.load(Ordering::Relaxed);
+            if pin_port == NO_PIN {
+                continue;
+            }
+            // SAFETY: only writes BSRR of a pin `new` configured as a push-pull output.
+            let pin = unsafe { AnyPin::steal(pin_port) };
+            pin.block().bsrr().write(|w| w.set_br(pin.pin() as usize, true));
+        }
     }
 
     pub async fn read_power_telemetry(&mut self) -> Result<PowerTelemetry, PowerControlError> {
@@ -369,26 +250,14 @@ mod firmware {
                     let mut pc = mutex.lock().await;
                     match pc.read_power_telemetry().await {
                         Ok(telemetry) => {
-                            pc.update_3v3_rail(telemetry.rail_3v3_voltage_mv).await;
                             if let Some(reason) = pc.check_limits(&telemetry, &last_contract) {
-                                pc.emergency_shutdown();
-                                EMERGENCY_SHUTDOWN.signal(reason);
                                 match reason {
-                                    EmergencyReason::VbusOvercurrent => {
-                                        common::log_error!(mod: "Power", "Emergency: VBUS overcurrent");
-                                    }
-                                    EmergencyReason::PaOvercurrent => {
-                                        common::log_error!(mod: "Power", "Emergency: PA overcurrent outside TX");
-                                    }
-                                    EmergencyReason::Thermal => {
-                                        common::log_error!(mod: "Power", "Emergency: thermal shutdown");
-                                    }
-                                    EmergencyReason::VswrCritical => {
-                                        common::log_error!(mod: "Power", "Emergency: VSWR critical");
-                                    }
-                                    EmergencyReason::VbusUndervoltage => {
-                                        common::log_error!(mod: "Power", "Emergency: VBUS undervoltage");
-                                    }
+                                    EmergencyReason::VbusOvercurrent
+                                    | EmergencyReason::VbusUndervoltage
+                                    | EmergencyReason::PaLeak => POWER_EMERGENCY.signal(reason),
+                                    EmergencyReason::PaOvercurrent
+                                    | EmergencyReason::Thermal
+                                    | EmergencyReason::VswrCritical => PA_EMERGENCY.signal(reason),
                                 }
                             }
                             POWER_TELEMETRY.sender().send(telemetry);

@@ -1,3 +1,5 @@
+use common::PlatformMutex;
+use embassy_sync::watch::Watch;
 use embassy_time::Instant;
 
 use crate::app::events::{
@@ -7,7 +9,7 @@ use crate::app::types::{
     CouplerMetrics, Mode, PaTemperatures, RfPower, TxDrive, PA_THERMAL_LIMIT_C,
 };
 use crate::control_board::events::{
-    EmergencyReason, PdContract, PowerTelemetry, EMERGENCY_SHUTDOWN, PD_CONTRACT, POWER_TELEMETRY,
+    EmergencyReason, PdContract, PowerTelemetry, PA_EMERGENCY, PD_CONTRACT, POWER_TELEMETRY,
 };
 
 #[derive(Debug, defmt::Format)]
@@ -15,8 +17,10 @@ pub enum RfPowerManagerError {}
 
 #[druzhba_macros::module(error = RfPowerManagerError)]
 pub struct RfPowerManager {
+    /// Last published drive; `step_drive` steps from it.
     drive: TxDrive,
-    amp_on: bool,
+    /// Amp allowed for this TX: supply checked on TX entry, cleared by a thermal trip.
+    tx_amp: bool,
     coupler_at: Option<Instant>,
     tx_since: Option<Instant>,
     coupler_faulted: bool,
@@ -115,7 +119,9 @@ impl RfPowerManager {
             drive.final_mv = Self::BLP5_MIN_MV;
         }
         if allowed_w <= 0.0 || power_limited || forward_w > allowed_w + Self::POWER_MARGIN_W {
-            if amp_on && (drive.driver_mv > Self::AFT05_MIN_MV || drive.final_mv > Self::BLP5_MIN_MV) {
+            if amp_on
+                && (drive.driver_mv > Self::AFT05_MIN_MV || drive.final_mv > Self::BLP5_MIN_MV)
+            {
                 drive.driver_mv = drive
                     .driver_mv
                     .saturating_sub(Self::BIAS_STEP_MV)
@@ -131,7 +137,10 @@ impl RfPowerManager {
             }
         } else if forward_w + Self::POWER_MARGIN_W < allowed_w {
             if drive.if_cp < Self::IF_MAX_CP {
-                drive.if_cp = drive.if_cp.saturating_add(Self::IF_STEP_CP).min(Self::IF_MAX_CP);
+                drive.if_cp = drive
+                    .if_cp
+                    .saturating_add(Self::IF_STEP_CP)
+                    .min(Self::IF_MAX_CP);
             } else if !drive.urc_on {
                 drive.urc_on = true;
             } else if amp_on {
@@ -148,18 +157,10 @@ impl RfPowerManager {
         drive
     }
 
-    fn publish_amp(&mut self, on: bool) {
-        if self.amp_on == on {
-            return;
-        }
-        self.amp_on = on;
-        HF_AMP_ENABLED.sender().send(on);
-    }
-
     pub fn new() -> Self {
         Self {
             drive: TxDrive::default(),
-            amp_on: false,
+            tx_amp: false,
             coupler_at: None,
             tx_since: None,
             coupler_faulted: false,
@@ -187,42 +188,54 @@ impl RfPowerManager {
     }
 
     async fn update(&mut self, change: RfPowerManagerDepChange) -> Result<(), RfPowerManagerError> {
-        if let RfPowerManagerDepChange::coupler { .. } = change {
-            self.coupler_at = Some(Instant::now());
-            self.coupler_faulted = false;
-        }
-        if let RfPowerManagerDepChange::mode { to, .. } = change {
-            if matches!(to, Mode::Tx) {
-                self.tx_since = Some(Instant::now());
+        let now = Instant::now();
+        let tx = self.mode == Mode::Tx;
+        let worst_c = self.temps.driver_c.max(self.temps.final_c);
+
+        match change {
+            RfPowerManagerDepChange::mode { to: Mode::Tx, .. } => {
+                self.tx_since = Some(now);
                 self.coupler_at = None;
                 self.coupler_faulted = false;
                 self.drive = Self::idle_drive();
-                self.publish_amp(Self::supply_for_amp(
+                self.tx_amp = Self::supply_for_amp(
                     self.contract.power_mw,
                     self.telem.vbus_power_mw,
                     self.telem.pa_power_mw,
-                ));
-            } else {
+                );
+            }
+            RfPowerManagerDepChange::mode { .. } => {
                 self.tx_since = None;
                 self.coupler_at = None;
-                self.drive = TxDrive::default();
-                self.publish_amp(false);
-                TX_DRIVE.sender().send(self.drive);
-                return Ok(());
+                self.tx_amp = false;
             }
+            RfPowerManagerDepChange::coupler { .. } => {
+                self.coupler_at = Some(now);
+                self.coupler_faulted = false;
+            }
+            _ => {}
         }
-        if self.mode != Mode::Tx {
-            return Ok(());
+        let overheated = tx && worst_c >= PA_THERMAL_LIMIT_C;
+        if overheated {
+            self.tx_amp = false;
+            PA_EMERGENCY.signal(EmergencyReason::Thermal);
         }
-        let worst = self.temps.driver_c.max(self.temps.final_c);
-        if worst >= PA_THERMAL_LIMIT_C {
-            EMERGENCY_SHUTDOWN.signal(EmergencyReason::Thermal);
-            self.drive = TxDrive::default();
-            self.publish_amp(false);
-            TX_DRIVE.sender().send(self.drive);
-            return Ok(());
-        }
-        let amp_on = self.amp_on;
+
+        let amp_on = tx && self.tx_amp;
+        let drive = if !tx || overheated {
+            TxDrive::default()
+        } else {
+            self.tx_drive(worst_c, amp_on)
+        };
+        self.drive = drive;
+
+        publish(&HF_AMP_ENABLED, amp_on);
+        publish(&TX_DRIVE, drive);
+        Ok(())
+    }
+
+    /// TX drive: idle until the coupler reports, then one step towards the setpoint.
+    fn tx_drive(&mut self, worst_c: i16, amp_on: bool) -> TxDrive {
         let coupler_ok = match self.coupler_at {
             Some(t) => t.elapsed().as_millis() < 500,
             None => self.tx_since.is_some_and(|t| t.elapsed().as_millis() < 500),
@@ -231,24 +244,32 @@ impl RfPowerManager {
             self.coupler_faulted = true;
             common::log_error!(mod: "RfPwr", "coupler missing");
         }
-        self.drive = if self.coupler_at.is_none() {
-            Self::idle_drive()
-        } else {
-            Self::step_drive(
-                self.drive,
-                Self::setpoint_w(self.setpoint.centipercent),
-                self.coupler.forward_w,
-                coupler_ok,
-                Self::power_limited(
-                    self.telem.vbus_power_mw,
-                    self.contract.power_mw,
-                    self.telem.pa_voltage_mv,
-                ),
-                Self::thermal_cp(worst),
-                amp_on,
-            )
-        };
-        TX_DRIVE.sender().send(self.drive);
-        Ok(())
+        if self.coupler_at.is_none() {
+            return Self::idle_drive();
+        }
+        Self::step_drive(
+            self.drive,
+            Self::setpoint_w(self.setpoint.centipercent),
+            self.coupler.forward_w,
+            coupler_ok,
+            Self::power_limited(
+                self.telem.vbus_power_mw,
+                self.contract.power_mw,
+                self.telem.pa_voltage_mv,
+            ),
+            Self::thermal_cp(worst_c),
+            amp_on,
+        )
     }
+}
+
+/// Send `value` only when it differs from what the watch holds.
+fn publish<T: Clone + PartialEq, const N: usize>(watch: &Watch<PlatformMutex, T, N>, value: T) {
+    watch.sender().send_if_modified(|cur| {
+        if cur.as_ref() == Some(&value) {
+            return false;
+        }
+        *cur = Some(value.clone());
+        true
+    });
 }

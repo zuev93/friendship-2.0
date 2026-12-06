@@ -3,6 +3,7 @@ use core::sync::atomic::Ordering;
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
+    crate::control_board::modules::power_control::PowerControl::panic_power_off();
     let uptime = crate::runtime_stats::UPTIME_SECS.load(Ordering::Relaxed);
 
     if let Some(location) = info.location() {
@@ -24,6 +25,7 @@ fn panic(info: &PanicInfo) -> ! {
 
 #[export_name = "_defmt_panic"]
 fn defmt_panic() -> ! {
+    crate::control_board::modules::power_control::PowerControl::panic_power_off();
     defmt::error!("defmt panic");
     loop {
         cortex_m::asm::nop();

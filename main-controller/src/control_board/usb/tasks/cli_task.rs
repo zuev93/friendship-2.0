@@ -364,10 +364,6 @@ async fn write_text_response(
         write_nb(cdc, cmd).await
     } else if cmd == b"errors" {
         write_errors(cdc).await
-    } else if cmd == b"railtest" {
-        use crate::control_board::events::RAIL_PROBE;
-        RAIL_PROBE.sender().send(true);
-        cdc.write_packet(b"railtest: bias 0\r\n").await
     } else if cmd == b"power" {
         use crate::app::events::MODE_CMD;
         use crate::app::tasks::arbiters::mode::ModeCommand;

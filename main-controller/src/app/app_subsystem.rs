@@ -4,6 +4,7 @@ use embassy_stm32::Peri;
 
 use crate::app::audio_module::Audio;
 use crate::app::cordic_math::CordicMutex;
+use crate::app::rail_3v3::Rail3v3;
 use crate::app::rf_power_manager::RfPowerManager;
 
 use super::tasks::{
@@ -42,6 +43,9 @@ pub struct AppSubsystem {
 
     #[submodule]
     pub rf_power: RfPowerManager,
+
+    #[submodule]
+    pub rail_3v3: Rail3v3,
 }
 
 impl AppSubsystem {
@@ -49,6 +53,7 @@ impl AppSubsystem {
         Self {
             audio: Audio::new(cordic, fmac_peri),
             rf_power: RfPowerManager::new(),
+            rail_3v3: Rail3v3::new(),
         }
     }
 
