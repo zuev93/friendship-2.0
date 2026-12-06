@@ -54,10 +54,19 @@ Distributed system with two STM32 microcontrollers communicating via SPI:
 ## Live USB Debug Access (VERIFIED)
 When main-controller USB composite is plugged in, agent can talk without reflash. Details: `.opencode/notes.md`.
 
+**`tools/radio.ps1` is THE way to talk to the radio CLI. Do not write ad-hoc serial scripts.** Subcommands: `port`, `wait-usb`, `run`, `snap`, `watch`, `mode-wait`, `cycle`, `flash-main`, `flash-front`. It detects end of reply from the CLI protocol and refuses TX/PTT commands.
+```powershell
+pwsh tools/radio.ps1 snap                       # fwinfo, frontinfo, mode, status, errors, cpu
+pwsh tools/radio.ps1 run mode errors -Json
+pwsh tools/radio.ps1 watch frontinfo -Every 2 -For 10
+pwsh tools/radio.ps1 cycle -Count 3 -RxSeconds 60   # power cycle (only when asked)
+pwsh tools/radio.ps1 flash-main -Build              # build release, flash, activate, fwinfo
+```
+
 - **CLI** `VID_1209&PID_0001&MI_02` (last seen COM6): `version` / `status` / `mode` / `power` / `stats` / `fwinfo` (line `\r\n`)
 - **CAT** `MI_00` (last seen COM5, not a fixed COM7): `ID;` `IF;` `FA;` …
 - **UAC**: Speakers "Druzhba-M Transceiver" = PC→TX; Microphone "Druzhba-M Transceiver" = RX→PC
-- **FW update (main)**: CLI is the path. `tools/fw_flash.ps1` on `MI_02`, then `-Activate` (`fwactivate` sets `SWAP_BANK` and resets). Do not erase the active bank. Front TBD.
+- **FW update (main)**: CLI is the path. `tools/fw_flash.ps1` on `MI_02`, then `-Activate` (`fwactivate` sets `SWAP_BANK` and resets). Do not erase the active bank. **FW update (front)**: `tools/fw_flash_front.ps1` over main's USB (rollback on the front); `radio.ps1 flash-front` wraps it.
 - ST-Link / `probe-rs` / `cargo run` is the exception: USB does not enumerate, or the user asked. Do not switch to it because a probe is missing. Do everything else over radio USB (CLI, CAT, UAC).
 - Resolve COM by VID/PID if numbers change. ST-Link VCP is COM3 (not radio).
 - **NanoVNA**: agent can drive it over USB shell. Ask the user to clip it, then sweep and read S11/S21 yourself. Do not ask them to paste plots. Details: `.opencode/notes.md`.

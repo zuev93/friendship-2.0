@@ -1,20 +1,22 @@
 use crate::runtime_stats::TaskId;
 use core::cell::RefCell;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::future::poll_fn;
 
 use druzhba_common::log::Source;
 use druzhba_common::protocol_types::{
     BsodEvent, CrashInfoCommand, FwAbortCommand, FwBeginCommand, FwCommitCommand, FwDataCommand,
-    FwInfoQuery, FwInfoResponse, FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
+    FwInfoQuery, FwInfoResponse, HeartbeatEvent, FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use druzhba_common::PlatformMutex;
 use embassy_executor::SendSpawner;
-use embassy_futures::select::{select, Either};
+use embassy_futures::select::{select3, Either3};
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex as BlockingMutex};
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Instant, Timer};
 
 use crate::boot_guard::BootGuard;
 use crate::constants::TX_QUEUE_SIZE;
@@ -26,10 +28,19 @@ use druzhba_front_panel_controller::state::menu::MENU_EVENTS;
 use druzhba_front_panel_controller::state::output::OUTPUT_EVENTS;
 
 static TX_QUEUE: Channel<PlatformMutex, Packet, TX_QUEUE_SIZE> = Channel::new();
-static QUEUE_EMPTY: Signal<PlatformMutex, ()> = Signal::new();
+static TX_QUEUE_CHANGED: Signal<PlatformMutex, ()> = Signal::new();
 static FW_SESSION: BlockingMutex<CriticalSectionRawMutex, RefCell<Session>> =
     BlockingMutex::new(RefCell::new(Session::new()));
 static FW_ERASE_KICK: Signal<PlatformMutex, ()> = Signal::new();
+
+// Main releases front PTT after 500 ms without a heartbeat; a beat every 100 ms leaves margin for bus contention.
+static FW_REPLIES: Channel<PlatformMutex, Packet, 4> = Channel::new();
+static TX_LOADED_PENDING: AtomicBool = AtomicBool::new(false);
+static HEARTBEATS_SENT: AtomicU32 = AtomicU32::new(0);
+static HEARTBEATS_DROPPED: AtomicU32 = AtomicU32::new(0);
+static QUEUE_HIGH_WATER: AtomicU32 = AtomicU32::new(0);
+
+const HEARTBEAT_PERIOD: Duration = Duration::from_millis(100);
 
 pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'static InputState) {
     let SpiLink { spi, link_alert } = spi_link;
@@ -41,16 +52,40 @@ pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'stati
 #[druzhba_macros::instrumented(TaskId::SpiPrepareTx)]
 #[embassy_executor::task]
 async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
+    let mut next_beat = Instant::now() + HEARTBEAT_PERIOD;
     loop {
-        match select(OUTPUT_EVENTS.receive(), QUEUE_EMPTY.wait()).await {
-            Either::First(event) => {
+        if TX_QUEUE.is_empty() && !TX_LOADED_PENDING.load(Ordering::Acquire) {
+            alert.set_low();
+        } else {
+            alert.set_high();
+        }
+        let next_event = async {
+            poll_fn(|cx| TX_QUEUE.sender().poll_ready_to_send(cx)).await;
+            OUTPUT_EVENTS.receive().await
+        };
+        match select3(Timer::at(next_beat), TX_QUEUE_CHANGED.wait(), next_event).await {
+            Either3::Third(event) => {
                 let mut packet = Packet::new();
                 serialize_event(&event, &mut packet);
                 TX_QUEUE.send(packet).await;
-                alert.set_high();
             }
-            Either::Second(_) => {
-                alert.set_low();
+            Either3::Second(()) => {}
+            Either3::First(()) => {
+                let mut packet = Packet::new();
+                QUEUE_HIGH_WATER.fetch_max(TX_QUEUE.len() as u32, Ordering::Relaxed);
+                HeartbeatEvent {
+                    sent: HEARTBEATS_SENT.load(Ordering::Relaxed),
+                    dropped: HEARTBEATS_DROPPED.load(Ordering::Relaxed) as u16,
+                    queue_high_water: QUEUE_HIGH_WATER.load(Ordering::Relaxed) as u8,
+                }
+                .serialize(&mut packet);
+                if TX_QUEUE.try_send(packet).is_err() {
+                    HEARTBEATS_DROPPED.fetch_add(1, Ordering::Relaxed);
+                    alert.set_high();
+                } else {
+                    HEARTBEATS_SENT.fetch_add(1, Ordering::Relaxed);
+                }
+                next_beat = Instant::now() + HEARTBEAT_PERIOD;
             }
         }
     }
@@ -85,11 +120,24 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
     let mut reset_pending = false;
 
     loop {
-        let tx_data = match TX_QUEUE.try_receive() {
-            Ok(packet) => packet.data,
-            Err(_) => {
-                QUEUE_EMPTY.signal(());
-                idle_packet.data
+        let tx_data = if let Ok(reply) = FW_REPLIES.try_receive() {
+            if TX_LOADED_PENDING.swap(false, Ordering::AcqRel) {
+                TX_QUEUE_CHANGED.signal(());
+            }
+            reply.data
+        } else if TX_QUEUE.is_empty() {
+            if TX_LOADED_PENDING.swap(false, Ordering::AcqRel) {
+                TX_QUEUE_CHANGED.signal(());
+            }
+            idle_packet.data
+        } else {
+            TX_LOADED_PENDING.store(true, Ordering::Release);
+            match TX_QUEUE.try_receive() {
+                Ok(packet) => {
+                    TX_QUEUE_CHANGED.signal(());
+                    packet.data
+                }
+                Err(_) => idle_packet.data,
             }
         };
 
@@ -124,7 +172,7 @@ fn queue_fw_status() {
         size,
     }
     .serialize(&mut packet);
-    let _ = TX_QUEUE.try_send(packet);
+    FW_REPLIES.try_send(packet).ok();
 }
 
 fn queue_fw_info() {
@@ -133,7 +181,7 @@ fn queue_fw_info() {
     let version = concat!(env!("CARGO_PKG_VERSION"), "+", env!("FRONT_BUILD_ID"));
     let mut packet = Packet::new();
     FwInfoResponse::new(swap, state, version.as_bytes()).serialize(&mut packet);
-    let _ = TX_QUEUE.try_send(packet);
+    FW_REPLIES.try_send(packet).ok();
 }
 
 fn kick_erase() {

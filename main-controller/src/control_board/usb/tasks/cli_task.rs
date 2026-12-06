@@ -841,6 +841,13 @@ impl LineBuf {
 async fn write_cpu(
     cdc: &mut CdcAcmClass<'static, UsbDriver>,
 ) -> Result<(), embassy_usb::driver::EndpointError> {
+    let hb = crate::front_panel::tasks::spi_receiver::FrontLinkStats::snapshot();
+    let mut l = LineBuf::new();
+    l.s(b"hb n=").n(hb[0]).s(b" gap=").n(hb[1]).s(b" max=").n(hb[2]).s(b" wake=").n(hb[3]).s(b" idle=").n(hb[4]).s(b" cap=").n(hb[5]);
+    cdc.write_packet(l.end()).await?;
+    let mut l = LineBuf::new();
+    l.s(b"hb front sent=").n(hb[6]).s(b" drop=").n(hb[7]).s(b" qhw=").n(hb[8]);
+    cdc.write_packet(l.end()).await?;
     let snap = crate::runtime_stats::cpu_snapshot();
     if !snap.valid {
         return cdc.write_packet(b"cpu: no sample yet (5 s window)\r\n").await;

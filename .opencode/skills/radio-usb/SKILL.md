@@ -5,7 +5,18 @@ description: Talk to the Druzhba radio over USB. Use when setting frequency, mod
 
 # Radio USB
 
-Do not write a new script file. Do not hardcode COM5/COM6. Resolve the port, send one command, close the port.
+Use `tools/radio.ps1` for the CLI. Do not write ad-hoc serial scripts and do not hardcode COM numbers.
+
+```powershell
+pwsh tools/radio.ps1 port | wait-usb | snap
+pwsh tools/radio.ps1 run mode "gain att" [-Json]
+pwsh tools/radio.ps1 watch frontinfo -Every 4 -For 60
+pwsh tools/radio.ps1 mode-wait Rx -Timeout 20
+pwsh tools/radio.ps1 cycle -Count 3 -RxSeconds 60
+pwsh tools/radio.ps1 flash-main -Build | flash-front
+```
+
+Safety: never send TX or PTT keying commands and never enable the PA. `radio.ps1 run` refuses them by name.
 
 ## Ports
 
@@ -16,12 +27,6 @@ Do not write a new script file. Do not hardcode COM5/COM6. Resolve the port, sen
 | CAT | `MI_00` | no newline. 8N1 |
 | CLI | `MI_02` | `\r\n`. 8N1, 115200 |
 
-PowerShell: never name a function `Cli` or `Cat` (`Clear-Item`, `Get-Content`).
-
-```powershell
-Get-CimInstance Win32_SerialPort | Where-Object { $_.PNPDeviceID -match 'VID_1209&PID_0001' } | Select-Object DeviceID, PNPDeviceID
-```
-
 ## CLI
 
 Commands: `version`, `status`, `mode`, `power`, `errors`, `gain`, `gain att|normal|pre`, `nb`, `nb 1000`, `nb on|off`, `fwinfo`, `fwtest`, `help`.
@@ -29,13 +34,6 @@ Commands: `version`, `status`, `mode`, `power`, `errors`, `gain`, `gain att|norm
 `errors` prints the main log. One line per record: severity, module, uptime, text. `errors: none` means the store is empty.
 
 `power` is a toggle. BPF GPIO is live only outside `Booting` / `StandBy` / `CoolDown`, and only if frequency ≠ 0. Set frequency after `Rx`.
-
-```powershell
-$p = New-Object System.IO.Ports.SerialPort $com, 115200, None, 8, One
-$p.DtrEnable = $true; $p.RtsEnable = $true; $p.NewLine = "`r`n"
-$p.Open(); Start-Sleep -Milliseconds 50; $p.DiscardInBuffer(); $p.WriteLine('mode')
-Start-Sleep -Milliseconds 250; $p.ReadExisting(); $p.Close()
-```
 
 ## CAT
 
@@ -53,4 +51,4 @@ $p.DiscardInBuffer(); $p.Write('FA;'); Start-Sleep -Milliseconds 200; $p.ReadExi
 
 USB is the path. CLI, CAT, and UAC cover status, control, and flash. Do not look for ST-Link and do not stop because `probe-rs list` is empty.
 
-Firmware flash is `tools/fw_flash.ps1` on the CLI port. `-Activate` sends `fwactivate`: set `SWAP_BANK` and reset. The staged bank becomes active. Do not erase the running bank. ST-Link is only if USB does not enumerate, or the user asked for it.
+Firmware flash: `radio.ps1 flash-main` / `flash-front` (wrap `tools/fw_flash.ps1` and `tools/fw_flash_front.ps1`). Main: `-Activate` sends `fwactivate`: set `SWAP_BANK` and reset. The staged bank becomes active. Do not erase the running bank. ST-Link is only if USB does not enumerate, or the user asked for it.

@@ -516,6 +516,31 @@ impl PacketSerializable for WaterfallLineCommand {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct HeartbeatEvent {
+    pub sent: u32,
+    pub dropped: u16,
+    pub queue_high_water: u8,
+}
+
+impl PacketSerializable for HeartbeatEvent {
+    const PACKET_TYPE: PacketType = PacketType::Heartbeat;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[..4].copy_from_slice(&self.sent.to_be_bytes());
+        payload[4..6].copy_from_slice(&self.dropped.to_be_bytes());
+        payload[6] = self.queue_high_water;
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        Some(Self {
+            sent: u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]),
+            dropped: u16::from_be_bytes([payload[4], payload[5]]),
+            queue_high_water: payload[6],
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct DisplayFpsEvent {
     pub fps: [u16; 3],
 }
