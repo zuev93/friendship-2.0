@@ -31,7 +31,7 @@ const CH_RX: Channel = Channel::D;
 pub enum IfAmplifierError {
     ReadRssi1(I2cError),
     ReadRssi2(I2cError),
-    SetDac(I2cError),
+    SetDac(common::drivers::i2c_bus::I2cBusError<I2cError>),
     InitAdc(I2cError),
 }
 

@@ -1,5 +1,6 @@
 pub mod ads1015;
 pub mod ads1115;
+pub mod i2c_bus;
 pub mod ina228;
 pub mod ina3221;
 pub mod mcp4725;

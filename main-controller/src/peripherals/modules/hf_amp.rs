@@ -13,7 +13,16 @@ use crate::app::types::{Mode, PaTemperatures, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::ads1015::ADS1015;
-use common::drivers::mcp4728::MCP4728;
+use common::drivers::mcp4728::{ChannelConfig, PowerDown, MCP4728};
+
+/// Power-on image stored in the DAC EEPROM: code 0, VDD reference, gain x1,
+/// outputs enabled (same bytes the driver wrote before ChannelConfig existed).
+const EEPROM_IMAGE: ChannelConfig = ChannelConfig {
+    vref_internal: false,
+    pd: PowerDown::Normal,
+    gain_x2: false,
+    code: 0,
+};
 
 const DAC_FULL_MV: u32 = 3300;
 const DAC_CODES: u32 = 4096;
@@ -84,8 +93,8 @@ impl HfAmp {
                 return Err(HfAmpError::AdcRead);
             }
         }
-        match self.dac.write_eeprom([0, 0, 0, 0]).await {
-            Ok(()) => common::log_info!(mod: "HfAmp", "MCP4728 0x60 ack"),
+        match self.dac.write_eeprom(&[EEPROM_IMAGE; 4]).await {
+            Ok(_) => common::log_info!(mod: "HfAmp", "MCP4728 0x60 ack"),
             Err(e) => {
                 common::log_error!(mod: "HfAmp", "MCP4728 0x60 {:?}", e);
                 return Err(HfAmpError::DacWrite);

@@ -110,8 +110,8 @@ impl LpfFilter {
 
 #[derive(Debug, defmt::Format)]
 pub enum LpfError {
-    GpioInit(crate::peripherals::types::I2cError),
-    GpioWrite(crate::peripherals::types::I2cError),
+    GpioInit(common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
+    GpioWrite(common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
     AdcRead(crate::peripherals::types::I2cError),
 }
 

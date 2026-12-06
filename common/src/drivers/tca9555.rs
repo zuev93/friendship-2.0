@@ -17,6 +17,7 @@
 use core::result::Result;
 use embassy_sync::mutex::Mutex;
 use crate::PlatformMutex;
+use crate::drivers::i2c_bus::{I2cBusError, I2cBusLock};
 use embedded_hal_async::i2c::I2c;
 
 const REG_INPUT_PORT0: u8 = 0x00;
@@ -97,7 +98,7 @@ where
         }
     }
 
-    pub async fn init(&mut self) -> Result<(), I2C::Error> {
+    pub async fn init(&mut self) -> Result<(), I2cBusError<I2C::Error>> {
         self.configure_port(Port::Port0, 0xFF).await?;
         self.configure_port(Port::Port1, 0xFF).await?;
 
@@ -110,7 +111,7 @@ where
         Ok(())
     }
 
-    pub async fn configure_port(&mut self, port: Port, config: u8) -> Result<(), I2C::Error> {
+    pub async fn configure_port(&mut self, port: Port, config: u8) -> Result<(), I2cBusError<I2C::Error>> {
         let reg = match port {
             Port::Port0 => REG_CONFIG_PORT0,
             Port::Port1 => REG_CONFIG_PORT1,
@@ -118,7 +119,7 @@ where
         self.write_register(reg, config).await
     }
 
-    pub async fn write_port(&mut self, port: Port, value: u8) -> Result<(), I2C::Error> {
+    pub async fn write_port(&mut self, port: Port, value: u8) -> Result<(), I2cBusError<I2C::Error>> {
         let reg = match port {
             Port::Port0 => REG_OUTPUT_PORT0,
             Port::Port1 => REG_OUTPUT_PORT1,
@@ -126,7 +127,7 @@ where
         self.write_register(reg, value).await
     }
 
-    pub async fn write_pin(&mut self, port: Port, pin: Pin, state: bool) -> Result<(), I2C::Error> {
+    pub async fn write_pin(&mut self, port: Port, pin: Pin, state: bool) -> Result<(), I2cBusError<I2C::Error>> {
         let reg = match port {
             Port::Port0 => REG_OUTPUT_PORT0,
             Port::Port1 => REG_OUTPUT_PORT1,
@@ -143,7 +144,7 @@ where
         self.write_register(reg, value).await
     }
 
-    pub async fn set_polarity(&mut self, port: Port, invert: u8) -> Result<(), I2C::Error> {
+    pub async fn set_polarity(&mut self, port: Port, invert: u8) -> Result<(), I2cBusError<I2C::Error>> {
         let reg = match port {
             Port::Port0 => REG_POLARITY_INV_PORT0,
             Port::Port1 => REG_POLARITY_INV_PORT1,
@@ -155,21 +156,21 @@ where
         &mut self,
         port: Port,
         direction: u8,
-    ) -> Result<(), I2C::Error> {
+    ) -> Result<(), I2cBusError<I2C::Error>> {
         self.configure_port(port, direction).await
     }
 
-    pub async fn set_port_polarity(&mut self, port: Port, invert: u8) -> Result<(), I2C::Error> {
+    pub async fn set_port_polarity(&mut self, port: Port, invert: u8) -> Result<(), I2cBusError<I2C::Error>> {
         self.set_polarity(port, invert).await
     }
 
-    pub async fn read_and_clear_int(&self) -> Result<(u8, u8), I2C::Error> {
+    pub async fn read_and_clear_int(&self) -> Result<(u8, u8), I2cBusError<I2C::Error>> {
         let port0 = self.read_register(REG_INPUT_PORT0).await?;
         let port1 = self.read_register(REG_INPUT_PORT1).await?;
         Ok((port0, port1))
     }
 
-    pub async fn sync_outputs_to_inputs(&mut self) -> Result<(), I2C::Error> {
+    pub async fn sync_outputs_to_inputs(&mut self) -> Result<(), I2cBusError<I2C::Error>> {
         let port0 = self.read_register(REG_INPUT_PORT0).await?;
         let port1 = self.read_register(REG_INPUT_PORT1).await?;
 
@@ -179,18 +180,18 @@ where
         Ok(())
     }
 
-    async fn write_register(&self, reg: u8, value: u8) -> Result<(), I2C::Error> {
+    async fn write_register(&self, reg: u8, value: u8) -> Result<(), I2cBusError<I2C::Error>> {
         let data = [reg, value];
-        let mut lock = self.i2c.lock().await;
-        lock.write(self.address, &data).await
+        let mut lock = self.i2c.lock_bus().await?;
+        lock.write(self.address, &data).await.map_err(I2cBusError::Bus)
     }
 
-    async fn read_register(&self, reg: u8) -> Result<u8, I2C::Error> {
-        let mut lock = self.i2c.lock().await;
-        lock.write(self.address, &[reg]).await?;
+    async fn read_register(&self, reg: u8) -> Result<u8, I2cBusError<I2C::Error>> {
+        let mut lock = self.i2c.lock_bus().await?;
+        lock.write(self.address, &[reg]).await.map_err(I2cBusError::Bus)?;
 
         let mut buffer = [0u8; 1];
-        lock.read(self.address, &mut buffer).await?;
+        lock.read(self.address, &mut buffer).await.map_err(I2cBusError::Bus)?;
 
         Ok(buffer[0])
     }

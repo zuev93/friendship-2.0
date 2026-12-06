@@ -204,8 +204,8 @@ impl Band {
 
 #[derive(Debug, defmt::Format)]
 pub enum BpfError {
-    GpioInit(&'static str, crate::peripherals::types::I2cError),
-    GpioWrite(&'static str, crate::peripherals::types::I2cError),
+    GpioInit(&'static str, common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
+    GpioWrite(&'static str, common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
 }
 
 #[druzhba_macros::module(error = BpfError)]
