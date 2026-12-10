@@ -246,10 +246,12 @@ fn queue_fw_status(ui: &FwUiSignal) {
     FW_REPLIES.try_send(packet).ok();
 }
 
+const _: () = assert!(env!("FW_VERSION").len() <= druzhba_common::protocol_types::FW_INFO_VERSION_MAX);
+
 fn queue_fw_info() {
     let state = FW_SESSION.lock(|s| s.borrow().status_bytes().0);
     let swap = fw_update::banks_swapped() as u8;
-    let version = concat!(env!("CARGO_PKG_VERSION"), "+", env!("FRONT_BUILD_ID"));
+    let version = env!("FW_VERSION");
     let mut packet = Packet::new();
     FwInfoResponse::new(swap, state, version.as_bytes()).serialize(&mut packet);
     FW_REPLIES.try_send(packet).ok();

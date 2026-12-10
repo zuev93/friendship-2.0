@@ -69,7 +69,7 @@ pub static ROOT_ITEMS: &[MenuItem] = &[
         label: "Hardware",
         kind: MenuItemKind::Submenu(&[MenuItem {
             label: "FW Version",
-            kind: MenuItemKind::Info("0.1.0"),
+            kind: MenuItemKind::Info(env!("FW_VERSION")),
         }]),
     },
     MenuItem {

@@ -3,7 +3,11 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
+#[path = "../common/git_version.rs"]
+mod git_version;
+
 fn main() {
+    git_version::GitVersion::emit(&["src", "../common/src", "Cargo.toml"]);
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     File::create(out.join("memory.x"))
         .unwrap()

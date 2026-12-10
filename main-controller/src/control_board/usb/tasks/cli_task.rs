@@ -369,7 +369,15 @@ async fn write_text_response(
     cmd: &[u8],
 ) -> Result<(), embassy_usb::driver::EndpointError> {
     if cmd == b"version" {
-        cdc.write_packet(b"Druzhba-M v0.1.0\r\n").await
+        let mut line = [0u8; 64];
+        let prefix = b"Druzhba-M v";
+        let ver = env!("FW_VERSION").as_bytes();
+        line[..prefix.len()].copy_from_slice(prefix);
+        line[prefix.len()..prefix.len() + ver.len()].copy_from_slice(ver);
+        let len = prefix.len() + ver.len();
+        line[len] = b'\r';
+        line[len + 1] = b'\n';
+        cdc.write_packet(&line[..len + 2]).await
     } else if cmd == b"status" {
         cdc.write_packet(b"status: ok\r\n").await
     } else if cmd.starts_with(b"echo ") {
@@ -763,6 +771,14 @@ async fn write_fwinfo(
         }
     };
     let mut line = [0u8; 64];
+    let prefix = b"fw_version: ";
+    let ver = env!("FW_VERSION").as_bytes();
+    line[..prefix.len()].copy_from_slice(prefix);
+    line[prefix.len()..prefix.len() + ver.len()].copy_from_slice(ver);
+    let len = prefix.len() + ver.len();
+    line[len] = b'\r';
+    line[len + 1] = b'\n';
+    cdc.write_packet(&line[..len + 2]).await?;
     let len = write_u32_line(&mut line, b"fw_proto: ", FW_VERSION);
     cdc.write_packet(&line[..len]).await?;
     let len = write_u32_line(&mut line, b"bank_size: ", BANK_SIZE);

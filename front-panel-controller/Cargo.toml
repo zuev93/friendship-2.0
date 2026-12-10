@@ -1,6 +1,6 @@
 [package]
 name = "druzhba-front-panel-controller"
-version = "0.1.0"
+version.workspace = true
 authors = ["Zuev"]
 edition = "2021"
 
