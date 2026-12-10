@@ -6,7 +6,7 @@ use core::future::poll_fn;
 use druzhba_common::log::Source;
 use druzhba_common::protocol_types::{
     BsodEvent, CrashInfoCommand, FwAbortCommand, FwBeginCommand, FwCommitCommand, FwDataCommand,
-    FwInfoQuery, FwInfoResponse, HeartbeatEvent, FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
+    FwInfoQuery, FwInfoResponse, FwUiCommand, HeartbeatEvent, FwStatusQuery, FwStatusResponse, LedCommand, LogEvent, MenuCommand, PowerMenuData,
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
@@ -370,6 +370,16 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
         }
     } else if let Some(event) = BsodEvent::deserialize(packet) {
         let _ = event;
+    } else if let Some(cmd) = FwUiCommand::deserialize(packet) {
+        let next = FwUiMap::from_command(&cmd);
+        input_state.fw_ui.sender().send_if_modified(|cur| {
+            if FwUiMap::should_publish(*cur, next) {
+                *cur = Some(next);
+                true
+            } else {
+                false
+            }
+        });
     } else if let Some(cmd) = CrashInfoCommand::deserialize(packet) {
         input_state
             .fatal

@@ -1033,6 +1033,51 @@ impl PacketSerializable for FwStatusResponse {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwUiCommand {
+    pub target: u8,
+    pub phase: u8,
+    pub offset: u32,
+    pub size: u32,
+    pub error: u8,
+}
+
+impl FwUiCommand {
+    pub const TARGET_MAIN: u8 = 1;
+    pub const PHASE_CLEAR: u8 = 0;
+    pub const PHASE_ERASE: u8 = 1;
+    pub const PHASE_WRITE: u8 = 2;
+    pub const PHASE_VERIFY: u8 = 3;
+    pub const PHASE_STAGED_OK: u8 = 4;
+    pub const PHASE_FAIL: u8 = 5;
+    pub const PHASE_REBOOTING: u8 = 6;
+}
+
+impl PacketSerializable for FwUiCommand {
+    const PACKET_TYPE: PacketType = PacketType::FwUiCommand;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = self.target;
+        payload[1] = self.phase;
+        payload[2..6].copy_from_slice(&self.offset.to_le_bytes());
+        payload[6..10].copy_from_slice(&self.size.to_le_bytes());
+        payload[10] = self.error;
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < 11 {
+            return None;
+        }
+        Some(Self {
+            target: payload[0],
+            phase: payload[1],
+            offset: u32::from_le_bytes(payload[2..6].try_into().ok()?),
+            size: u32::from_le_bytes(payload[6..10].try_into().ok()?),
+            error: payload[10],
+        })
+    }
+}
+
 pub const FW_INFO_VERSION_MAX: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1135,6 +1180,29 @@ mod fw_info_tests {
         FwInfoResponse::new(0, 0, b"a").serialize(&mut pkt);
         pkt.data[3] = 200;
         assert!(FwInfoResponse::deserialize(&pkt).is_none());
+    }
+}
+
+#[cfg(test)]
+mod fw_ui_tests {
+    use super::*;
+    use crate::spi_protocol::Packet;
+
+    #[test]
+    fn fw_ui_command_round_trip_and_type_isolation() {
+        let msg = FwUiCommand {
+            target: FwUiCommand::TARGET_MAIN,
+            phase: FwUiCommand::PHASE_WRITE,
+            offset: 0x0001_2345,
+            size: 0x000A_BCDE,
+            error: 7,
+        };
+        let mut pkt = Packet::new();
+        msg.serialize(&mut pkt);
+        assert_eq!(pkt.data[0], 0x1C);
+        assert_eq!(FwUiCommand::deserialize(&pkt), Some(msg));
+        assert!(FwStatusResponse::deserialize(&pkt).is_none());
+        assert!(FwUiCommand::read_payload(&[0; 10]).is_none());
     }
 }
 

@@ -7,6 +7,7 @@ use crate::fw_update::{
     self, data_payload, encode_response, parse_frame, Command, FwError, FwSession, FwTarget,
     Response, BANK_SIZE, ERASE_SIZE, FRAME_SOF, MAX_CHUNK, WRITE_SIZE,
 };
+use crate::front_panel::tasks::fw_ui_sender::FwUiEmitter;
 use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
 
@@ -20,6 +21,7 @@ pub async fn cli_task(mut cdc: CdcAcmClass<'static, UsbDriver>) {
     let mut text_buf = [0u8; 128];
     let mut bin_buf = [0u8; 8 + 4 + MAX_CHUNK];
     let mut session = FwSession::new();
+    let mut ui = FwUiEmitter::new();
 
     loop {
         cdc.wait_connection().await;
@@ -43,7 +45,7 @@ pub async fn cli_task(mut cdc: CdcAcmClass<'static, UsbDriver>) {
                     bin_len += take;
                     i += take;
 
-                    match try_handle_binary(&mut cdc, &mut session, &bin_buf[..bin_len]).await {
+                    match try_handle_binary(&mut cdc, &mut session, &mut ui, &bin_buf[..bin_len]).await {
                         Ok(Some(consumed)) => {
                             bin_buf.copy_within(consumed..bin_len, 0);
                             bin_len -= consumed;
@@ -78,11 +80,12 @@ pub async fn cli_task(mut cdc: CdcAcmClass<'static, UsbDriver>) {
 async fn try_handle_binary(
     cdc: &mut CdcAcmClass<'static, UsbDriver>,
     session: &mut FwSession,
+    ui: &mut FwUiEmitter,
     buf: &[u8],
 ) -> Result<Option<usize>, embassy_usb::driver::EndpointError> {
     match parse_frame(buf) {
         Ok((cmd, total, _payload_off)) => {
-            let resp = dispatch_fw(session, cmd, buf).await;
+            let resp = dispatch_fw(session, ui, cmd, buf).await;
             write_bin_response(cdc, resp).await?;
             Ok(Some(total))
         }
@@ -100,7 +103,12 @@ async fn try_handle_binary(
     }
 }
 
-async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Response {
+async fn dispatch_fw(
+    session: &mut FwSession,
+    ui: &mut FwUiEmitter,
+    cmd: Command,
+    buf: &[u8],
+) -> Response {
     match cmd {
         Command::Info => {
             let swap = {
@@ -147,13 +155,17 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                 #[cfg(target_os = "none")]
                 {
                     let span = session.erase_span();
+                    ui.begin(size);
+                    embassy_time::Timer::after(embassy_time::Duration::from_millis(30)).await;
                     match fw_update::erase_inactive_bank(span) {
                         Ok(()) => {
                             session.mark_erased();
+                            ui.data(0);
                             Response::Ok
                         }
                         Err(e) => {
                             session.abort();
+                            ui.fail(e.code());
                             Response::Err(e.code())
                         }
                     }
@@ -195,8 +207,14 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                         match session.accept_data(offset, data, |off, unit| {
                             fw_update::write_inactive_unit(off, unit)
                         }) {
-                            Ok(()) => Response::Ok,
-                            Err(e) => Response::Err(e.code()),
+                            Ok(()) => {
+                                ui.data(session.next_offset);
+                                Response::Ok
+                            }
+                            Err(e) => {
+                                ui.fail(e.code());
+                                Response::Err(e.code())
+                            }
                         }
                     }
                     #[cfg(not(target_os = "none"))]
@@ -242,19 +260,23 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                 Ok((_t, size, crc)) => {
                     #[cfg(target_os = "none")]
                     {
+                        ui.verify();
                         match fw_update::verify_inactive(size, crc) {
                             Ok(()) => match fw_update::write_image_meta(size, crc) {
                                 Ok(()) => {
                                     fw_update::note_staged(size);
+                                    ui.staged_ok();
                                     Response::Ok
                                 }
                                 Err(e) => {
                                     session.abort();
+                                    ui.fail(e.code());
                                     Response::Err(e.code())
                                 }
                             },
                             Err(e) => {
                                 session.abort();
+                                ui.fail(e.code());
                                 Response::Err(e.code())
                             }
                         }
@@ -299,6 +321,9 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
             };
             #[cfg(not(target_os = "none"))]
             let front_err: Option<crate::front_panel::fw_front_error::FrontError> = None;
+            if session.target() == Some(FwTarget::Main) {
+                ui.clear();
+            }
             session.abort();
             match front_err {
                 #[cfg(target_os = "none")]
@@ -625,6 +650,7 @@ async fn write_fwactivate(
             return cdc.write_packet(b"fwactivate: not_bootable\r\n").await;
         }
         cdc.write_packet(b"fwactivate: swap reset\r\n").await?;
+        FwUiEmitter::rebooting(size);
         embassy_time::Timer::after(embassy_time::Duration::from_millis(30)).await;
         match fw_update::perform_bank_swap() {
             Ok(()) => fw_update::system_reset(),

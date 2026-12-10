@@ -95,6 +95,7 @@ pub enum FwUiError {
     CrcMismatch,
     FlashEcc,
     Busy,
+    NotSupported,
     Other,
 }
 

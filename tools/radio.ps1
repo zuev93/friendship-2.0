@@ -230,7 +230,8 @@ switch ($Command) {
     }
     "flash-front" {
         & "$PSScriptRoot\fw_flash_front.ps1" -Profile release
-        if ($LASTEXITCODE) { throw "fw_flash_front.ps1 failed ($LASTEXITCODE)" }
+        $flashExit = $LASTEXITCODE
+        if ($flashExit) { [Console]::Error.WriteLine("fw_flash_front.ps1 failed (exit " + $flashExit + "); reason is the FAILED line above"); exit $flashExit }
         if (-not (Wait-Usb 30)) { Write-Output "not on USB"; exit 1 }
         Invoke-Run @("frontinfo")
     }

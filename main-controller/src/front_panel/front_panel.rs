@@ -16,6 +16,7 @@ use crate::front_panel::modules::audio::FrontPanelAudio;
 use crate::front_panel::modules::control_bus::ControlBus;
 use crate::front_panel::tasks::crash_info_sender::crash_info_sender_task;
 use crate::front_panel::tasks::cursor::cursor_task;
+use crate::front_panel::tasks::fw_ui_sender::fw_ui_sender_task;
 use crate::front_panel::tasks::menu_sender::menu_sender_task;
 use crate::front_panel::tasks::power_menu_sender::power_menu_sender_task;
 use crate::front_panel::tasks::radio_state::radio_state_task;
@@ -104,6 +105,7 @@ impl FrontPanel {
         spawner.spawn(radio_state_task(bus).unwrap());
         spawner.spawn(waterfall_sender_task(bus).unwrap());
         spawner.spawn(menu_sender_task(bus).unwrap());
+        spawner.spawn(fw_ui_sender_task(bus).unwrap());
         spawner.spawn(power_menu_sender_task(bus).unwrap());
         spawner.spawn(cursor_task().unwrap());
         spawner.spawn(crash_info_sender_task(bus).unwrap());

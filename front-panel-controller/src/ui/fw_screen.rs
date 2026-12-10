@@ -6,6 +6,7 @@ use embedded_graphics::{
     prelude::*,
     text::{Alignment, Text},
 };
+use druzhba_common::protocol_types::FwUiCommand;
 use heapless::String;
 
 use crate::state::input::{FwUiError, FwUiPhase, FwUiState, FwUiTarget};
@@ -43,6 +44,7 @@ impl FwScreen {
             FwUiError::CrcMismatch => "CrcMismatch",
             FwUiError::FlashEcc => "FlashEcc",
             FwUiError::Busy => "Busy",
+            FwUiError::NotSupported => "NotSupported",
             FwUiError::Other => "Error",
         }
     }
@@ -220,7 +222,7 @@ impl FwUiMap {
             Self::STATE_ERASING => (FwUiPhase::Erase, None),
             Self::STATE_RECEIVING => (FwUiPhase::Write, None),
             Self::STATE_READY | Self::STATE_COMMITTING => (FwUiPhase::Verify, None),
-            Self::STATE_ERROR => (FwUiPhase::Fail, Some(Self::map_error(error))),
+            Self::STATE_ERROR => (FwUiPhase::Fail, Some(Self::map_error(FwUiTarget::Front, error))),
             _ => return None,
         };
         Some(FwUiState {
@@ -232,7 +234,15 @@ impl FwUiMap {
         })
     }
 
-    pub fn map_error(error: u8) -> FwUiError {
+    pub fn map_error(target: FwUiTarget, error: u8) -> FwUiError {
+        match (target, error) {
+            (FwUiTarget::Main, 8) => FwUiError::NotSupported,
+            (FwUiTarget::Front, 8) => FwUiError::FlashEcc,
+            (_, code) => Self::map_common_error(code),
+        }
+    }
+
+    fn map_common_error(error: u8) -> FwUiError {
         match error {
             2 => FwUiError::BadSize,
             3 => FwUiError::BadState,
@@ -240,10 +250,38 @@ impl FwUiMap {
             5 => FwUiError::FlashErase,
             6 => FwUiError::FlashWrite,
             7 => FwUiError::CrcMismatch,
-            8 => FwUiError::FlashEcc,
             9 => FwUiError::Busy,
             _ => FwUiError::Other,
         }
+    }
+
+    pub fn from_command(cmd: &FwUiCommand) -> Option<FwUiState> {
+        let phase = match cmd.phase {
+            FwUiCommand::PHASE_ERASE => FwUiPhase::Erase,
+            FwUiCommand::PHASE_WRITE => FwUiPhase::Write,
+            FwUiCommand::PHASE_VERIFY => FwUiPhase::Verify,
+            FwUiCommand::PHASE_STAGED_OK => FwUiPhase::StagedOk,
+            FwUiCommand::PHASE_FAIL => FwUiPhase::Fail,
+            FwUiCommand::PHASE_REBOOTING => FwUiPhase::Rebooting,
+            _ => return None,
+        };
+        let target = if cmd.target == FwUiCommand::TARGET_MAIN {
+            FwUiTarget::Main
+        } else {
+            FwUiTarget::Front
+        };
+        let error = if phase == FwUiPhase::Fail {
+            Some(Self::map_error(target, cmd.error))
+        } else {
+            None
+        };
+        Some(FwUiState {
+            target,
+            phase,
+            offset: cmd.offset,
+            size: cmd.size,
+            error,
+        })
     }
 
     pub fn rebooting(size: u32) -> FwUiState {
@@ -307,6 +345,46 @@ mod tests {
             assert_eq!(v.target, FwUiTarget::Front);
         }
         assert_eq!(FwUiMap::map(FwUiMap::STATE_RECEIVING, 7, 0, 1).unwrap().error, None);
+    }
+
+    #[test]
+    fn command_maps_to_main_state() {
+        let mut cmd = FwUiCommand {
+            target: FwUiCommand::TARGET_MAIN,
+            phase: FwUiCommand::PHASE_WRITE,
+            offset: 5,
+            size: 10,
+            error: 7,
+        };
+        let v = FwUiMap::from_command(&cmd).unwrap();
+        assert_eq!((v.target, v.phase, v.error), (FwUiTarget::Main, FwUiPhase::Write, None));
+        cmd.phase = FwUiCommand::PHASE_FAIL;
+        assert_eq!(FwUiMap::from_command(&cmd).unwrap().error, Some(FwUiError::CrcMismatch));
+        cmd.phase = FwUiCommand::PHASE_CLEAR;
+        assert_eq!(FwUiMap::from_command(&cmd), None);
+    }
+
+    #[test]
+    fn error_tables_per_target() {
+        let common = [
+            (2, FwUiError::BadSize),
+            (3, FwUiError::BadState),
+            (4, FwUiError::BadOffset),
+            (5, FwUiError::FlashErase),
+            (6, FwUiError::FlashWrite),
+            (7, FwUiError::CrcMismatch),
+            (9, FwUiError::Busy),
+            (0, FwUiError::Other),
+            (1, FwUiError::Other),
+        ];
+        for target in [FwUiTarget::Main, FwUiTarget::Front] {
+            for (code, e) in common {
+                assert_eq!(FwUiMap::map_error(target, code), e);
+            }
+        }
+        assert_eq!(FwUiMap::map_error(FwUiTarget::Main, 8), FwUiError::NotSupported);
+        assert_eq!(FwUiMap::map_error(FwUiTarget::Front, 8), FwUiError::FlashEcc);
+        assert_eq!(FwScreen::error_name(FwUiError::NotSupported), "NotSupported");
     }
 
     #[test]

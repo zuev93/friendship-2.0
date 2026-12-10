@@ -2,6 +2,7 @@ pub mod audio_tasks;
 mod button_leds;
 pub mod crash_info_sender;
 pub mod cursor;
+pub mod fw_ui_sender;
 pub mod menu_sender;
 pub mod power_menu_sender;
 pub mod radio_state;

@@ -51,6 +51,9 @@ pub static WM8940_CODEC_READY: Signal<PlatformMutex, bool> = Signal::new();
 pub static MENU_CMD_QUEUE: Channel<PlatformMutex, common::protocol_types::MenuCommand, 8> =
     Channel::new();
 
+pub static FW_UI_QUEUE: Channel<PlatformMutex, common::protocol_types::FwUiCommand, 4> =
+    Channel::new();
+
 #[derive(Debug, Clone, Copy)]
 pub enum CursorCommand {
     OkPress,
