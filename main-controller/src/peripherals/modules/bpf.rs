@@ -105,54 +105,54 @@ const POWER_UP_DELAY: Duration = Duration::from_millis(50);
 const HPF: &[Band] = &[
     Band {
         min: 1_000_000,
-        max: 2_475_000,
+        max: 2_449_000,
         mux: 1,
         pin: 1,
     },
     Band {
-        min: 2_475_000,
-        max: 4_860_000,
+        min: 2_449_000,
+        max: 3_990_000,
         mux: 1,
         pin: 2,
     },
     Band {
-        min: 4_860_000,
-        max: 7_740_000,
+        min: 3_990_000,
+        max: 7_441_000,
         mux: 1,
         pin: 3,
     },
     Band {
-        min: 7_740_000,
-        max: 11_500_000,
+        min: 7_441_000,
+        max: 11_070_000,
         mux: 1,
         pin: 4,
     },
     Band {
-        min: 11_500_000,
-        max: 15_700_000,
+        min: 11_070_000,
+        max: 14_652_000,
         mux: 2,
         pin: 1,
     },
     Band {
-        min: 15_700_000,
+        min: 14_652_000,
         max: 19_265_000,
         mux: 2,
         pin: 2,
     },
     Band {
         min: 19_265_000,
-        max: 22_706_000,
+        max: 23_498_000,
         mux: 2,
         pin: 3,
     },
     Band {
-        min: 22_706_000,
-        max: 26_038_000,
+        min: 23_498_000,
+        max: 23_503_000,
         mux: 2,
         pin: 4,
     },
     Band {
-        min: 26_038_000,
+        min: 23_503_000,
         max: 50_000_000,
         mux: 3,
         pin: 2,
@@ -167,44 +167,44 @@ const HPF: &[Band] = &[
 
 const BPF: &[Band] = &[
     Band {
-        min: 1_300_000,
-        max: 2_500_000,
+        min: 1_551_000,
+        max: 2_443_000,
         mux: 4,
         pin: 1,
     },
     Band {
-        min: 3_100_000,
-        max: 4_000_000,
+        min: 3_242_000,
+        max: 3_990_000,
         mux: 4,
         pin: 2,
     },
     Band {
-        min: 6_650_000,
-        max: 7_550_000,
+        min: 6_518_000,
+        max: 7_441_000,
         mux: 4,
         pin: 3,
     },
     Band {
-        min: 9_000_000,
-        max: 11_000_000,
+        min: 9_798_000,
+        max: 10_428_000,
         mux: 4,
         pin: 4,
     },
     Band {
-        min: 13_800_000,
-        max: 14_750_000,
+        min: 13_839_000,
+        max: 14_577_000,
         mux: 5,
         pin: 1,
     },
     Band {
-        min: 17_200_000,
-        max: 19_200_000,
+        min: 17_756_000,
+        max: 18_461_000,
         mux: 5,
         pin: 2,
     },
     Band {
-        min: 20_500_000,
-        max: 21_950_000,
+        min: 20_535_000,
+        max: 21_855_000,
         mux: 5,
         pin: 4,
     },
@@ -289,8 +289,13 @@ impl Bpf {
     fn gpio_for(&self) -> (u8, u8) {
         let tx = self.mode == Mode::Tx;
         let (mut port0, mut port1) = Self::idle_ports();
-        Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
-        Band::pick(BPF, self.frequency).apply(&mut port0, &mut port1);
+        if tx {
+            Mux::of(3).select(1, &mut port0, &mut port1);
+            Mux::of(5).select(3, &mut port0, &mut port1);
+        } else {
+            Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
+            Band::pick(BPF, self.frequency).apply(&mut port0, &mut port1);
+        }
         Mux::of(7).select(
             Self::front_pin(tx, self.rf_gain_mode, self.drive.urc_on),
             &mut port0,
@@ -422,13 +427,13 @@ mod tests {
             (5_000_000, RfGainMode::Normal, 1, 3, 5, 3),
             (12_500_000, RfGainMode::Normal, 2, 1, 5, 3),
             (14_200_000, RfGainMode::Normal, 2, 1, 5, 1),
-            (15_200_000, RfGainMode::Normal, 2, 1, 5, 3),
+            (15_200_000, RfGainMode::Normal, 2, 2, 5, 3),
             (16_500_000, RfGainMode::Normal, 2, 2, 5, 3),
             (18_100_000, RfGainMode::Normal, 2, 2, 5, 2),
             (19_800_000, RfGainMode::Normal, 2, 3, 5, 3),
             (21_200_000, RfGainMode::Normal, 2, 3, 5, 4),
             (22_300_000, RfGainMode::Normal, 2, 3, 5, 3),
-            (24_000_000, RfGainMode::Normal, 2, 4, 5, 3),
+            (23_500_000, RfGainMode::Normal, 2, 4, 5, 3),
             (45_000_000, RfGainMode::Normal, 3, 2, 5, 3),
             (14_200_000, RfGainMode::Attenuator, 2, 1, 5, 1),
             (14_200_000, RfGainMode::Preamp, 2, 1, 5, 1),
@@ -495,13 +500,39 @@ mod tests {
         bpf.rf_gain_mode = RfGainMode::Normal;
         bpf.frequency = 1_800_000;
         let base = bpf.gpio_for();
-        bpf.frequency = 2_475_000;
+        bpf.frequency = 2_443_000;
         assert_eq!(bpf.gpio_for(), base);
         bpf.frequency = 3_000_000;
         assert_ne!(bpf.gpio_for(), base);
         assert_eq!(Bpf::front_pin(true, RfGainMode::Attenuator, true), 3);
         assert_eq!(Bpf::front_pin(true, RfGainMode::Preamp, false), 1);
         assert_eq!(Bpf::front_pin(false, RfGainMode::Attenuator, true), 4);
+    }
+
+    #[test]
+    fn tx_bypasses_hpf_and_bpf() {
+        let i2c: PeripheralsI2cMutex = std::boxed::Box::leak(std::boxed::Box::new(
+            embassy_sync::mutex::Mutex::new(crate::MockI2C),
+        ));
+        let mut bpf = Bpf::new(i2c, I2cAddress::new(0x23));
+        for hz in [14_200_000, 1_800_000, 45_000_000] {
+            bpf.frequency = hz;
+            bpf.mode = Mode::Tx;
+            let (p0, p1) = bpf.gpio_for();
+            assert!(pins_match(p0, p1, Mux::of(3), 1), "{} Hz HPF", hz);
+            assert!(pins_match(p0, p1, Mux::of(5), 3), "{} Hz BPF", hz);
+            for mux in [1, 2, 4] {
+                assert!(
+                    is_high(p0, p1, Mux::of(mux).oe.unwrap()),
+                    "{} Hz U{} OE",
+                    hz,
+                    mux
+                );
+            }
+            assert!(pins_match(p0, p1, Mux::of(7), 1), "{} Hz front", hz);
+            bpf.mode = Mode::Rx;
+            assert_ne!(bpf.gpio_for(), (p0, p1), "{} Hz RX differs", hz);
+        }
     }
 
     #[test]
