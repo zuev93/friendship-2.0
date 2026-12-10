@@ -180,9 +180,14 @@ try {
 
 if ($Activate -and $Target -eq "main") {
     Start-Sleep -Seconds 3
-    $cli = Get-PnpDevice -Class Ports -Status OK -ErrorAction SilentlyContinue |
-        Where-Object { $_.InstanceId -match 'VID_1209&PID_0001&MI_02' } |
-        Select-Object -First 1
+    $usbDeadline = (Get-Date).AddSeconds(90)
+    do {
+        $cli = Get-PnpDevice -Class Ports -Status OK -ErrorAction SilentlyContinue |
+            Where-Object { $_.InstanceId -match 'VID_1209&PID_0001&MI_02' } |
+            Select-Object -First 1
+        if ($cli) { break }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $usbDeadline)
     if ($cli -and $cli.FriendlyName -match '(COM\d+)') {
         $checkPort = $Matches[1]
         Write-Host "Re-check $checkPort..."
@@ -204,7 +209,7 @@ if ($Activate -and $Target -eq "main") {
             $sp2.Dispose()
         }
     } else {
-        Write-Host "Device not back on USB — run tools/fw_recover_main.ps1"
+        Write-Host "Device not back on USB after 90 s — run tools/fw_recover_main.ps1"
         exit 1
     }
 }

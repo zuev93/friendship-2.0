@@ -225,7 +225,7 @@ switch ($Command) {
         if (-not $Bin) { throw "usage: radio.ps1 flash-main -Bin path | -Build" }
         & "$PSScriptRoot\fw_flash.ps1" -BinPath $Bin -Activate
         if ($LASTEXITCODE) { throw "fw_flash.ps1 failed ($LASTEXITCODE)" }
-        if (-not (Wait-Usb 60)) { Write-Output "not on USB after activate"; exit 1 }
+        if (-not (Wait-Usb 90)) { Write-Output "not on USB after activate"; exit 1 }
         Invoke-Run @("fwinfo")
     }
     "flash-front" {

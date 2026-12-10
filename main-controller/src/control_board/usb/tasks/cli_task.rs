@@ -174,7 +174,7 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                         }
                         Err(e) => {
                             session.abort();
-                            Response::Err(e.code())
+                            crate::front_panel::fw_proxy::FrontProxy::error_response(e)
                         }
                     }
                 }
@@ -225,7 +225,7 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                                 session.mark_front_progress(end);
                                 Response::Ok
                             }
-                            Err(e) => Response::Err(e.code()),
+                            Err(e) => crate::front_panel::fw_proxy::FrontProxy::error_response(e),
                         }
                     }
                     #[cfg(not(target_os = "none"))]
@@ -279,7 +279,7 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
                             session.mark_front_ready();
                             Response::Ok
                         }
-                        Err(e) => Response::Err(e.code()),
+                        Err(e) => crate::front_panel::fw_proxy::FrontProxy::error_response(e),
                     }
                 }
                 #[cfg(not(target_os = "none"))]
@@ -301,6 +301,9 @@ async fn dispatch_fw(session: &mut FwSession, cmd: Command, buf: &[u8]) -> Respo
             let front_err: Option<crate::front_panel::fw_front_error::FrontError> = None;
             session.abort();
             match front_err {
+                #[cfg(target_os = "none")]
+                Some(e) => crate::front_panel::fw_proxy::FrontProxy::error_response(e),
+                #[cfg(not(target_os = "none"))]
                 Some(e) => Response::Err(e.code()),
                 None => Response::Ok,
             }

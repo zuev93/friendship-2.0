@@ -20,17 +20,19 @@ pub enum TimeoutSite {
     ProxyLock = 3,
     ProxyPoll = 4,
     SpiError = 5,
+    HeartbeatGap = 6,
 }
 
-const SITE_NAMES: [&str; 6] = [
+const SITE_NAMES: [&str; 7] = [
     "spi xfer 200ms",
     "rx lock 2s",
     "rx loop cap",
     "proxy lock 2s",
     "proxy poll",
     "spi error",
+    "heartbeat gap 500ms",
 ];
-static TIMEOUTS: [AtomicU32; 6] = [const { AtomicU32::new(0) }; 6];
+static TIMEOUTS: [AtomicU32; 7] = [const { AtomicU32::new(0) }; 7];
 
 pub fn site_name(i: u32) -> &'static str {
     SITE_NAMES.get(i as usize).copied().unwrap_or("?")
@@ -45,7 +47,7 @@ pub fn note_timeout(site: TimeoutSite) {
     crate::crash_info::write_link_failure(site as u32, n, now, hfile, hline, hsince);
     if n <= 8 || n % 16 == 0 {
         common::log_warn!(mod: "FrontLnk", "{} #{}", SITE_NAMES[site as usize], n);
-        if matches!(site, TimeoutSite::RxLock | TimeoutSite::ProxyLock) {
+        if matches!(site, TimeoutSite::RxLock | TimeoutSite::ProxyLock | TimeoutSite::HeartbeatGap) {
             common::log_warn!(mod: "FrontLnk", "held by {}:{} since {}s", tail(hfile, 24), hline, hsince);
         }
     }

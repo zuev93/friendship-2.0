@@ -85,7 +85,12 @@ function Read-Response($sp, [int]$timeoutMs) {
                     if ($status -ne 0) {
                         $code = if ($len -ge 2) { [int]$arr[5] } else { 0 }
                         $name = if ($FrontErrors.ContainsKey($code)) { $FrontErrors[$code] } else { "unknown" }
-                        throw "FW error status=$status code=$code ($name)"
+                        $detail = ""
+                        if ($len -ge 8) {
+                            $off = [BitConverter]::ToUInt32($arr, 8)
+                            $detail = " last front state=$($arr[6]) error=$($arr[7]) offset=$off"
+                        }
+                        throw "FW error status=$status code=$code ($name)$detail"
                     }
                     return $arr
                 }
@@ -231,7 +236,7 @@ try {
     }
 
     Write-Host "FW_COMMIT (front verifies, swaps banks and resets)..."
-    $null = Send-Cmd $sp 0x04 @() 30000
+    $null = Send-Cmd $sp 0x04 @() 45000
     $sessionOpen = $false
     Write-Host "COMMIT ok - main saw front commit and answer after reboot"
     $sp.Close()

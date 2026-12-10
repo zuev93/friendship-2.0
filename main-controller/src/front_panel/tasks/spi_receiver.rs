@@ -120,6 +120,7 @@ pub async fn spi_receiver_task(
                 if let Either::Second(()) =
                     select(alert_pin.wait_for_high(), Timer::at(deadline)).await
                 {
+                    note_timeout(TimeoutSite::HeartbeatGap);
                     common::log_warn!(mod: "FrontLink", "no heartbeat, releasing front PTT");
                     MODE_CMD.signal(ModeCommand::PttFrontRelease);
                     link_deadline = None;

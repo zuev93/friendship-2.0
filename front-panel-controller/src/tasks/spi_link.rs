@@ -10,9 +10,10 @@ use druzhba_common::protocol_types::{
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
+use druzhba_common::link_recovery::StallDetector;
 use druzhba_common::PlatformMutex;
 use embassy_executor::SendSpawner;
-use embassy_futures::select::{select3, Either3};
+use embassy_futures::select::{select, select3, Either, Either3};
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex as BlockingMutex};
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
@@ -41,6 +42,45 @@ static HEARTBEATS_DROPPED: AtomicU32 = AtomicU32::new(0);
 static QUEUE_HIGH_WATER: AtomicU32 = AtomicU32::new(0);
 
 const HEARTBEAT_PERIOD: Duration = Duration::from_millis(100);
+const STALL_TICK: Duration = Duration::from_millis(250);
+const STALL_TICKS: u8 = 4;
+static LINK_RESYNCS: AtomicU32 = AtomicU32::new(0);
+static RESYNC_LOGGED: AtomicBool = AtomicBool::new(false);
+
+struct LinkRecovery;
+
+impl LinkRecovery {
+    async fn stalled() {
+        let mut detector = StallDetector::new(STALL_TICKS);
+        loop {
+            Timer::after(STALL_TICK).await;
+            if detector.tick(!TX_QUEUE.is_empty()) {
+                return;
+            }
+        }
+    }
+
+    fn resync() {
+        embassy_stm32::pac::SPI1.ifcr().write(|w| {
+            w.set_eotc(true);
+            w.set_txtfc(true);
+            w.set_udrc(true);
+            w.set_ovrc(true);
+            w.set_crcec(true);
+            w.set_tifrec(true);
+            w.set_modfc(true);
+            w.set_suspc(true);
+        });
+        let n = LINK_RESYNCS.fetch_add(1, Ordering::Relaxed) + 1;
+        if !RESYNC_LOGGED.swap(true, Ordering::Relaxed) {
+            druzhba_common::log_warn!(mod: "SPI", "no transfer for 1s with ALERT asserted, re-armed slave ({})", n);
+        }
+    }
+
+    fn transfer_done() {
+        RESYNC_LOGGED.store(false, Ordering::Relaxed);
+    }
+}
 
 pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'static InputState) {
     let SpiLink { spi, link_alert } = spi_link;
@@ -141,13 +181,20 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
             }
         };
 
-        if let Err(e) = spi.transfer(&mut rx_packet.data, &tx_data).await {
-            if e == embassy_stm32::spi::Error::Crc {
-                druzhba_common::log_warn!(mod: "SPI", "CRC error");
-            } else {
-                druzhba_common::log_error!(mod: "SPI", "transfer failed");
+        match select(spi.transfer(&mut rx_packet.data, &tx_data), LinkRecovery::stalled()).await {
+            Either::First(Ok(())) => LinkRecovery::transfer_done(),
+            Either::First(Err(e)) => {
+                if e == embassy_stm32::spi::Error::Crc {
+                    druzhba_common::log_warn!(mod: "SPI", "CRC error");
+                } else {
+                    druzhba_common::log_error!(mod: "SPI", "transfer failed");
+                }
+                continue;
             }
-            continue;
+            Either::Second(()) => {
+                LinkRecovery::resync();
+                continue;
+            }
         }
 
         if reset_pending {

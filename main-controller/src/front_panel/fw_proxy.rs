@@ -4,6 +4,7 @@ use common::protocol_types::{
     FwAbortCommand, FwBeginCommand, FwCommitCommand, FwDataCommand, FwInfoQuery,
     FwInfoResponse, FwStatusQuery, FwStatusResponse, FW_SPI_CHUNK_MAX,
 };
+use common::link_recovery::{CommitNext, CommitReply, CommitRetry};
 use common::spi_protocol::{Packet, PacketSerializable};
 use common::PlatformMutex;
 use embassy_sync::mutex::Mutex;
@@ -14,13 +15,25 @@ use embassy_time::{with_timeout, Duration, Instant, Timer};
 use crate::front_panel::fw_front_error::FrontError;
 use crate::front_panel::modules::control_bus::{lock_bus_timeout, note_timeout, BusGuard, ControlBus, TimeoutSite};
 use crate::front_panel::types::ControlBusType;
-use crate::fw_update::{FwError, BANK_SIZE};
+use crate::fw_update::{FwError, Response, BANK_SIZE};
+
+static SEEN: AtomicU32 = AtomicU32::new(0);
+static SEEN_OFFSET: AtomicU32 = AtomicU32::new(0);
+const SEEN_VALID: u32 = 1 << 16;
+
+#[derive(Clone, Copy)]
+struct Seen {
+    state: u8,
+    error: u8,
+    offset: u32,
+}
 
 static BUS_PTR: AtomicPtr<Mutex<PlatformMutex, ControlBus>> = AtomicPtr::new(core::ptr::null_mut());
 static SESSION_OPEN: AtomicBool = AtomicBool::new(false);
 
 const STATE_IDLE: u8 = 0;
 const STATE_RECEIVING: u8 = 1;
+const STATE_READY: u8 = 2;
 const STATE_COMMITTING: u8 = 3;
 const STATE_ERROR: u8 = 4;
 const STATE_ERASING: u8 = 5;
@@ -33,8 +46,8 @@ const BEGIN_REPLY_MS: u64 = 1_000;
 const ERASE_WAIT_MS: u64 = 20_000;
 const DATA_REPLY_MS: u64 = 3_000;
 const RESYNC_MS: u64 = 500;
-const COMMIT_REPLY_MS: u64 = 6_000;
-const REBOOT_WAIT_MS: u64 = 8_000;
+const COMMIT_ATTEMPT_MS: u64 = 2_000;
+const REBOOT_WAIT_MS: u64 = 20_000;
 const STATUS_MS: u64 = 500;
 const INFO_MS: u64 = 1_000;
 const POST_REBOOT_INFO_MS: u64 = 6_000;
@@ -140,16 +153,31 @@ impl FrontProxy {
             Err(FrontError::Timeout) => None,
             Err(e) => return Err(e),
         };
-        let send_failed = spi.send(&FwCommitCommand).await.is_err();
-        match Self::poll_with(
-            &mut spi,
-            |s| s.state == STATE_COMMITTING || s.state == STATE_IDLE,
-            COMMIT_REPLY_MS,
-            COMMIT_REPLY_MS,
-        ).await {
-            Ok(_) => {}
-            Err(FrontError::Link) if send_failed => return Err(FrontError::Link),
-            Err(e) => return Err(e),
+        let mut retry = CommitRetry::new(ATTEMPTS as u8);
+        loop {
+            Self::clear_seen();
+            let send_failed = spi.send(&FwCommitCommand).await.is_err();
+            let outcome = Self::poll_with(
+                &mut spi,
+                |s| s.state == STATE_COMMITTING || s.state == STATE_IDLE,
+                COMMIT_ATTEMPT_MS,
+                COMMIT_ATTEMPT_MS,
+            )
+            .await;
+            let (reply, err) = match outcome {
+                Ok(_) => (CommitReply::Accepted, FrontError::Timeout),
+                Err(FrontError::Link) if send_failed => return Err(FrontError::Link),
+                Err(FrontError::Timeout) if Self::seen().is_some_and(|s| s.state == STATE_READY) => {
+                    (CommitReply::StillReady, FrontError::Timeout)
+                }
+                Err(e @ (FrontError::Timeout | FrontError::Link)) => (CommitReply::Silent, e),
+                Err(e) => (CommitReply::Rejected, e),
+            };
+            match retry.decide(reply) {
+                CommitNext::Proceed => break,
+                CommitNext::Resend => defmt::warn!("front fw commit not applied, resending"),
+                CommitNext::GiveUp => return Err(err),
+            }
         }
         match Self::poll_with(&mut spi, |s| s.state == STATE_IDLE, REBOOT_WAIT_MS, REBOOT_WAIT_MS).await {
             Ok(_) => {}
@@ -204,17 +232,16 @@ impl FrontProxy {
 
     async fn read_info(spi: &mut Link, timeout_ms: u64) -> Result<FwInfoResponse, FrontError> {
         let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-        let mut query = true;
         let mut transferred = false;
         loop {
             Self::touch();
-            let pkt = if query {
-                query = false;
-                spi.send(&FwInfoQuery).await
-            } else {
-                spi.receive_packet().await
-            };
-            if let Ok(pkt) = pkt {
+            if let Ok(pkt) = spi.send(&FwInfoQuery).await {
+                transferred = true;
+                if let Some(info) = FwInfoResponse::deserialize(&pkt) {
+                    return Ok(info);
+                }
+            }
+            if let Ok(pkt) = spi.receive_packet().await {
                 transferred = true;
                 if let Some(info) = FwInfoResponse::deserialize(&pkt) {
                     return Ok(info);
@@ -224,6 +251,54 @@ impl FrontProxy {
                 return Err(if transferred { FrontError::Timeout } else { FrontError::Link });
             }
             Timer::after(Duration::from_millis(10)).await;
+        }
+    }
+
+    fn note_seen(st: &FwStatusResponse) {
+        SEEN_OFFSET.store(st.offset, Ordering::SeqCst);
+        SEEN.store(
+            SEEN_VALID | u32::from(st.error) << 8 | u32::from(st.state),
+            Ordering::SeqCst,
+        );
+    }
+
+    fn clear_seen() {
+        SEEN.store(0, Ordering::SeqCst);
+    }
+
+    fn seen() -> Option<Seen> {
+        let v = SEEN.load(Ordering::SeqCst);
+        if v & SEEN_VALID == 0 {
+            return None;
+        }
+        Some(Seen {
+            state: v as u8,
+            error: (v >> 8) as u8,
+            offset: SEEN_OFFSET.load(Ordering::SeqCst),
+        })
+    }
+
+    fn log_seen() {
+        match Self::seen() {
+            Some(s) => defmt::warn!(
+                "front fw timeout: last state={} error={} offset={}",
+                s.state,
+                s.error,
+                s.offset
+            ),
+            None => defmt::warn!("front fw timeout: front never answered"),
+        }
+    }
+
+    pub fn error_response(e: FrontError) -> Response {
+        match (e, Self::seen()) {
+            (FrontError::Timeout | FrontError::Link, Some(s)) => Response::ErrDetail {
+                code: e.code(),
+                state: s.state,
+                error: s.error,
+                offset: s.offset,
+            },
+            _ => Response::Err(e.code()),
         }
     }
 
@@ -314,6 +389,7 @@ impl FrontProxy {
             if let Ok(pkt) = spi.send(&FwStatusQuery).await {
                 if let Some(st) = FwStatusResponse::deserialize(&pkt) {
                     replied = true;
+                    Self::note_seen(&st);
                     if let Some(r) = Self::judge(&st, &mut done) {
                         return r;
                     }
@@ -322,6 +398,7 @@ impl FrontProxy {
             if let Ok(pkt) = spi.receive_packet().await {
                 if let Some(st) = FwStatusResponse::deserialize(&pkt) {
                     replied = true;
+                    Self::note_seen(&st);
                     if let Some(r) = Self::judge(&st, &mut done) {
                         return r;
                     }
@@ -335,6 +412,7 @@ impl FrontProxy {
             Timer::after(Duration::from_millis(10)).await;
         }
         note_timeout(TimeoutSite::ProxyPoll);
+        Self::log_seen();
         if replied {
             Err(FrontError::Timeout)
         } else {
@@ -394,7 +472,7 @@ type Reply = Result<Rep, FrontError>;
 static REQ: Channel<PlatformMutex, (u32, Req), 1> = Channel::new();
 static REP: Signal<PlatformMutex, (u32, Reply)> = Signal::new();
 static NEXT_ID: AtomicU32 = AtomicU32::new(0);
-/// Longest legitimate call (commit: info + commit reply + reboot + info) is ~21 s.
+/// Longest legitimate call (commit: info + 3 commit attempts + reboot wait + info) is ~33 s.
 const CALL_MS: u64 = 60_000;
 
 impl FrontProxy {
@@ -465,6 +543,7 @@ pub async fn fw_proxy_task() {
             }
             continue;
         }
+        FrontProxy::clear_seen();
         let reply: Reply = match req {
             Req::Begin { size, crc32 } => FrontProxy::begin_impl(size, crc32).await.map(|_| Rep::Unit),
             Req::Data { offset, len, data } => {

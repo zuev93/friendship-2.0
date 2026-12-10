@@ -49,12 +49,19 @@ pub enum Response {
         error: u8,
     },
     Err(u8),
+    ErrDetail {
+        code: u8,
+        state: u8,
+        error: u8,
+        offset: u32,
+    },
 }
 
 impl Response {
     pub fn err_code(self) -> Option<u8> {
         match self {
             Response::Err(c) => Some(c),
+            Response::ErrDetail { code, .. } => Some(code),
             _ => None,
         }
     }
@@ -182,6 +189,18 @@ pub fn encode_response(resp: Response, out: &mut [u8]) -> usize {
             payload[0] = code;
             (1, 1)
         }
+        Response::ErrDetail {
+            code,
+            state,
+            error,
+            offset,
+        } => {
+            payload[0] = code;
+            payload[1] = state;
+            payload[2] = error;
+            payload[3..7].copy_from_slice(&offset.to_le_bytes());
+            (1, 7)
+        }
     };
 
     let body_len = 1 + plen;
@@ -227,6 +246,30 @@ mod tests {
         assert_eq!(cmd, Command::Info);
         assert_eq!(total, 8);
         let _ = payload;
+    }
+
+    #[test]
+    fn encode_err_detail_keeps_code_first_and_appends_front_state() {
+        let mut out = [0u8; 40];
+        let n = encode_response(
+            Response::ErrDetail {
+                code: 10,
+                state: 2,
+                error: 0,
+                offset: 0x0001_8A40,
+            },
+            &mut out,
+        );
+        assert_eq!(n, 4 + 8 + 4);
+        assert_eq!(out[4], 1);
+        assert_eq!(out[5], 10);
+        assert_eq!(out[6], 2);
+        assert_eq!(out[7], 0);
+        assert_eq!(&out[8..12], &0x0001_8A40u32.to_le_bytes());
+        assert_eq!(
+            Response::ErrDetail { code: 10, state: 2, error: 0, offset: 0 }.err_code(),
+            Some(10)
+        );
     }
 
     #[test]
