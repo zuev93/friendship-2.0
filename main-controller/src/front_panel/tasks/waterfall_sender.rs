@@ -1,6 +1,6 @@
 use crate::app::events::{FREQUENCY, WATERFALL_LINE, WATERFALL_SPAN};
 use crate::app::types::WaterfallLine;
-use crate::front_panel::{tasks::spi_receiver::handle_response_packet, types::ControlBusType};
+use crate::front_panel::{types::ControlBusType};
 use crate::runtime_stats::TaskId;
 use common::protocol_types::{SweepStatus, WaterfallLineCommand};
 use druzhba_macros::instrumented;
@@ -44,13 +44,9 @@ pub async fn waterfall_sender_task(control_bus: ControlBusType) {
             bins: last_line.bins,
         };
 
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&cmd).await
-        };
-
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&cmd).await;
         }
     }
 }

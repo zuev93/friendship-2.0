@@ -1,3 +1,4 @@
+use common::protocol_types::HeartbeatEvent;
 use common::spi_protocol::{Packet, PacketSerializable, PacketType};
 use embassy_stm32::{
     gpio::{Level, Output, Pin, Speed},
@@ -6,8 +7,9 @@ use embassy_stm32::{
     time::Hertz,
 };
 
-use core::sync::atomic::{AtomicU32, Ordering};
-use embassy_time::{with_timeout, Duration};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use embassy_sync::channel::Channel;
+use embassy_time::{with_timeout, Duration, Instant};
 
 const TRANSFER_TIMEOUT_MS: u64 = 200;
 
@@ -21,9 +23,10 @@ pub enum TimeoutSite {
     ProxyPoll = 4,
     SpiError = 5,
     HeartbeatGap = 6,
+    EventDrop = 7,
 }
 
-const SITE_NAMES: [&str; 7] = [
+const SITE_NAMES: [&str; 8] = [
     "spi xfer 200ms",
     "rx lock 2s",
     "rx loop cap",
@@ -31,8 +34,9 @@ const SITE_NAMES: [&str; 7] = [
     "proxy poll",
     "spi error",
     "heartbeat gap 500ms",
+    "front event drop",
 ];
-static TIMEOUTS: [AtomicU32; 7] = [const { AtomicU32::new(0) }; 7];
+static TIMEOUTS: [AtomicU32; 8] = [const { AtomicU32::new(0) }; 8];
 
 pub fn site_name(i: u32) -> &'static str {
     SITE_NAMES.get(i as usize).copied().unwrap_or("?")
@@ -50,6 +54,93 @@ pub fn note_timeout(site: TimeoutSite) {
         if matches!(site, TimeoutSite::RxLock | TimeoutSite::ProxyLock | TimeoutSite::HeartbeatGap) {
             common::log_warn!(mod: "FrontLnk", "held by {}:{} since {}s", tail(hfile, 24), hline, hsince);
         }
+    }
+}
+
+const FRONT_LINK_TIMEOUT_MS: u32 = 500;
+
+static BEATS: AtomicU32 = AtomicU32::new(0);
+static BEAT_LAST_GAP_MS: AtomicU32 = AtomicU32::new(0);
+static BEAT_MAX_GAP_MS: AtomicU32 = AtomicU32::new(0);
+static BEAT_AT_MS: AtomicU32 = AtomicU32::new(0);
+static BEAT_ARMED: AtomicBool = AtomicBool::new(false);
+static FRONT_SENT: AtomicU32 = AtomicU32::new(0);
+static FRONT_DROPPED: AtomicU32 = AtomicU32::new(0);
+static FRONT_QUEUE_HW: AtomicU32 = AtomicU32::new(0);
+
+pub struct LinkBeat;
+
+impl LinkBeat {
+    fn now_ms() -> u32 {
+        Instant::now().as_millis() as u32
+    }
+
+    fn note(packet: &Packet) {
+        if packet.packet_type() != Some(PacketType::Heartbeat) {
+            return;
+        }
+        let now = Self::now_ms();
+        let prev = BEAT_AT_MS.swap(now, Ordering::Relaxed);
+        if BEATS.fetch_add(1, Ordering::Relaxed) > 0 {
+            let gap = now.wrapping_sub(prev);
+            BEAT_LAST_GAP_MS.store(gap, Ordering::Relaxed);
+            BEAT_MAX_GAP_MS.fetch_max(gap, Ordering::Relaxed);
+        }
+        BEAT_ARMED.store(true, Ordering::Release);
+        if let Some(hb) = HeartbeatEvent::deserialize(packet) {
+            FRONT_SENT.store(hb.sent, Ordering::Relaxed);
+            FRONT_DROPPED.store(hb.dropped as u32, Ordering::Relaxed);
+            FRONT_QUEUE_HW.store(hb.queue_high_water as u32, Ordering::Relaxed);
+        }
+    }
+
+    pub fn deadline() -> Option<Instant> {
+        if !BEAT_ARMED.load(Ordering::Acquire) {
+            return None;
+        }
+        let since = Self::now_ms().wrapping_sub(BEAT_AT_MS.load(Ordering::Relaxed));
+        let left = FRONT_LINK_TIMEOUT_MS.saturating_sub(since);
+        Some(Instant::now() + Duration::from_millis(left as u64))
+    }
+
+    pub fn expired() -> bool {
+        BEAT_ARMED.load(Ordering::Acquire)
+            && Self::now_ms().wrapping_sub(BEAT_AT_MS.load(Ordering::Relaxed)) >= FRONT_LINK_TIMEOUT_MS
+    }
+
+    pub fn disarm() {
+        BEAT_ARMED.store(false, Ordering::Release);
+    }
+
+    pub fn snapshot() -> [u32; 6] {
+        [
+            BEATS.load(Ordering::Relaxed),
+            BEAT_LAST_GAP_MS.load(Ordering::Relaxed),
+            BEAT_MAX_GAP_MS.load(Ordering::Relaxed),
+            FRONT_SENT.load(Ordering::Relaxed),
+            FRONT_DROPPED.load(Ordering::Relaxed),
+            FRONT_QUEUE_HW.load(Ordering::Relaxed),
+        ]
+    }
+}
+
+const FRONT_EVENT_QUEUE: usize = 16;
+static FRONT_EVENTS: Channel<common::PlatformMutex, Packet, FRONT_EVENT_QUEUE> = Channel::new();
+
+pub struct FrontEvents;
+
+impl FrontEvents {
+    fn route(packet: &Packet) {
+        if !packet.packet_type().is_some_and(PacketType::is_front_event) {
+            return;
+        }
+        if FRONT_EVENTS.try_send(*packet).is_err() {
+            note_timeout(TimeoutSite::EventDrop);
+        }
+    }
+
+    pub async fn receive() -> Packet {
+        FRONT_EVENTS.receive().await
     }
 }
 
@@ -105,12 +196,26 @@ impl ControlBus {
         self.exchange_owned().await
     }
 
+    pub async fn post<Msg: PacketSerializable>(&mut self, msg: &Msg) {
+        self.tx_buf = Packet::new();
+        msg.serialize(&mut self.tx_buf);
+        self.exchange().await;
+    }
+
     pub async fn receive_packet(&mut self) -> Result<Packet, ()> {
         self.tx_buf = self.idle_packet;
         self.exchange_owned().await
     }
 
     async fn exchange_owned(&mut self) -> Result<Packet, ()> {
+        if self.exchange().await {
+            Ok(self.rx_buf)
+        } else {
+            Err(())
+        }
+    }
+
+    async fn exchange(&mut self) -> bool {
         self.rx_buf = Packet::new();
         self.cs.set_high();
 
@@ -128,9 +233,13 @@ impl ControlBus {
         match result {
             Err(_) => {
                 note_timeout(TimeoutSite::SpiTransfer);
-                Err(())
+                false
             }
-            Ok(Ok(())) => Ok(self.rx_buf),
+            Ok(Ok(())) => {
+                LinkBeat::note(&self.rx_buf);
+                FrontEvents::route(&self.rx_buf);
+                true
+            }
             Ok(Err(e)) => {
                 // Counted, not logged per failure: log records of source Main are
                 // forwarded over this same bus by log_task, so logging every error
@@ -138,7 +247,7 @@ impl ControlBus {
                 // rate-limits its own log line (first 8, then every 16th).
                 let _ = e;
                 note_timeout(TimeoutSite::SpiError);
-                Err(())
+                false
             }
         }
     }

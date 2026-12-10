@@ -38,13 +38,7 @@ pub async fn load_and_spawn(spawner: SendSpawner, control_bus: ControlBusType) {
         for rec in buf.iter().take(n) {
             if rec.source == Source::Main {
                 let mut spi = crate::bus_lock!(control_bus);
-                match spi.send(&LogEvent::from(*rec)).await {
-                    Ok(resp) => {
-                        crate::front_panel::tasks::spi_receiver::handle_response_packet(&resp)
-                            .await;
-                    }
-                    Err(()) => {}
-                }
+                spi.post(&LogEvent::from(*rec)).await;
             }
         }
     }
@@ -72,12 +66,7 @@ async fn log_task(
 
         if record.source == Source::Main {
             let mut spi = crate::bus_lock!(control_bus);
-            match spi.send(&LogEvent::from(record)).await {
-                Ok(resp) => {
-                    crate::front_panel::tasks::spi_receiver::handle_response_packet(&resp).await;
-                }
-                Err(()) => {}
-            }
+            spi.post(&LogEvent::from(record)).await;
         }
     }
 }

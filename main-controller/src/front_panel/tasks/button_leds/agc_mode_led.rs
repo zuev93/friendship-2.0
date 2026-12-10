@@ -1,5 +1,4 @@
 use crate::app::{events::IF_GAIN_MODE, types::IfGainMode};
-use crate::front_panel::tasks::spi_receiver::handle_response_packet;
 use crate::front_panel::types::ControlBusType;
 use crate::runtime_stats::TaskId;
 use common::protocol_types::{LedCommand, LedState};
@@ -25,13 +24,9 @@ pub async fn agc_mode_led_task(control_bus: ControlBusType) {
             state,
         };
 
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&led_cmd).await
-        };
-
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&led_cmd).await;
         }
     }
 }

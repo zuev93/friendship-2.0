@@ -1,41 +1,34 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 use embassy_stm32::{exti::ExtiInput, mode::Async};
 use embassy_futures::select::{select, Either};
-use embassy_time::{Duration, Instant, Timer};
+use embassy_time::{Duration, Timer};
 
-use crate::front_panel::modules::control_bus::{lock_bus_timeout, note_timeout, TimeoutSite};
+use crate::front_panel::modules::control_bus::{lock_bus_timeout, note_timeout, FrontEvents, LinkBeat, TimeoutSite};
 
 const MAX_PACKETS_PER_ALERT: u32 = 64;
 const RETRY_BACKOFF_MS: u64 = 2;
 pub struct FrontLinkStats;
 
-static BEATS: AtomicU32 = AtomicU32::new(0);
-static BEAT_LAST_GAP_MS: AtomicU32 = AtomicU32::new(0);
-static BEAT_MAX_GAP_MS: AtomicU32 = AtomicU32::new(0);
 static ALERT_WAKES: AtomicU32 = AtomicU32::new(0);
 static IDLE_REPLIES: AtomicU32 = AtomicU32::new(0);
 static LOOP_CAPS: AtomicU32 = AtomicU32::new(0);
-static FRONT_SENT: AtomicU32 = AtomicU32::new(0);
-static FRONT_DROPPED: AtomicU32 = AtomicU32::new(0);
-static FRONT_QUEUE_HW: AtomicU32 = AtomicU32::new(0);
 
 impl FrontLinkStats {
     pub fn snapshot() -> [u32; 9] {
+        let b = LinkBeat::snapshot();
         [
-            BEATS.load(Ordering::Relaxed),
-            BEAT_LAST_GAP_MS.load(Ordering::Relaxed),
-            BEAT_MAX_GAP_MS.load(Ordering::Relaxed),
+            b[0],
+            b[1],
+            b[2],
             ALERT_WAKES.load(Ordering::Relaxed),
             IDLE_REPLIES.load(Ordering::Relaxed),
             LOOP_CAPS.load(Ordering::Relaxed),
-            FRONT_SENT.load(Ordering::Relaxed),
-            FRONT_DROPPED.load(Ordering::Relaxed),
-            FRONT_QUEUE_HW.load(Ordering::Relaxed),
+            b[3],
+            b[4],
+            b[5],
         ]
     }
 }
-
-const FRONT_LINK_TIMEOUT: Duration = Duration::from_millis(500);
 
 use crate::front_panel::{
     config::{default_button_mapping, default_encoder_mapping},
@@ -52,12 +45,12 @@ use crate::app::events::{DISPLAY_FPS, MODE_CMD};
 use crate::app::tasks::arbiters::mode::ModeCommand;
 use crate::app::types::DisplayFps;
 use common::protocol_types::{
-    BsodEvent, ButtonEvent as ProtocolButtonEvent, HeartbeatEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
+    BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
     EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,     LogEvent, Wm8940StatusEvent,
 };
 use common::spi_protocol::{PacketSerializable, PacketType};
 
-pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
+async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
     match packet.packet_type() {
         Some(PacketType::ButtonEvent) => {
             if let Some(event) = ProtocolButtonEvent::deserialize(packet) {
@@ -106,24 +99,33 @@ pub async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
     }
 }
 
+#[embassy_executor::task]
+pub async fn front_event_task() {
+    loop {
+        let packet = FrontEvents::receive().await;
+        handle_response_packet(&packet).await;
+    }
+}
+
 #[instrumented(TaskId::SpiReceiver)]
 #[embassy_executor::task]
 pub async fn spi_receiver_task(
     control_bus: ControlBusType,
     mut alert_pin: ExtiInput<'static, Async>,
 ) {
-    let mut link_deadline: Option<Instant> = None;
-    let mut last_beat: Option<Instant> = None;
     loop {
-        match link_deadline {
+        match LinkBeat::deadline() {
             Some(deadline) => {
                 if let Either::Second(()) =
                     select(alert_pin.wait_for_high(), Timer::at(deadline)).await
                 {
+                    if !LinkBeat::expired() {
+                        continue;
+                    }
                     note_timeout(TimeoutSite::HeartbeatGap);
                     common::log_warn!(mod: "FrontLink", "no heartbeat, releasing front PTT");
                     MODE_CMD.signal(ModeCommand::PttFrontRelease);
-                    link_deadline = None;
+                    LinkBeat::disarm();
                     continue;
                 }
             }
@@ -156,23 +158,6 @@ pub async fn spi_receiver_task(
                     IDLE_REPLIES.fetch_add(1, Ordering::Relaxed);
                     break;
                 }
-                if packet.packet_type() == Some(PacketType::Heartbeat) {
-                    let now = Instant::now();
-                    link_deadline = Some(now + FRONT_LINK_TIMEOUT);
-                    BEATS.fetch_add(1, Ordering::Relaxed);
-                    if let Some(prev) = last_beat {
-                        let gap = (now - prev).as_millis() as u32;
-                        BEAT_LAST_GAP_MS.store(gap, Ordering::Relaxed);
-                        BEAT_MAX_GAP_MS.fetch_max(gap, Ordering::Relaxed);
-                    }
-                    last_beat = Some(now);
-                    if let Some(hb) = HeartbeatEvent::deserialize(&packet) {
-                        FRONT_SENT.store(hb.sent, Ordering::Relaxed);
-                        FRONT_DROPPED.store(hb.dropped as u32, Ordering::Relaxed);
-                        FRONT_QUEUE_HW.store(hb.queue_high_water as u32, Ordering::Relaxed);
-                    }
-                }
-                handle_response_packet(&packet).await;
             } else {
                 break;
             }

@@ -10,7 +10,7 @@ use druzhba_common::protocol_types::{
     RadioStateCommand, WaterfallLineCommand, Wm8940Command,
 };
 use druzhba_common::spi_protocol::{Packet, PacketSerializable, PacketType};
-use druzhba_common::link_recovery::StallDetector;
+use druzhba_common::link_recovery::{IdleTimeout, StallDetector};
 use druzhba_common::PlatformMutex;
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, select3, Either, Either3};
@@ -34,6 +34,10 @@ static TX_QUEUE_CHANGED: Signal<PlatformMutex, ()> = Signal::new();
 static FW_SESSION: BlockingMutex<CriticalSectionRawMutex, RefCell<Session>> =
     BlockingMutex::new(RefCell::new(Session::new()));
 static FW_ERASE_KICK: Signal<PlatformMutex, ()> = Signal::new();
+static FW_IDLE: BlockingMutex<CriticalSectionRawMutex, RefCell<IdleTimeout>> =
+    BlockingMutex::new(RefCell::new(IdleTimeout::new(FW_IDLE_ABORT_MS)));
+const FW_IDLE_ABORT_MS: u32 = 60_000;
+const FW_IDLE_CHECK: Duration = Duration::from_secs(1);
 
 // Main releases front PTT after 500 ms without a heartbeat; a beat every 100 ms leaves margin for bus contention.
 static FW_REPLIES: Channel<PlatformMutex, Packet, 4> = Channel::new();
@@ -154,11 +158,46 @@ async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
     }
 }
 
+struct FwIdle;
+
+impl FwIdle {
+    fn now_ms() -> u32 {
+        Instant::now().as_millis() as u32
+    }
+
+    fn touch() {
+        FW_IDLE.lock(|t| t.borrow_mut().touch(Self::now_ms()));
+    }
+
+    fn abort_if_stalled(ui: &FwUiSignal) {
+        let expired = FW_IDLE.lock(|t| t.borrow().expired(Self::now_ms()));
+        if !expired {
+            return;
+        }
+        let aborted = FW_SESSION.lock(|s| {
+            let mut s = s.borrow_mut();
+            if matches!(s.state, fw_update::State::Receiving | fw_update::State::Ready) {
+                s.abort();
+                true
+            } else {
+                false
+            }
+        });
+        if aborted {
+            druzhba_common::log_warn!(mod: "FwUpd", "no host for 60s, session aborted");
+            FwUiPublisher::publish(ui);
+        }
+    }
+}
+
 #[druzhba_macros::instrumented(TaskId::FwErase)]
 #[embassy_executor::task]
 async fn fw_erase_task(ui: &'static FwUiSignal) {
     loop {
-        FW_ERASE_KICK.wait().await;
+        if let Either::Second(()) = select(FW_ERASE_KICK.wait(), Timer::after(FW_IDLE_CHECK)).await {
+            FwIdle::abort_if_stalled(ui);
+            continue;
+        }
         loop {
             let more = FW_SESSION.lock(|s| s.borrow_mut().poll_erase_step());
             if more {
@@ -262,6 +301,12 @@ fn kick_erase() {
 }
 
 async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> bool {
+    if matches!(
+        packet.packet_type(),
+        Some(PacketType::FwBegin | PacketType::FwData | PacketType::FwCommit | PacketType::FwStatus)
+    ) {
+        FwIdle::touch();
+    }
     if let Some(cmd) = FwBeginCommand::deserialize(packet) {
         if FW_SESSION.lock(|s| s.borrow().is_same_begin(cmd.size, cmd.crc32)) {
             queue_fw_status(&input_state.fw_ui);

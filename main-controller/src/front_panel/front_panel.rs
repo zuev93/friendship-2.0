@@ -20,7 +20,7 @@ use crate::front_panel::tasks::fw_ui_sender::fw_ui_sender_task;
 use crate::front_panel::tasks::menu_sender::menu_sender_task;
 use crate::front_panel::tasks::power_menu_sender::power_menu_sender_task;
 use crate::front_panel::tasks::radio_state::radio_state_task;
-use crate::front_panel::tasks::spi_receiver::spi_receiver_task;
+use crate::front_panel::tasks::spi_receiver::{front_event_task, spi_receiver_task};
 use crate::front_panel::tasks::waterfall_sender::waterfall_sender_task;
 use crate::front_panel::tasks::{
     agc_mode_led_task, mode_led_task, rf_gain_mode_led_task, rit_mode_led_task, tone_led_task,
@@ -92,6 +92,7 @@ impl FrontPanel {
         let alert_input = ExtiInput::new(alert_pin, alert_channel, Pull::Down, irqs);
         common::log::init_source(common::log::Source::Main);
         crate::log_task::load_and_spawn(spawner, bus).await;
+        spawner.spawn(front_event_task().unwrap());
         spawner.spawn(spi_receiver_task(bus, alert_input).unwrap());
         spawner.spawn(crate::front_panel::fw_proxy::front_fw_watchdog_task().unwrap());
         spawner.spawn(crate::front_panel::fw_proxy::fw_proxy_task().unwrap());

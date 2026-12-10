@@ -57,6 +57,19 @@ impl PacketType {
             _ => None,
         }
     }
+
+    pub fn is_front_event(self) -> bool {
+        matches!(
+            self,
+            PacketType::ButtonEvent
+                | PacketType::EncoderEvent
+                | PacketType::HeadphonesEvent
+                | PacketType::DisplayFpsEvent
+                | PacketType::LogEvent
+                | PacketType::BsodEvent
+                | PacketType::Wm8940Status
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -110,5 +123,35 @@ pub trait PacketSerializable: Sized {
             return None;
         }
         Self::read_payload(packet.payload())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn front_events_are_routed_and_link_traffic_is_not() {
+        for t in [
+            PacketType::ButtonEvent,
+            PacketType::EncoderEvent,
+            PacketType::HeadphonesEvent,
+            PacketType::DisplayFpsEvent,
+            PacketType::LogEvent,
+            PacketType::BsodEvent,
+            PacketType::Wm8940Status,
+        ] {
+            assert!(t.is_front_event());
+        }
+        for t in [
+            PacketType::Idle,
+            PacketType::Heartbeat,
+            PacketType::FwStatus,
+            PacketType::FwInfo,
+            PacketType::LedCommand,
+            PacketType::RadioStateCommand,
+        ] {
+            assert!(!t.is_front_event());
+        }
     }
 }

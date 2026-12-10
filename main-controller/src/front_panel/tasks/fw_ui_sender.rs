@@ -2,7 +2,7 @@ use common::protocol_types::FwUiCommand;
 use embassy_time::{Duration, Instant};
 
 use crate::front_panel::{
-    events::FW_UI_QUEUE, tasks::spi_receiver::handle_response_packet, types::ControlBusType,
+    events::FW_UI_QUEUE, types::ControlBusType,
 };
 
 pub struct FwUiEmitter {
@@ -88,12 +88,9 @@ impl FwUiEmitter {
 pub async fn fw_ui_sender_task(control_bus: ControlBusType) {
     loop {
         let cmd = FW_UI_QUEUE.receive().await;
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&cmd).await
-        };
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&cmd).await;
         }
     }
 }

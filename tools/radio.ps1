@@ -211,10 +211,11 @@ switch ($Command) {
     }
     "flash-main" {
         if ($Build) {
-            $vc = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+            . "$PSScriptRoot\msvc_lib.ps1"
+            Set-MsvcLib
             Push-Location $root
             try {
-                cmd /c "`"$vc`" >nul && cargo build --release -p druzhba-main-controller"
+                cargo build --release -p druzhba-main-controller
                 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
                 $elf = Join-Path $root "target/thumbv8m.main-none-eabihf/release/druzhba-main-controller"
                 $Bin = Join-Path ([IO.Path]::GetTempPath()) "druzhba-main-controller.bin"

@@ -4,7 +4,6 @@ use embassy_time::Ticker;
 
 use crate::control_board::events::{PdContract, PowerTelemetry, PD_CONTRACT, POWER_TELEMETRY};
 use crate::front_panel::{
-    tasks::spi_receiver::handle_response_packet,
     types::ControlBusType,
 };
 
@@ -42,13 +41,9 @@ pub async fn power_menu_sender_task(control_bus: ControlBusType) {
                     rail_3v3_power_mw: last_telemetry.rail_3v3_power_mw,
                 };
 
-                let response = {
+                {
                     let mut spi = crate::bus_lock!(control_bus);
-                    spi.send(&data).await
-                };
-
-                if let Ok(response_packet) = response {
-                    handle_response_packet(&response_packet).await;
+                    spi.post(&data).await;
                 }
             }
             Either::Second(Either::First(telemetry)) => {

@@ -159,6 +159,8 @@ $sessionOpen = $false
 try {
     if ([string]::IsNullOrEmpty($BinPath)) {
         Write-Host "Building druzhba-front-panel-controller ($Profile)..."
+        . "$PSScriptRoot\msvc_lib.ps1"
+        Set-MsvcLib
         Push-Location $root
         try {
             $buildArgs = @("build", "-p", "druzhba-front-panel-controller")

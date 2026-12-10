@@ -20,6 +20,26 @@ impl StallDetector {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdleTimeout {
+    limit_ms: u32,
+    last_ms: u32,
+}
+
+impl IdleTimeout {
+    pub const fn new(limit_ms: u32) -> Self {
+        Self { limit_ms, last_ms: 0 }
+    }
+
+    pub fn touch(&mut self, now_ms: u32) {
+        self.last_ms = now_ms;
+    }
+
+    pub fn expired(&self, now_ms: u32) -> bool {
+        now_ms.wrapping_sub(self.last_ms) >= self.limit_ms
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommitReply {
     Accepted,
     StillReady,
@@ -75,6 +95,24 @@ mod tests {
         assert!(!d.tick(true));
         assert!(d.tick(true));
         assert!(d.tick(true));
+    }
+
+    #[test]
+    fn idle_timeout_expires_only_after_limit_without_touch() {
+        let mut t = IdleTimeout::new(60_000);
+        t.touch(1_000);
+        assert!(!t.expired(60_999));
+        t.touch(50_000);
+        assert!(!t.expired(109_999));
+        assert!(t.expired(110_000));
+    }
+
+    #[test]
+    fn idle_timeout_survives_tick_wrap() {
+        let mut t = IdleTimeout::new(60_000);
+        t.touch(u32::MAX - 10_000);
+        assert!(!t.expired(40_000));
+        assert!(t.expired(50_000));
     }
 
     #[test]

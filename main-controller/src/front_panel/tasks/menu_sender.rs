@@ -3,7 +3,6 @@ use embassy_futures::select::{select, Either};
 
 use crate::front_panel::{
     events::{MENU_CMD_QUEUE, MENU_ENCODER_EVENTS},
-    tasks::spi_receiver::handle_response_packet,
     types::ControlBusType,
 };
 use crate::runtime_stats::TaskId;
@@ -20,13 +19,9 @@ pub async fn menu_sender_task(control_bus: ControlBusType) {
             Either::Second(delta) => MenuCommand::Scroll(delta),
         };
 
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&cmd).await
-        };
-
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&cmd).await;
         }
     }
 }

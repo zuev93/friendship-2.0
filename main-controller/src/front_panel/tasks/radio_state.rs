@@ -11,7 +11,6 @@ use crate::{
     app::types::{Band, ClarifierMode, IfGainMode, Mode, PreselectorMode, RfGainMode, TransmitMode},
     front_panel::{
         events::{CURSOR_STATE, POWER_ENCODER_MIC_MODE},
-        tasks::spi_receiver::handle_response_packet,
         types::ControlBusType,
     },
     main_board::events::CURRENT_RSSI2,
@@ -203,13 +202,9 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
             cursor_editing,
         };
 
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&cmd).await
-        };
-
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&cmd).await;
         }
     }
 }

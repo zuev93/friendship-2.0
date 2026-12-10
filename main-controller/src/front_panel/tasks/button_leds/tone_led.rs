@@ -1,7 +1,6 @@
 use crate::{
     app::events::TONE,
     front_panel::{
-        tasks::spi_receiver::handle_response_packet,
         types::{ButtonFunction, ControlBusType},
     },
 };
@@ -31,13 +30,9 @@ pub async fn tone_led_task(control_bus: ControlBusType) {
 
         let led_cmd = LedCommand { led_id, state };
 
-        let response = {
+        {
             let mut spi = crate::bus_lock!(control_bus);
-            spi.send(&led_cmd).await
-        };
-
-        if let Ok(response_packet) = response {
-            handle_response_packet(&response_packet).await;
+            spi.post(&led_cmd).await;
         }
     }
 }
