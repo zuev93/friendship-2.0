@@ -1,4 +1,5 @@
 pub mod error_screen;
+pub mod fw_screen;
 pub mod main_screen;
 pub mod menu_screen;
 pub mod meter_bar;

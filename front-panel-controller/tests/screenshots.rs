@@ -11,7 +11,9 @@ use druzhba_front_panel_controller::state::input::{
 use druzhba_front_panel_controller::state::menu_model::{
     MenuState, build_error_log_screen, build_power_screen, build_screen,
 };
+use druzhba_front_panel_controller::state::input::{FwUiError, FwUiPhase, FwUiState, FwUiTarget};
 use druzhba_front_panel_controller::ui::error_screen;
+use druzhba_front_panel_controller::ui::fw_screen::FwScreen;
 use druzhba_front_panel_controller::ui::main_screen;
 use druzhba_front_panel_controller::ui::menu_screen;
 use druzhba_front_panel_controller::ui::meter_screen;
@@ -395,4 +397,28 @@ fn test_all_screenshots_in_readme() {
         "Screenshots not referenced in README.md: {:?}",
         missing
     );
+}
+
+fn fw_case(name: &str, target: FwUiTarget, phase: FwUiPhase, offset: u32, size: u32, error: Option<FwUiError>) {
+    let mut fb = Framebuffer::new();
+    let state = FwUiState { target, phase, offset, size, error };
+    FwScreen::render(&mut fb, &state);
+    save_png(&fb, name);
+}
+
+#[test]
+fn test_fw_screens() {
+    let main = FwUiTarget::Main;
+    let front = FwUiTarget::Front;
+    fw_case("screen-fw-main-0.png", main, FwUiPhase::Write, 0, 262144, None);
+    fw_case("screen-fw-main-42.png", main, FwUiPhase::Write, 110200, 262144, None);
+    fw_case("screen-fw-main-100.png", main, FwUiPhase::Write, 262144, 262144, None);
+    fw_case("screen-fw-front-erase.png", front, FwUiPhase::Erase, 0, 131072, None);
+    fw_case("screen-fw-front-write.png", front, FwUiPhase::Write, 65536, 131072, None);
+    fw_case("screen-fw-front-verify.png", front, FwUiPhase::Verify, 131072, 131072, None);
+    fw_case("screen-fw-staged-ok.png", front, FwUiPhase::StagedOk, 131072, 131072, None);
+    fw_case("screen-fw-ok.png", main, FwUiPhase::Ok, 262144, 262144, None);
+    fw_case("screen-fw-fail-badoffset.png", front, FwUiPhase::Fail, 4096, 131072, Some(FwUiError::BadOffset));
+    fw_case("screen-fw-fail-crc.png", main, FwUiPhase::Fail, 262144, 262144, Some(FwUiError::CrcMismatch));
+    fw_case("screen-fw-rebooting.png", front, FwUiPhase::Rebooting, 131072, 131072, None);
 }

@@ -4,6 +4,7 @@ pub mod encoders;
 pub mod error_display;
 pub mod fps_task;
 pub mod frame_pace;
+pub mod fw_ui;
 pub mod headphones_detect;
 pub mod leds;
 pub mod menu;

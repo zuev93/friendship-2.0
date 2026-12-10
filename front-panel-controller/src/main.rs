@@ -67,14 +67,27 @@ async fn main(_spawner: Spawner) {
         &input_state.error_log,
         &input_state.power_menu_data,
     );
-    tasks::render_meter::spawn_tasks(spawner_ui, hw.displays, &input_state.radio_state, 0);
-    tasks::render_spectrum::spawn_tasks(spawner_ui, hw.displays, &input_state.waterfall_line, 2);
+    tasks::render_meter::spawn_tasks(
+        spawner_ui,
+        hw.displays,
+        &input_state.radio_state,
+        &input_state.fw_ui,
+        0,
+    );
+    tasks::render_spectrum::spawn_tasks(
+        spawner_ui,
+        hw.displays,
+        &input_state.waterfall_line,
+        &input_state.fw_ui,
+        2,
+    );
     tasks::render_main::spawn_tasks(
         spawner_ui,
         hw.displays,
         &input_state.radio_state,
         &input_state.menu_screen,
         &input_state.error_log,
+        &input_state.fw_ui,
         1,
     );
     tasks::error_display::spawn_tasks(

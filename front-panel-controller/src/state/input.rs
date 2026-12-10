@@ -68,6 +68,47 @@ pub type WaterfallLineSignal = Signal<PlatformMutex, WaterfallLineData>;
 
 pub type PowerMenuDataSignal = Watch<PlatformMutex, PowerMenuData, 2>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FwUiTarget {
+    Main,
+    Front,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FwUiPhase {
+    Erase,
+    Write,
+    Verify,
+    StagedOk,
+    Ok,
+    Fail,
+    Rebooting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FwUiError {
+    BadSize,
+    BadState,
+    BadOffset,
+    FlashErase,
+    FlashWrite,
+    CrcMismatch,
+    FlashEcc,
+    Busy,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FwUiState {
+    pub target: FwUiTarget,
+    pub phase: FwUiPhase,
+    pub offset: u32,
+    pub size: u32,
+    pub error: Option<FwUiError>,
+}
+
+pub type FwUiSignal = Watch<PlatformMutex, Option<FwUiState>, 3>;
+
 pub type FatalSignal = Signal<PlatformMutex, FatalError>;
 
 pub struct InputState {
@@ -78,6 +119,7 @@ pub struct InputState {
     pub menu_screen: MenuScreenSignal,
     pub power_menu_data: PowerMenuDataSignal,
     pub fatal: FatalSignal,
+    pub fw_ui: FwUiSignal,
     pub error_log: ErrorLog,
 }
 
@@ -91,6 +133,7 @@ impl InputState {
             menu_screen: Watch::new(),
             power_menu_data: Watch::new(),
             fatal: Signal::new(),
+            fw_ui: Watch::new(),
             error_log: ErrorLog::new(),
         }
     }

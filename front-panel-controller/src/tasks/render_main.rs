@@ -1,5 +1,6 @@
 use crate::runtime_stats::TaskId;
 use crate::tasks::frame_pace::FramePacer;
+use crate::tasks::fw_ui::{FwUiPresenter, FwUiStep};
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, Either};
 use embedded_graphics::prelude::*;
@@ -8,7 +9,7 @@ use crate::hardware::display::displays_ready;
 use crate::hardware::Displays;
 use druzhba_front_panel_controller::state::error_log::ErrorLog;
 use embassy_time::{Duration, Timer};
-use druzhba_front_panel_controller::state::input::{RadioState, RadioStateSignal};
+use druzhba_front_panel_controller::state::input::{FwUiSignal, RadioState, RadioStateSignal};
 use druzhba_front_panel_controller::state::menu::{MenuScreen, MenuScreenSignal};
 use druzhba_front_panel_controller::ui;
 use druzhba_front_panel_controller::ui::main_screen::{self, dirty};
@@ -20,6 +21,7 @@ pub fn spawn_tasks(
     radio_state_signal: &'static RadioStateSignal,
     menu_screen_signal: &'static MenuScreenSignal,
     error_log: &'static ErrorLog,
+    fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
     spawner.spawn(
@@ -28,6 +30,7 @@ pub fn spawn_tasks(
             radio_state_signal,
             menu_screen_signal,
             error_log,
+            fw_ui,
             display_index,
         )
         .unwrap(),
@@ -41,6 +44,7 @@ async fn render_main_task(
     radio_state_signal: &'static RadioStateSignal,
     menu_screen_signal: &'static MenuScreenSignal,
     error_log: &'static ErrorLog,
+    fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
     let mut menu_active = false;
@@ -52,6 +56,8 @@ async fn render_main_task(
     let mut force_full = true;
     let slot = displays.slot(display_index);
     let mut pacer = FramePacer::new();
+    let mut fw = FwUiPresenter::new(fw_ui);
+    let mut redraw = false;
 
     let mut radio_rx = radio_state_signal.receiver().unwrap();
     let mut menu_rx = menu_screen_signal.receiver().unwrap();
@@ -64,7 +70,20 @@ async fn render_main_task(
             continue;
         }
 
-        if pending_menu.is_none() {
+        match fw.step(slot, &mut pacer).await {
+            FwUiStep::Showing => continue,
+            FwUiStep::Exited => {
+                have_base = false;
+                force_full = true;
+                redraw = true;
+                if menu_active {
+                    pending_menu = menu_rx.try_get();
+                }
+            }
+            FwUiStep::Idle => {}
+        }
+
+        if pending_menu.is_none() && !redraw {
             let mut got = false;
             if let Some(s) = radio_rx.try_changed() {
                 last_radio_state = Some(s);
@@ -97,6 +116,7 @@ async fn render_main_task(
             force_full = true;
         }
 
+        redraw = false;
         let error_count = error_log.total();
         let mask = if let Some(menu) = &pending_menu {
             if menu.active || last_radio_state.is_some() {

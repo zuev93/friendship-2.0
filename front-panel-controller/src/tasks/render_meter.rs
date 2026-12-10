@@ -1,12 +1,13 @@
 use crate::runtime_stats::TaskId;
 use crate::tasks::frame_pace::FramePacer;
+use crate::tasks::fw_ui::{FwUiPresenter, FwUiStep};
 use embassy_executor::SendSpawner;
 use embassy_time::{Duration, Instant, Timer};
 use embedded_graphics::prelude::*;
 
 use crate::hardware::display::displays_ready;
 use crate::hardware::Displays;
-use druzhba_front_panel_controller::state::input::{RadioState, RadioStateSignal};
+use druzhba_front_panel_controller::state::input::{FwUiSignal, RadioState, RadioStateSignal};
 use druzhba_front_panel_controller::ui::meter_screen::{self, dirty};
 use druzhba_front_panel_controller::ui::BLACK;
 
@@ -16,9 +17,10 @@ pub fn spawn_tasks(
     spawner: SendSpawner,
     displays: &'static Displays,
     radio_state_signal: &'static RadioStateSignal,
+    fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
-    spawner.spawn(render_meter_task(displays, radio_state_signal, display_index).unwrap());
+    spawner.spawn(render_meter_task(displays, radio_state_signal, fw_ui, display_index).unwrap());
 }
 
 #[druzhba_macros::instrumented(TaskId::RenderMeter)]
@@ -26,6 +28,7 @@ pub fn spawn_tasks(
 async fn render_meter_task(
     displays: &'static Displays,
     radio_state_signal: &'static RadioStateSignal,
+    fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
     let mut peak_dbm: i8 = -120;
@@ -36,6 +39,8 @@ async fn render_meter_task(
     let mut rx = radio_state_signal.receiver().unwrap();
     let slot = displays.slot(display_index);
     let mut pacer = FramePacer::new();
+    let mut fw = FwUiPresenter::new(fw_ui);
+    let mut resume: Option<RadioState> = None;
 
     loop {
         if !displays_ready() {
@@ -43,9 +48,21 @@ async fn render_meter_task(
             continue;
         }
 
-        let mut state = match rx.try_changed() {
+        match fw.step(slot, &mut pacer).await {
+            FwUiStep::Showing => continue,
+            FwUiStep::Exited => {
+                have_base = false;
+                resume = prev_state;
+            }
+            FwUiStep::Idle => {}
+        }
+
+        let mut state = match resume.take() {
             Some(s) => s,
-            None => rx.changed().await,
+            None => match rx.try_changed() {
+                Some(s) => s,
+                None => rx.changed().await,
+            },
         };
         while let Some(s) = rx.try_changed() {
             state = s;
