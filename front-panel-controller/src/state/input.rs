@@ -5,7 +5,7 @@ use super::error_log::ErrorLog;
 use super::menu::MenuScreenSignal;
 
 pub use druzhba_common::protocol_types::{
-    CrashInfoCommand, IfGainMode, LedState, Mode, PowerMenuData, RfGainMode, SweepStatus,
+    CrashInfoCommand, IfGainMode, LedState, Mode, PowerMenuData, PreselectorMode, RfGainMode, SweepStatus,
     TransmitMode, Wm8940Command as Wm8940Config, WATERFALL_BINS,
 };
 
@@ -32,6 +32,7 @@ pub struct RadioState {
     pub transmit_mode: TransmitMode,
     pub agc_mode: IfGainMode,
     pub rf_gain_mode: RfGainMode,
+    pub preselector: PreselectorMode,
     pub filter_bw_hz: u16,
     pub frequency: u32,
     pub band: u8,

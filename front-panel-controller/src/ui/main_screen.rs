@@ -12,7 +12,7 @@ use embedded_graphics::{
 };
 use heapless::String;
 
-use crate::state::input::{IfGainMode, Mode, RadioState, RfGainMode, TransmitMode};
+use crate::state::input::{IfGainMode, Mode, PreselectorMode, RadioState, RfGainMode, TransmitMode};
 use crate::ui::{
     meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, RED,
     WHITE, YELLOW,
@@ -47,6 +47,7 @@ pub fn dirty_mask(
         || p.transmit_mode != next.transmit_mode
         || p.agc_mode != next.agc_mode
         || p.rf_gain_mode != next.rf_gain_mode
+        || p.preselector != next.preselector
         || p.nb_active != next.nb_active
         || p.mode != next.mode
         || p.cursor_index != next.cursor_index
@@ -209,7 +210,7 @@ fn draw_status_bar(
     let rf = match state.rf_gain_mode {
         RfGainMode::Attenuator => "ATT",
         RfGainMode::Normal => "",
-        RfGainMode::Preamp => "PRE",
+        RfGainMode::Preamp => "AMP",
     };
     if !rf.is_empty() {
         let rf_x = x;
@@ -224,6 +225,18 @@ fn draw_status_bar(
         draw_cursor_outline(target, x, 0, rf_w, 14, color);
         x += rf_w as i32 + 4;
     }
+
+    let pre = match state.preselector {
+        PreselectorMode::Off => "No pre",
+        PreselectorMode::Pre1 => "Pre1",
+        PreselectorMode::Pre2 => "Pre2",
+    };
+    let pre_w = (pre.len() as u32) * 6;
+    Text::new(pre, Point::new(x, 10), style).draw(target).ok();
+    if let Some(color) = cursor_highlight_color(state, 4) {
+        draw_cursor_outline(target, x, 0, pre_w, 14, color);
+    }
+    x += pre_w as i32 + 4;
 
     if state.nb_active {
         let nb_style = MonoTextStyle::new(&FONT_6X10, RED);
@@ -339,7 +352,7 @@ fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSta
     Text::new(&bw_str, Point::new(x, y), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 4) {
+    if let Some(color) = cursor_highlight_color(state, 5) {
         draw_cursor_outline(target, bw_x, y - 10, bw_w, 14, color);
     }
     x += bw_w as i32 + 6;
@@ -357,7 +370,7 @@ fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSta
     Text::new(&pwr_str, Point::new(x, y), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 5) {
+    if let Some(color) = cursor_highlight_color(state, 6) {
         draw_cursor_outline(target, pwr_x, y - 10, pwr_w, 14, color);
     }
 }
@@ -445,7 +458,7 @@ fn draw_vol_sql(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState
         BLUE,
         DARK_GRAY,
     );
-    if let Some(color) = cursor_highlight_color(state, 6) {
+    if let Some(color) = cursor_highlight_color(state, 7) {
         draw_cursor_outline(target, 1, y, 112, bar_height + 2, color);
     }
 
@@ -464,7 +477,7 @@ fn draw_vol_sql(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState
         GREEN,
         DARK_GRAY,
     );
-    if let Some(color) = cursor_highlight_color(state, 7) {
+    if let Some(color) = cursor_highlight_color(state, 8) {
         draw_cursor_outline(target, 119, y, 112, bar_height + 2, color);
     }
 }

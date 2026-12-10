@@ -70,6 +70,26 @@ impl RfGainMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum PreselectorMode {
+    Off = 0,
+    Pre1 = 1,
+    #[default]
+    Pre2 = 2,
+}
+
+impl PreselectorMode {
+    pub fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Off),
+            1 => Some(Self::Pre1),
+            2 => Some(Self::Pre2),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ButtonState {
     Released,
@@ -259,6 +279,7 @@ pub struct RadioStateCommand {
     pub transmit_mode: TransmitMode,
     pub agc_mode: IfGainMode,
     pub rf_gain_mode: RfGainMode,
+    pub preselector: PreselectorMode,
     pub filter_bw_hz: u16,
     pub frequency: u32,
     pub band: u8,
@@ -339,6 +360,7 @@ impl PacketSerializable for RadioStateCommand {
         payload[28] = if self.power_enc_mic { 1 } else { 0 };
         payload[29] = self.cursor_index;
         payload[30] = if self.cursor_editing { 1 } else { 0 };
+        payload[31] = self.preselector as u8;
     }
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
@@ -371,6 +393,7 @@ impl PacketSerializable for RadioStateCommand {
             2 | 3 => RfGainMode::Preamp,
             _ => return None,
         };
+        let preselector = PreselectorMode::from_u8(payload[31])?;
         Some(Self {
             rssi_dbm: payload[0] as i8,
             forward_power_mw: u16::from_be_bytes([payload[1], payload[2]]),
@@ -379,6 +402,7 @@ impl PacketSerializable for RadioStateCommand {
             transmit_mode,
             agc_mode,
             rf_gain_mode,
+            preselector,
             filter_bw_hz: u16::from_be_bytes([payload[9], payload[10]]),
             frequency: u32::from_be_bytes([payload[11], payload[12], payload[13], payload[14]]),
             band: payload[15],
@@ -1111,5 +1135,58 @@ mod fw_info_tests {
         FwInfoResponse::new(0, 0, b"a").serialize(&mut pkt);
         pkt.data[3] = 200;
         assert!(FwInfoResponse::deserialize(&pkt).is_none());
+    }
+}
+
+#[cfg(test)]
+mod preselector_tests {
+    use super::*;
+    use crate::spi_protocol::Packet;
+
+    #[test]
+    fn default_is_pre2_and_wire_bytes_are_fixed() {
+        assert_eq!(PreselectorMode::default(), PreselectorMode::Pre2);
+        assert_eq!(PreselectorMode::Off as u8, 0);
+        assert_eq!(PreselectorMode::Pre1 as u8, 1);
+        assert_eq!(PreselectorMode::Pre2 as u8, 2);
+        assert_eq!(PreselectorMode::from_u8(3), None);
+    }
+
+    #[test]
+    fn radio_state_carries_preselector_and_rejects_unknown() {
+        for mode in [PreselectorMode::Off, PreselectorMode::Pre1, PreselectorMode::Pre2] {
+            let cmd = RadioStateCommand {
+                rssi_dbm: -73,
+                forward_power_mw: 5000,
+                vswr_x100: 150,
+                mode: Mode::Rx,
+                transmit_mode: TransmitMode::Cw,
+                agc_mode: IfGainMode::AgcSlow,
+                rf_gain_mode: RfGainMode::Preamp,
+                preselector: mode,
+                filter_bw_hz: 2700,
+                frequency: 7_100_000,
+                band: 3,
+                nb_active: true,
+                clarifier_mode: 1,
+                clarifier_raw: -120,
+                rf_power_centipercent: 10000,
+                volume_raw: 60,
+                squelch_raw: 20,
+                microphone_raw: 300,
+                power_enc_mic: true,
+                cursor_index: 2,
+                cursor_editing: true,
+            };
+            let mut pkt = Packet::new();
+            cmd.serialize(&mut pkt);
+            let got = RadioStateCommand::deserialize(&pkt).unwrap();
+            assert_eq!(got.preselector, mode);
+            assert_eq!(got.frequency, 7_100_000);
+            assert_eq!(got.rf_gain_mode, RfGainMode::Preamp);
+            assert!(got.cursor_editing);
+            pkt.data[1 + 31] = 9;
+            assert!(RadioStateCommand::deserialize(&pkt).is_none());
+        }
     }
 }

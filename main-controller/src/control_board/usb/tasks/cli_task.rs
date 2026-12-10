@@ -360,6 +360,8 @@ async fn write_text_response(
         write_mode(cdc).await
     } else if cmd == b"gain" || cmd.starts_with(b"gain ") {
         write_gain(cdc, cmd).await
+    } else if cmd == b"presel" || cmd.starts_with(b"presel ") {
+        write_presel(cdc, cmd).await
     } else if cmd == b"nb" || cmd.starts_with(b"nb ") {
         write_nb(cdc, cmd).await
     } else if cmd == b"errors" {
@@ -389,7 +391,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, cpu, mode, power, errors, gain [att|normal|pre], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
+            b"Commands: version, status, stats, cpu, mode, power, errors, gain [att|normal|pre], presel [off|1|2], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -477,6 +479,33 @@ async fn write_mode(
         None => b"mode: ?\r\n",
     };
     cdc.write_packet(name).await
+}
+
+async fn write_presel(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+    cmd: &[u8],
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    use crate::app::events::PRESELECTOR_MODE;
+    use crate::app::tasks::arbiters::preselector_mode::PRESELECTOR_MODE_CMD;
+    use crate::front_panel::cursor_fields::PreselectorControl;
+
+    if let Some(arg) = cmd.strip_prefix(b"presel ") {
+        let mode = core::str::from_utf8(arg)
+            .ok()
+            .and_then(PreselectorControl::parse);
+        return match mode {
+            Some(mode) => {
+                PRESELECTOR_MODE_CMD.signal(mode);
+                cdc.write_packet(PreselectorControl::name(mode)).await
+            }
+            None => cdc.write_packet(b"usage: presel off|1|2\r\n").await,
+        };
+    }
+
+    match PRESELECTOR_MODE.try_get() {
+        Some(mode) => cdc.write_packet(PreselectorControl::name(mode)).await,
+        None => cdc.write_packet(b"presel: ?\r\n").await,
+    }
 }
 
 async fn write_gain(

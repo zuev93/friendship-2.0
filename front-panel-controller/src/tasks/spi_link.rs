@@ -259,6 +259,7 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
                 transmit_mode: cmd.transmit_mode,
                 agc_mode: cmd.agc_mode,
                 rf_gain_mode: cmd.rf_gain_mode,
+                preselector: cmd.preselector,
                 filter_bw_hz: cmd.filter_bw_hz,
                 frequency: cmd.frequency,
                 band: cmd.band,

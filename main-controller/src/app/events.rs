@@ -11,7 +11,7 @@ use super::types::{
     AudioAgcMode, Band, ClarifierMode, ClarifierValue, Compression, CouplerMetrics, CpuPercent,
     CwBreakInDelay, CwKeyMode, CwPeakWidth, CwPitch, CwWeight, CwWpm, DisplayFps, DspBandwidth,
     DspShift, EqGain, FilterType, Frequency, IfGain, IfGainMode, Microphone, Mode, NbLevel,
-    NrLevel, PaTemperatures, RfGainMode, RfPower, ScanResume, ScanStep, Squelch, SweepRequest,
+    NrLevel, PaTemperatures, PreselectorMode, RfGainMode, RfPower, ScanResume, ScanStep, Squelch, SweepRequest,
     TransmitMode, TxDrive, Volume, VoxAntiTrip, VoxDelay, VoxGain, WaterfallLine,
 };
 use crate::app::tasks::arbiters::mode::ModeCommand;
@@ -45,6 +45,7 @@ pub static NR_LEVEL: Watch<PlatformMutex, NrLevel, 4> = Watch::new();
 
 pub static TRANSMIT_MODE: Watch<PlatformMutex, TransmitMode, 16> = Watch::new();
 pub static RF_GAIN_MODE: Watch<PlatformMutex, RfGainMode, 8> = Watch::new();
+pub static PRESELECTOR_MODE: Watch<PlatformMutex, PreselectorMode, 8> = Watch::new();
 pub static TONE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static BUTTON_BEEP: Watch<PlatformMutex, (), 4> = Watch::new();
 

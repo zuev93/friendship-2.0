@@ -1,5 +1,5 @@
-use crate::app::events::{FREQUENCY, MODE, RF_GAIN_MODE, TX_DRIVE};
-use crate::app::types::{Frequency, Mode, RfGainMode, TxDrive};
+use crate::app::events::{FREQUENCY, MODE, PRESELECTOR_MODE, RF_GAIN_MODE, TX_DRIVE};
+use crate::app::types::{Frequency, Mode, PreselectorMode, RfGainMode, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::tca9555::{Port as TcaPort, TCA9555};
@@ -256,6 +256,9 @@ pub struct Bpf {
     #[dep(RF_GAIN_MODE)]
     rf_gain_mode: RfGainMode,
 
+    #[dep(PRESELECTOR_MODE)]
+    preselector: PreselectorMode,
+
     #[dep(TX_DRIVE)]
     drive: TxDrive,
 }
@@ -293,8 +296,20 @@ impl Bpf {
             Mux::of(3).select(1, &mut port0, &mut port1);
             Mux::of(5).select(3, &mut port0, &mut port1);
         } else {
-            Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
-            Band::pick(BPF, self.frequency).apply(&mut port0, &mut port1);
+            match self.preselector {
+                PreselectorMode::Pre2 => {
+                    Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
+                    Band::pick(BPF, self.frequency).apply(&mut port0, &mut port1);
+                }
+                PreselectorMode::Pre1 => {
+                    Band::pick(HPF, self.frequency).apply(&mut port0, &mut port1);
+                    Mux::of(5).select(3, &mut port0, &mut port1);
+                }
+                PreselectorMode::Off => {
+                    Mux::of(3).select(1, &mut port0, &mut port1);
+                    Mux::of(5).select(3, &mut port0, &mut port1);
+                }
+            }
         }
         Mux::of(7).select(
             Self::front_pin(tx, self.rf_gain_mode, self.drive.urc_on),
@@ -311,6 +326,7 @@ impl Bpf {
             last_tca1: 0xFF,
             mode: Mode::StandBy,
             rf_gain_mode: RfGainMode::Normal,
+            preselector: PreselectorMode::default(),
             drive: TxDrive::default(),
             frequency: 0,
         }
@@ -533,6 +549,118 @@ mod tests {
             bpf.mode = Mode::Rx;
             assert_ne!(bpf.gpio_for(), (p0, p1), "{} Hz RX differs", hz);
         }
+    }
+
+    fn bpf_with(mode: Mode, hz: u32, presel: PreselectorMode) -> Bpf {
+        let i2c: PeripheralsI2cMutex = std::boxed::Box::leak(std::boxed::Box::new(
+            embassy_sync::mutex::Mutex::new(crate::MockI2C),
+        ));
+        let mut bpf = Bpf::new(i2c, I2cAddress::new(0x23));
+        bpf.mode = mode;
+        bpf.frequency = hz;
+        bpf.preselector = presel;
+        bpf
+    }
+
+    #[test]
+    fn preselector_defaults_to_pre2() {
+        let i2c: PeripheralsI2cMutex = std::boxed::Box::leak(std::boxed::Box::new(
+            embassy_sync::mutex::Mutex::new(crate::MockI2C),
+        ));
+        let bpf = Bpf::new(i2c, I2cAddress::new(0x23));
+        assert_eq!(bpf.preselector, PreselectorMode::Pre2);
+    }
+
+    #[test]
+    fn rx_routing_per_preselector_mode() {
+        for (hz, hpf, hpf_pin, bpf_mux, bpf_pin) in [
+            (1_800_000u32, 1u8, 1u8, 4u8, 1u8),
+            (7_100_000, 1, 3, 4, 3),
+            (14_200_000, 2, 1, 5, 1),
+            (21_200_000, 2, 3, 5, 4),
+            (45_000_000, 3, 2, 5, 3),
+            (100_000_000, 3, 1, 5, 3),
+        ] {
+            let (p0, p1) = bpf_with(Mode::Rx, hz, PreselectorMode::Pre2).gpio_for();
+            assert!(pins_match(p0, p1, Mux::of(hpf), hpf_pin), "{hz} pre2 hpf");
+            assert!(pins_match(p0, p1, Mux::of(bpf_mux), bpf_pin), "{hz} pre2 bpf");
+
+            let (p0, p1) = bpf_with(Mode::Rx, hz, PreselectorMode::Pre1).gpio_for();
+            assert!(pins_match(p0, p1, Mux::of(hpf), hpf_pin), "{hz} pre1 hpf");
+            assert!(pins_match(p0, p1, Mux::of(5), 3), "{hz} pre1 bpf bypass");
+            for mux in [4] {
+                assert!(is_high(p0, p1, Mux::of(mux).oe.unwrap()), "{hz} pre1 U{mux}");
+            }
+
+            let (p0, p1) = bpf_with(Mode::Rx, hz, PreselectorMode::Off).gpio_for();
+            assert!(pins_match(p0, p1, Mux::of(3), 1), "{hz} off hpf bypass");
+            assert!(pins_match(p0, p1, Mux::of(5), 3), "{hz} off bpf bypass");
+            for mux in [1, 2, 4] {
+                assert!(is_high(p0, p1, Mux::of(mux).oe.unwrap()), "{hz} off U{mux}");
+            }
+        }
+    }
+
+    #[test]
+    fn tx_bypass_holds_in_every_preselector_mode() {
+        let reference = bpf_with(Mode::Tx, 14_200_000, PreselectorMode::Pre2).gpio_for();
+        for presel in [PreselectorMode::Off, PreselectorMode::Pre1, PreselectorMode::Pre2] {
+            for hz in [1_800_000, 14_200_000, 45_000_000] {
+                let (p0, p1) = bpf_with(Mode::Tx, hz, presel).gpio_for();
+                assert!(pins_match(p0, p1, Mux::of(3), 1), "{presel:?} {hz} HPF");
+                assert!(pins_match(p0, p1, Mux::of(5), 3), "{presel:?} {hz} BPF");
+                assert_eq!((p0, p1), reference, "{presel:?} {hz}");
+            }
+        }
+    }
+
+    #[test]
+    fn preselector_change_during_tx_keeps_tx_and_applies_on_rx() {
+        futures::executor::block_on(async {
+            let mut bpf = bpf_with(Mode::Tx, 14_200_000, PreselectorMode::Pre2);
+            bpf.update(BpfDepChange::frequency { from: 0, to: 14_200_000 })
+                .await
+                .unwrap();
+            let tx_image = (bpf.last_tca0, bpf.last_tca1);
+            for presel in [PreselectorMode::Off, PreselectorMode::Pre1, PreselectorMode::Pre2] {
+                let from = bpf.preselector;
+                bpf.preselector = presel;
+                bpf.update(BpfDepChange::preselector { from, to: presel })
+                    .await
+                    .unwrap();
+                assert_eq!((bpf.last_tca0, bpf.last_tca1), tx_image, "{presel:?}");
+            }
+            bpf.preselector = PreselectorMode::Off;
+            bpf.update(BpfDepChange::preselector {
+                from: PreselectorMode::Pre2,
+                to: PreselectorMode::Off,
+            })
+            .await
+            .unwrap();
+            let from = bpf.mode;
+            bpf.mode = Mode::Rx;
+            bpf.update(BpfDepChange::mode { from, to: Mode::Rx }).await.unwrap();
+            let (p0, p1) = (bpf.last_tca0, bpf.last_tca1);
+            assert!(pins_match(p0, p1, Mux::of(3), 1));
+            assert!(pins_match(p0, p1, Mux::of(5), 3));
+            assert!(pins_match(p0, p1, Mux::of(7), 1));
+        });
+    }
+
+    #[test]
+    fn band_change_keeps_preselector_mode() {
+        futures::executor::block_on(async {
+            let mut bpf = bpf_with(Mode::Rx, 1_800_000, PreselectorMode::Pre1);
+            for hz in [14_200_000, 45_000_000, 3_550_000] {
+                let from = bpf.frequency;
+                bpf.frequency = hz;
+                bpf.update(BpfDepChange::frequency { from, to: hz }).await.unwrap();
+                assert_eq!(bpf.preselector, PreselectorMode::Pre1);
+                assert_eq!((bpf.last_tca0, bpf.last_tca1), bpf.gpio_for());
+                let (p0, p1) = (bpf.last_tca0, bpf.last_tca1);
+                assert!(pins_match(p0, p1, Mux::of(5), 3), "{hz} bpf bypass");
+            }
+        });
     }
 
     #[test]

@@ -4,26 +4,28 @@ use embassy_time::Instant;
 use common::protocol_types::MenuCommand;
 
 use crate::app::{
-    events::{BAND, FILTER, IF_GAIN_MODE, RF_GAIN_MODE, TRANSMIT_MODE, VOLUME},
+    events::{BAND, FILTER, IF_GAIN_MODE, PRESELECTOR_MODE, RF_GAIN_MODE, TRANSMIT_MODE, VOLUME},
     tasks::arbiters::{
         filter::{FilterCommand, FILTER_CMD},
         frequency::{BandCommand, BAND_CMD},
         if_gain_mode::{IfGainModeCommand, IF_GAIN_MODE_CMD},
+        preselector_mode::PRESELECTOR_MODE_CMD,
         rf_gain_mode::{RfGainModeCommand, RF_GAIN_MODE_CMD},
         rf_power::RF_POWER_CMD,
         squelch::{SquelchCommand, SQUELCH_CMD},
         transmit_mode::{TransmitModeCommand, TRANSMIT_MODE_CMD},
         volume::VolumeCmd,
     },
-    types::{Band, FilterType, IfGainMode, RfGainMode, TransmitMode},
+    types::{Band, FilterType, IfGainMode, PreselectorMode, RfGainMode, TransmitMode},
 };
+use crate::front_panel::cursor_fields::{CursorField, PreselectorControl};
 use crate::front_panel::events::{
     CursorCommand, CursorState, CURSOR_CMD, CURSOR_STATE, MENU_CMD_QUEUE, MENU_ENCODER_EVENTS,
 };
 use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
 
-const ITEM_COUNT: u8 = 8;
+const ITEM_COUNT: u8 = CursorField::COUNT;
 const LONG_PRESS_MS: u64 = 1000;
 const STEP_SIZE: i16 = 4;
 
@@ -40,6 +42,7 @@ enum SavedValue {
     TransmitMode(TransmitMode),
     AgcMode(IfGainMode),
     RfGainMode(RfGainMode),
+    Preselector(PreselectorMode),
     Filter(FilterType),
     Continuous,
     Volume(i16),
@@ -108,7 +111,7 @@ pub async fn cursor_task() {
                     },
                     Either::Second(delta) => {
                         dispatch_edit(cursor_index, delta);
-                        if cursor_index != 6 {
+                        if CursorField::from_index(cursor_index) != Some(CursorField::Volume) {
                             accumulated_delta += delta as i16 * STEP_SIZE;
                         }
                     }
@@ -147,67 +150,75 @@ fn publish_cursor(index: u8, editing: bool) {
 }
 
 fn snapshot_value(index: u8) -> SavedValue {
-    match index {
-        0 => BAND
+    match CursorField::from_index(index) {
+        Some(CursorField::Band) => BAND
             .try_get()
             .map(SavedValue::Band)
             .unwrap_or(SavedValue::None),
-        1 => TRANSMIT_MODE
+        Some(CursorField::TransmitMode) => TRANSMIT_MODE
             .try_get()
             .map(SavedValue::TransmitMode)
             .unwrap_or(SavedValue::None),
-        2 => IF_GAIN_MODE
+        Some(CursorField::Agc) => IF_GAIN_MODE
             .try_get()
             .map(SavedValue::AgcMode)
             .unwrap_or(SavedValue::None),
-        3 => RF_GAIN_MODE
+        Some(CursorField::RfGain) => RF_GAIN_MODE
             .try_get()
             .map(SavedValue::RfGainMode)
             .unwrap_or(SavedValue::None),
-        4 => FILTER
+        Some(CursorField::Preselector) => PRESELECTOR_MODE
+            .try_get()
+            .map(SavedValue::Preselector)
+            .unwrap_or(SavedValue::None),
+        Some(CursorField::Filter) => FILTER
             .try_get()
             .map(SavedValue::Filter)
             .unwrap_or(SavedValue::None),
-        5 | 7 => SavedValue::Continuous,
-        6 => VOLUME
+        Some(CursorField::RfPower) | Some(CursorField::Squelch) => SavedValue::Continuous,
+        Some(CursorField::Volume) => VOLUME
             .try_get()
             .map(|v| SavedValue::Volume(v.raw()))
             .unwrap_or(SavedValue::Volume(500)),
-        _ => SavedValue::None,
+        None => SavedValue::None,
     }
 }
 
 fn dispatch_edit(index: u8, delta: i8) {
-    match index {
-        0 => {
+    match CursorField::from_index(index) {
+        Some(CursorField::Band) => {
             if delta > 0 {
                 BAND_CMD.signal(BandCommand::Up);
             } else {
                 BAND_CMD.signal(BandCommand::Down);
             }
         }
-        1 => {
+        Some(CursorField::TransmitMode) => {
             TRANSMIT_MODE_CMD.signal(TransmitModeCommand::Cycle);
         }
-        2 => {
+        Some(CursorField::Agc) => {
             IF_GAIN_MODE_CMD.signal(IfGainModeCommand::Toggle);
         }
-        3 => {
+        Some(CursorField::RfGain) => {
             RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Cycle);
         }
-        4 => {
+        Some(CursorField::Preselector) => {
+            let current = PRESELECTOR_MODE.try_get().unwrap_or_default();
+            PRESELECTOR_MODE_CMD.signal(PreselectorControl::step(current, delta));
+        }
+        Some(CursorField::Filter) => {
             FILTER_CMD.signal(FilterCommand::Cycle);
         }
-        5 => {
+        Some(CursorField::RfPower) => {
             RF_POWER_CMD.signal(delta as i16 * STEP_SIZE);
         }
-        6 => {
+        Some(CursorField::Volume) => {
             VolumeCmd::from_encoder(delta);
         }
-        7 => {
+        Some(CursorField::Squelch) => {
             SQUELCH_CMD.signal(SquelchCommand::Delta(delta as i16 * STEP_SIZE));
         }
-        _ => {}
+        None => {}
     }
 }
 
@@ -225,12 +236,17 @@ fn revert_value(saved: &SavedValue, accumulated_delta: i16, cursor_index: u8) {
         SavedValue::RfGainMode(rf) => {
             RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Set(*rf));
         }
+        SavedValue::Preselector(p) => {
+            PRESELECTOR_MODE_CMD.signal(*p);
+        }
         SavedValue::Filter(f) => {
             FILTER_CMD.signal(FilterCommand::Set(*f));
         }
-        SavedValue::Continuous => match cursor_index {
-            5 => RF_POWER_CMD.signal(-accumulated_delta),
-            7 => SQUELCH_CMD.signal(SquelchCommand::Delta(-accumulated_delta)),
+        SavedValue::Continuous => match CursorField::from_index(cursor_index) {
+            Some(CursorField::RfPower) => RF_POWER_CMD.signal(-accumulated_delta),
+            Some(CursorField::Squelch) => {
+                SQUELCH_CMD.signal(SquelchCommand::Delta(-accumulated_delta))
+            }
             _ => {}
         },
         SavedValue::Volume(raw) => VolumeCmd::set(*raw),

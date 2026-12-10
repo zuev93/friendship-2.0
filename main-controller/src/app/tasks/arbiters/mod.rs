@@ -19,6 +19,7 @@ pub mod mode;
 pub mod nb_level;
 pub mod nr;
 pub mod nr_level;
+pub mod preselector_mode;
 pub mod rf_gain_mode;
 pub mod rf_power;
 pub mod rx_eq;

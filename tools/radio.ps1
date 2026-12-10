@@ -6,7 +6,7 @@
   radio.ps1 port                         print the CLI COM port (VID_1209 MI_02) or exit 1 "not on USB"
   radio.ps1 wait-usb [-Timeout 30]       wait until the CLI port enumerates and opens
   radio.ps1 run <cmd> [<cmd>...] [-Json] one serial session, print "> cmd" + reply lines
-  radio.ps1 snap                         run fwinfo, frontinfo, mode, status, errors, cpu
+  radio.ps1 snap                         run fwinfo, frontinfo, mode, presel, status, errors, cpu
   radio.ps1 watch <cmd> [-Every 4] [-For 60]   poll, timestamped; summary OK/empty/unknown
   radio.ps1 mode-wait <Mode> [-Timeout 20]     wait for "mode: <Mode>" (Rx, StandBy, ...)
   radio.ps1 cycle [-Count 3] [-RxSeconds 60]   power -> Rx -> watch -> power -> StandBy; PASS/FAIL per cycle
@@ -151,7 +151,7 @@ switch ($Command) {
         foreach ($c in $Rest) { if (Test-Denied $c) { throw "refused: '$c' is a TX/PTT command" } }
         Invoke-Run $Rest
     }
-    "snap" { Invoke-Run @("fwinfo", "frontinfo", "mode", "status", "errors", "cpu") }
+    "snap" { Invoke-Run @("fwinfo", "frontinfo", "mode", "presel", "status", "errors", "cpu") }
     "watch" {
         if (-not $Rest) { throw "usage: radio.ps1 watch <cmd> [-Every 4] [-For 60]" }
         $cmd = $Rest -join " "

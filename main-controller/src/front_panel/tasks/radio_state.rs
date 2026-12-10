@@ -1,14 +1,14 @@
 use embassy_futures::select::{
-    select3, select6, Either3, Either6,
+    select4, select6, Either4, Either6,
 };
 
 use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
         BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, FILTER, FREQUENCY, IF_GAIN_MODE,
-        MICROPHONE, MODE, NB_ACTIVE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
+        MICROPHONE, MODE, NB_ACTIVE, PRESELECTOR_MODE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
     },
-    app::types::{Band, ClarifierMode, IfGainMode, Mode, RfGainMode, TransmitMode},
+    app::types::{Band, ClarifierMode, IfGainMode, Mode, PreselectorMode, RfGainMode, TransmitMode},
     front_panel::{
         events::{CURSOR_STATE, POWER_ENCODER_MIC_MODE},
         tasks::spi_receiver::handle_response_packet,
@@ -29,6 +29,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut transmit_mode = TransmitMode::Usb;
     let mut agc_mode = IfGainMode::Manual;
     let mut rf_gain_mode = RfGainMode::Normal;
+    let mut preselector = PreselectorMode::default();
     let mut filter_bw_hz: u16 = 2400;
     let mut frequency: u32 = 7_100_000;
     let mut band = Band::Band40m;
@@ -49,6 +50,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut transmit_mode_rcv = TRANSMIT_MODE.receiver().unwrap();
     let mut if_gain_mode_rcv = IF_GAIN_MODE.receiver().unwrap();
     let mut rf_gain_mode_rcv = RF_GAIN_MODE.receiver().unwrap();
+    let mut preselector_rcv = PRESELECTOR_MODE.receiver().unwrap();
     let mut filter_rcv = FILTER.receiver().unwrap();
     let mut frequency_rcv = FREQUENCY.receiver().unwrap();
     let mut band_rcv = BAND.receiver().unwrap();
@@ -63,7 +65,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut cursor_state_rcv = CURSOR_STATE.receiver().unwrap();
 
     loop {
-        match select3(
+        match select4(
             select6(
                 rssi_rcv.changed(),
                 coupler_rcv.changed(),
@@ -88,10 +90,11 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 mic_rcv.changed(),
                 power_enc_mic_rcv.changed(),
             ),
+            preselector_rcv.changed(),
         )
         .await
         {
-            Either3::First(first) => match first {
+            Either4::First(first) => match first {
                 Either6::First(rssi) => {
                     rssi_dbm = rssi.dbm;
                 }
@@ -112,7 +115,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                     rf_gain_mode = rf;
                 }
             },
-            Either3::Second(second) => match second {
+            Either4::Second(second) => match second {
                 Either6::First(f) => {
                     filter_bw_hz = f.bandwidth_hz() as u16;
                 }
@@ -132,7 +135,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                     clarifier_raw = cv.raw();
                 }
             },
-            Either3::Third(third) => match third {
+            Either4::Third(third) => match third {
                 Either6::First(rp) => {
                     rf_power_centipercent = rp.centipercent;
                 }
@@ -153,6 +156,9 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                     power_enc_mic = mic_mode;
                 }
             },
+            Either4::Fourth(p) => {
+                preselector = p;
+            }
         }
 
         let band_u8 = match band {
@@ -181,6 +187,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
             transmit_mode,
             agc_mode,
             rf_gain_mode,
+            preselector,
             filter_bw_hz,
             frequency,
             band: band_u8,

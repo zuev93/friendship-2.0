@@ -198,14 +198,14 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
     Text::new(&bw_str, Point::new(96, 10), style)
         .draw(target)
         .ok();
-    if let Some(color) = cursor_highlight_color(state, 4) {
+    if let Some(color) = cursor_highlight_color(state, 5) {
         draw_cursor_outline(target, 96, 0, bw_w, 14, color);
     }
 
     let rf = match state.rf_gain_mode {
         RfGainMode::Attenuator => "ATT",
         RfGainMode::Normal => "",
-        RfGainMode::Preamp => "PRE",
+        RfGainMode::Preamp => "AMP",
     };
     if !rf.is_empty() {
         let rf_w = (rf.len() as u32) * 6;

@@ -1,4 +1,5 @@
 pub mod config;
+pub mod cursor_fields;
 pub mod events;
 #[cfg(target_os = "none")]
 pub mod front_panel;

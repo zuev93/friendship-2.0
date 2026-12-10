@@ -6,7 +6,7 @@ use druzhba_common::protocol_types::{
     CrashInfoCommand, PowerMenuData, SweepStatus, WATERFALL_BINS,
 };
 use druzhba_front_panel_controller::state::input::{
-    FatalError, IfGainMode, Mode, RadioState, RfGainMode, TransmitMode, WaterfallLineData,
+    FatalError, IfGainMode, Mode, PreselectorMode, RadioState, RfGainMode, TransmitMode, WaterfallLineData,
 };
 use druzhba_front_panel_controller::state::menu_model::{
     MenuState, build_error_log_screen, build_power_screen, build_screen,
@@ -121,6 +121,7 @@ fn rx_state() -> RadioState {
         transmit_mode: TransmitMode::Usb,
         agc_mode: IfGainMode::AgcFast,
         rf_gain_mode: RfGainMode::Preamp,
+        preselector: PreselectorMode::Pre2,
         nb_active: true,
         clarifier_mode: 1,
         clarifier_raw: 120,
@@ -156,6 +157,7 @@ fn test_main_screen_tx() {
         transmit_mode: TransmitMode::Cw,
         agc_mode: IfGainMode::AgcSlow,
         rf_gain_mode: RfGainMode::Normal,
+        preselector: PreselectorMode::Pre1,
         nb_active: false,
         clarifier_mode: 0,
         clarifier_raw: 0,
@@ -185,6 +187,7 @@ fn test_meter_screen() {
         transmit_mode: TransmitMode::Usb,
         agc_mode: IfGainMode::AgcFast,
         rf_gain_mode: RfGainMode::Preamp,
+        preselector: PreselectorMode::Pre2,
         nb_active: false,
         clarifier_mode: 0,
         clarifier_raw: 0,
@@ -331,6 +334,47 @@ fn test_fatal_screen() {
     let error = FatalError::Crash(cmd);
     error_screen::render_fatal(&mut fb, &error);
     save_png(&fb, "screen-fatal.png");
+}
+
+const PRESELECTOR_SHOTS: [(PreselectorMode, &str); 3] = [
+    (PreselectorMode::Pre1, "screen-main-pre1.png"),
+    (PreselectorMode::Pre2, "screen-main-pre2.png"),
+    (PreselectorMode::Off, "screen-main-nopre.png"),
+];
+
+#[test]
+fn test_main_screen_preselector() {
+    for (mode, name) in PRESELECTOR_SHOTS {
+        let mut fb = Framebuffer::new();
+        let state = RadioState {
+            preselector: mode,
+            ..rx_state()
+        };
+        main_screen::render(&mut fb, &state, 0);
+        save_png(&fb, name);
+    }
+}
+
+#[test]
+fn test_main_screen_preselector_cursor() {
+    let mut fb = Framebuffer::new();
+    let state = RadioState {
+        cursor_index: 4,
+        cursor_editing: false,
+        ..rx_state()
+    };
+    main_screen::render(&mut fb, &state, 0);
+    save_png(&fb, "screen-main-pre-browse.png");
+
+    let mut fb = Framebuffer::new();
+    let state = RadioState {
+        cursor_index: 4,
+        cursor_editing: true,
+        preselector: PreselectorMode::Off,
+        ..rx_state()
+    };
+    main_screen::render(&mut fb, &state, 0);
+    save_png(&fb, "screen-main-pre-edit.png");
 }
 
 #[test]

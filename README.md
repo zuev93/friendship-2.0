@@ -150,6 +150,14 @@ PD profile, VBUS, PA, and 3.3V rail telemetry.
 
 Open menu, highlight **Error Log**, press Ok.
 
+**Preselector** (top-bar field after RF gain; cursor index 4; Pre1 / Pre2 / No pre)
+
+<img src="docs/screen-main-pre1.png" width="480" alt="Preselector Pre1">
+<img src="docs/screen-main-pre2.png" width="480" alt="Preselector Pre2">
+<img src="docs/screen-main-nopre.png" width="480" alt="Preselector off">
+<img src="docs/screen-main-pre-browse.png" width="480" alt="Cursor on preselector">
+<img src="docs/screen-main-pre-edit.png" width="480" alt="Editing preselector">
+
 **Error Log** (list of warn/error/bsod lines, colored by severity)
 
 <img src="docs/screen-error-log.png" width="480" alt="Error Log Screen">
