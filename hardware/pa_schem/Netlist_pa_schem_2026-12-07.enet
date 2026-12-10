@@ -1,0 +1,3939 @@
+{
+    "version": "2.0.0",
+    "projectId": "abcdab635d0648f98319e1221d0c8b3a",
+    "components": {
+        "gge51": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "0358fe6742d547edaf962cd28507580a",
+                "PCB Layer": "Default",
+                "Symbol": "248b72c18b7f4d3b84f410966c6cff15",
+                "Designator": "RF2",
+                "Footprint": "2807b305096e4050960ece302f8ee80d",
+                "Supplier": "LCSC",
+                "Supplier Part": "C411563",
+                "Manufacturer": "kinghelm(金航标)",
+                "Manufacturer Part": "KH-IPEX-K501-29",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e9325",
+                "Unique ID": "gge51",
+                "LCSC Part Name": "IPEX 内针",
+                "Supplier Footprint": "SMD",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20220620/3534C43453AFDE5147CC743E04DB9A56.pdf",
+                "3D Model": "10ece8822d1146f58dba09b48e7278ed",
+                "3D Model Title": "ANT-SMD_KH-IPEX-K501-29",
+                "3D Model Transform": "118.11,122.8344,0,0,0,0,0,0,0",
+                "Connector Type": "板端",
+                "Interface Type": "内针",
+                "Number of Ports": "1",
+                "Interface Diameter": "2mm",
+                "Interface Length/Height": "1.25mm",
+                "Frequency-Max": "3GHz",
+                "RF Series": "IPEX",
+                "Impedance": "50Ω",
+                "Style": "-",
+                "Operating Temperature Range": "-40℃~+90℃",
+                "Description": "Connector Type:板端 Interface Type:内针 Number of Ports:1 Interface Diameter:2mm Interface Length/Height:1.25mm Frequency-Max:3GHz RF Series:IPEX Impedance:50Ω Style:- Operating Temperature Range:-40℃~+90℃ Operating Temperature Range:-40℃~+90℃",
+                "DeviceName": "KH-IPEX-K501-29",
+                "FootprintName": "ANT-SMD_KH-IPEX-K501-29"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "GND",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "GND",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "GND",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "SIG",
+                    "number": "4",
+                    "net": "IN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge89": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "3374ed379ddd471cab48245c4399ab9e",
+                "Footprint": "9f1b74808ff3449287c92da875dd3edb",
+                "PCB Layer": "Default",
+                "Symbol": "a202e3114c7d47e59c0a2fcd8ed63096",
+                "Designator": "R4",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e25047",
+                "Unique ID": "gge89",
+                "LCSC Part Name": "NCP18XH103F03RB",
+                "Supplier Part": "C13564",
+                "Manufacturer": "muRata(村田)",
+                "Manufacturer Part": "NCP18XH103F03RB",
+                "Supplier Footprint": "0603",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/NCP18XH103F03RB/14214.html",
+                "Supplier": "LCSC",
+                "3D Model": "112863783b5b41f1b5254f87eedc7932",
+                "3D Model Title": "R0603",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "Resistance @ 25℃": "10kΩ",
+                "B Constant (25℃/50℃)": "3380K",
+                "B Constant (25℃/75℃)": "-",
+                "B Constant (25℃/85℃)": "3434K",
+                "B Constant (25℃/100℃)": "3455K",
+                "Power(Watts)": "100mW",
+                "B Constant Tolerance": "±1%",
+                "Steady State Current (Max)": "310uA",
+                "Operating Temperature": "-40℃~+125℃",
+                "Description": "Resistance @ 25℃:10kΩ B Constant (25℃/50℃):3380K B Constant (25℃/75℃):- B Constant (25℃/85℃):3434K B Constant (25℃/100℃):3455K Power(Watts):100mW B Constant Tolerance:±1% Steady State Current (Max):310uA Operating Temperature:-40℃~+125℃ Operating Temperat",
+                "DeviceName": "NCP18XH103F03RB",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N42995",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge90": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "3374ed379ddd471cab48245c4399ab9e",
+                "Footprint": "9f1b74808ff3449287c92da875dd3edb",
+                "PCB Layer": "Default",
+                "Symbol": "a202e3114c7d47e59c0a2fcd8ed63096",
+                "Designator": "R3",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e25086",
+                "Unique ID": "gge90",
+                "LCSC Part Name": "NCP18XH103F03RB",
+                "Supplier Part": "C13564",
+                "Manufacturer": "muRata(村田)",
+                "Manufacturer Part": "NCP18XH103F03RB",
+                "Supplier Footprint": "0603",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/NCP18XH103F03RB/14214.html",
+                "Supplier": "LCSC",
+                "3D Model": "112863783b5b41f1b5254f87eedc7932",
+                "3D Model Title": "R0603",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
+                "Resistance @ 25℃": "10kΩ",
+                "B Constant (25℃/50℃)": "3380K",
+                "B Constant (25℃/75℃)": "-",
+                "B Constant (25℃/85℃)": "3434K",
+                "B Constant (25℃/100℃)": "3455K",
+                "Power(Watts)": "100mW",
+                "B Constant Tolerance": "±1%",
+                "Steady State Current (Max)": "310uA",
+                "Operating Temperature": "-40℃~+125℃",
+                "Description": "Resistance @ 25℃:10kΩ B Constant (25℃/50℃):3380K B Constant (25℃/75℃):- B Constant (25℃/85℃):3434K B Constant (25℃/100℃):3455K Power(Watts):100mW B Constant Tolerance:±1% Steady State Current (Max):310uA Operating Temperature:-40℃~+125℃ Operating Temperat",
+                "DeviceName": "NCP18XH103F03RB",
+                "FootprintName": "R0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N42956",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge139_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "7ad9a00e5acc43d8bde980376f5cd6ab",
+                "Footprint": "d3fc08eb5b114ead9ff9064cec39099e",
+                "PCB Layer": "Default",
+                "Symbol": "3f7c852e311d4110b4c5b6d54706d74c",
+                "Designator": "L1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e33187",
+                "Unique ID": "gge139_1",
+                "LCSC Part Name": "单路 0603磁珠 阻抗600Ω@100MHz",
+                "Supplier Part": "C19330",
+                "Manufacturer": "muRata(村田)",
+                "Manufacturer Part": "BLM18AG601SN1D",
+                "Supplier Footprint": "0603",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BLM18AG601SN1D/20038.html",
+                "Supplier": "LCSC",
+                "3D Model": "ece81e7160a84e0c9a4133ba5d41d18a",
+                "3D Model Title": "L0603_L1.6-W0.8-H0.5_BEAD",
+                "3D Model Transform": "62.992,31.496,0,180,0,0,0.094,0.629,0",
+                "Impedance @ Frequency": "600Ω@100MHz",
+                "Tolerance": "±25%",
+                "DC Resistance(DCR)": "380mΩ",
+                "Current Rating": "500mA",
+                "Number of Circuits": "1",
+                "Operating Temperature": "-55℃~+125℃",
+                "Description": "Impedance @ Frequency:600Ω@100MHz Tolerance:±25% Tolerance:±25% DC Resistance(DCR):380mΩ Current Rating:500mA Number of Circuits:1 Operating Temperature:-55℃~+125℃ Operating Temperature:-55℃~+125℃",
+                "DeviceName": "BLM18AG601SN1D",
+                "FootprintName": "L0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N50027",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge412": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "20186b7fce6d41eebc576272e570a318",
+                "Footprint": "45ea57fd427c4adb9600679703eaf2d1",
+                "PCB Layer": "Default",
+                "Symbol": "b4d31c238c0c48b9af91918b53ddf872",
+                "Designator": "C4",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e35185",
+                "Unique ID": "gge412",
+                "LCSC Part Name": "47uF ±20% 10V",
+                "Supplier Part": "C250111",
+                "Manufacturer": "Lelon(立隆)",
+                "Manufacturer Part": "OVZ470M1ATR-0506",
+                "Supplier Footprint": "SMD,D5xL5.9mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/OVZ470M1ATR-0506/246233.html",
+                "Supplier": "LCSC",
+                "3D Model": "282909b6495c449593e4cc76b9e5efa3",
+                "3D Model Title": "CAP-SMD_BD5.0-L5.3-W5.3-LS5.5-FD",
+                "3D Model Transform": "216.535,208.661,0,0,0,0,0,0,0",
+                "Value": "47uF",
+                "Tolerance": "±20%",
+                "Voltage Rating": "10V",
+                "Ripple Current": "-",
+                "Equivalent Series Resistance(ESR)": "-",
+                "Type": "-",
+                "Pin Spacing": "-",
+                "Diameter": "5mm",
+                "Height - Seated (Max)": "5.9mm",
+                "Lifetime": "2000hrs@105℃",
+                "Operating Temperature": "-55℃~+105℃",
+                "Description": "Capacitance:47uF Tolerance:±20% Tolerance:±20% Voltage Rating:10V Ripple Current:- Equivalent Series Resistance(ESR):- Type:- Pin Spacing:- Diameter:5mm Height - Seated (Max):5.9mm Lifetime:2000hrs@105℃ Operating Temperature:-55℃~+105℃ Operating Temperatu",
+                "DeviceName": "OVZ470M1ATR-0506",
+                "FootprintName": "CAP-SMD_BD5.0-L5.3-W5.3-FD"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge428": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "508e04d738314cabae21f6a8a2052f98",
+                "Footprint": "79d810cb8652404d9af323cb723302ef",
+                "PCB Layer": "Default",
+                "Symbol": "d1da72b2f30c4f9c97e1416e6944d54e",
+                "Designator": "R1",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e42919",
+                "Unique ID": "gge428",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.1% 125mW",
+                "Supplier Part": "C110775",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RT0805BRD0710KL",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0805BRD0710KL/112000.html",
+                "Supplier": "LCSC",
+                "3D Model": "b83c7c5430874b8eb2319a65d9433429",
+                "3D Model Title": "R0805_L2.0-W1.3-H0.6",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,-0.0005,0",
+                "Type": "Thin Film Resistor",
+                "Value": "10kΩ",
+                "Tolerance": "±0.1%",
+                "Power(Watts)": "125mW",
+                "Voltage-Supply(Max)": "150V",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thin Film Resistor Resistance:10kΩ Tolerance:±0.1% Tolerance:±0.1% Power(Watts):125mW Voltage-Supply(Max):150V Temperature Coefficient:±25ppm/℃ Temperature Coefficient:±25ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RT0805BRD0710KL",
+                "FootprintName": "R0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N42956",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge429": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "508e04d738314cabae21f6a8a2052f98",
+                "Footprint": "79d810cb8652404d9af323cb723302ef",
+                "PCB Layer": "Default",
+                "Symbol": "d1da72b2f30c4f9c97e1416e6944d54e",
+                "Designator": "R2",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e42958",
+                "Unique ID": "gge429",
+                "LCSC Part Name": "薄膜电阻 10kΩ ±0.1% 125mW",
+                "Supplier Part": "C110775",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RT0805BRD0710KL",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0805BRD0710KL/112000.html",
+                "Supplier": "LCSC",
+                "3D Model": "b83c7c5430874b8eb2319a65d9433429",
+                "3D Model Title": "R0805_L2.0-W1.3-H0.6",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,-0.0005,0",
+                "Type": "Thin Film Resistor",
+                "Value": "10kΩ",
+                "Tolerance": "±0.1%",
+                "Power(Watts)": "125mW",
+                "Voltage-Supply(Max)": "150V",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thin Film Resistor Resistance:10kΩ Tolerance:±0.1% Tolerance:±0.1% Power(Watts):125mW Voltage-Supply(Max):150V Temperature Coefficient:±25ppm/℃ Temperature Coefficient:±25ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RT0805BRD0710KL",
+                "FootprintName": "R0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N42995",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge433_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "4e7286b682874e20a66c3fa7a152d84a",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "89e4956de459488dba469ae69324beb4",
+                "Designator": "C5",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e43555",
+                "Unique ID": "gge433_1",
+                "LCSC Part Name": "100nF ±10% 50V",
+                "Supplier Part": "C49678",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KRX7R9BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Basic Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/CC0805KRX7R9BB104/50686.html",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rating": "50V",
+                "Temperature Coefficient": "X7R",
+                "Description": "Capacitance:100nF Tolerance:±10% Tolerance:±10% Voltage Rating:50V Temperature Coefficient:X7R",
+                "DeviceName": "CC0805KRX7R9BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge441": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "0c46f8313c6349de8db5c2160750a798",
+                "PCB Layer": "Default",
+                "Symbol": "6e6f585b4d1a43cd8b7dc8aeda0a2aae",
+                "Designator": "C12",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "Supplier": "LCSC",
+                "Supplier Part": "C527201",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805JKNPO9BN103",
+                "Value": "10nF",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e43813",
+                "Unique ID": "gge441",
+                "LCSC Part Name": "10nF ±5% 50V",
+                "Supplier Footprint": "0805",
+                "Datasheet": "https://item.szlcsc.com/datasheet/CC0805JKNPO9BN103/545530.html",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Tolerance": "±5%",
+                "Voltage Rating": "50V",
+                "Temperature Coefficient": "NP0",
+                "Description": "Capacitance:10nF Tolerance:±5% Tolerance:±5% Voltage Rating:50V Temperature Coefficient:NP0",
+                "DeviceName": "CC0805JKNPO9BN103",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "AMP_IN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55580",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge179_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "ee76159092f7485caf6106e66c215bf9",
+                "Footprint": "e00de7365e6b4a4baabac975d54cefd6",
+                "PCB Layer": "Default",
+                "Symbol": "718a6ee2175f43bf990817b7aa3762a0",
+                "Designator": "CN1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e49956",
+                "Unique ID": "gge179_1",
+                "LCSC Part Name": "1x7P 间距:1mm 立贴 系列:SH",
+                "Supplier Part": "C160393",
+                "Manufacturer": "JST",
+                "Manufacturer Part": "BM07B-SRSS-TB(LF)(SN)",
+                "Supplier Footprint": "SMD,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BM07B-SRSS-TB(LF)(SN)/171773.html",
+                "Supplier": "LCSC",
+                "3D Model": "a79cae74c7e545d0baf2aa9ce38550ce",
+                "3D Model Title": "CONN-SMD_SR1.00-LS-7P",
+                "3D Model Transform": "354.33,142.1257,0,180,0,0,0,-2.479,0",
+                "Pins Structure": "1x7P",
+                "Pitch": "1mm",
+                "Mounting Type": "Surface Mount,Vertical",
+                "Reference Series": "SH",
+                "Number of Pins": "7P",
+                "Number of Rows": "1",
+                "Number of PINs Per Row": "7",
+                "Row Spacing": "-",
+                "Current Rating": "1A",
+                "Contact Material": "Copper Alloy",
+                "Contact Plating": "Tin",
+                "Operating Temperature": "-25℃~+85℃",
+                "Voltage Rating": "50V",
+                "Plastic Material": "PA",
+                "Flame Retardant Rating": "UL94V-0",
+                "Supplementary Features": "Auxiliary Solder Pin",
+                "Color": "White",
+                "Z-Height of the Board": "4.25mm",
+                "X-Length of Bottom Edge on Board (Spacing Line)": "9mm",
+                "Y-Width of Bottom Edge on Board": "3.6mm",
+                "Description": "Pins Structure:1x7P Pitch:1mm Mounting Type:Surface Mount,Vertical Reference Series:SH Number of Pins:7P Number of Rows:1 Number of PINs Per Row:7 Row Spacing:- Current Rating:1A Contact Material:Copper Alloy Contact Plating:Tin Operating Temperature:-25℃",
+                "DeviceName": "BM07B-SRSS-TB(LF)(SN)",
+                "FootprintName": "CONN-SMD_7P-P1.00_BM07B-SRSS-TB"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N50027",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "7",
+                    "number": "7",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "8",
+                    "number": "8",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "9",
+                    "number": "9",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                }
+            }
+        },
+        "gge178": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "5a35bac6bc734eaf802c2ff934307573",
+                "Footprint": "fb06188da09a49909bea2416a0c196cf",
+                "PCB Layer": "Default",
+                "Symbol": "bd025e0ade7d41399a470e913dc739ec",
+                "Designator": "CN2",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e50113",
+                "Unique ID": "gge178",
+                "LCSC Part Name": "1x2P 间距:2mm 直插 系列:PH",
+                "Supplier Part": "C131337",
+                "Manufacturer": "JST",
+                "Manufacturer Part": "B2B-PH-K-S(LF)(SN)",
+                "Supplier Footprint": "插件,P=2mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/B2B-PH-K-S(LF)(SN)/142630.html",
+                "Supplier": "LCSC",
+                "3D Model": "5cc63648eb1041ff813a836ee0942c91",
+                "3D Model Title": "CONN-TH_PH2.00-LI-2P",
+                "3D Model Transform": "236.25937,181.102,0,180,0,0,0,23.622,-137.795",
+                "Pins Structure": "1x2P",
+                "Pitch": "2mm",
+                "Mounting Type": "Through Hole",
+                "Reference Series": "PH",
+                "Number of Pins": "2P",
+                "Number of Rows": "1",
+                "Number of PINs Per Row": "2",
+                "Row Spacing": "-",
+                "Current Rating": "2A",
+                "Contact Material": "Brass",
+                "Contact Plating": "Tin",
+                "Operating Temperature": "-25℃~+85℃",
+                "Voltage Rating": "100V",
+                "Plastic Material": "PA66",
+                "Flame Retardant Rating": "UL94V-0",
+                "Supplementary Features": "K Pin",
+                "Color": "White",
+                "Z-Height of the Board": "6mm",
+                "X-Length of Bottom Edge on Board (Spacing Line)": "5.9mm",
+                "Y-Width of Bottom Edge on Board": "4.5mm",
+                "Description": "Pins Structure:1x2P Pitch:2mm Mounting Type:Through Hole Reference Series:PH Number of Pins:2P Number of Rows:1 Number of PINs Per Row:2 Row Spacing:- Current Rating:2A Contact Material:Brass Contact Plating:Tin Operating Temperature:-25℃~+85℃ Operating T",
+                "DeviceName": "B2B-PH-K-S(LF)(SN)",
+                "FootprintName": "CONN-TH_B2B-PH-K-S"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge161": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "e0b0c83084d14184bcfdf08725c928a0",
+                "Footprint": "79d810cb8652404d9af323cb723302ef",
+                "PCB Layer": "Default",
+                "Symbol": "288169464afb43d9badc5de408757a02",
+                "Designator": "R15",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55280",
+                "Unique ID": "gge161",
+                "LCSC Part Name": "薄膜电阻 287Ω ±1% 125mW",
+                "Supplier Part": "C218478",
+                "Manufacturer": "Viking(光颉)",
+                "Manufacturer Part": "ARG05FTC2870",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20200117/C485675_99063924B4564AF910B7BE66DA8EFA49.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "b83c7c5430874b8eb2319a65d9433429",
+                "3D Model Title": "R0805_L2.0-W1.3-H0.6",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,-0.0005,0",
+                "Type": "Thin Film Resistor",
+                "Value": "287Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "",
+                "Overload Voltage (Max)": "",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Operating Temperature Range": "-55℃~+155℃",
+                "Description": "Type:Thin Film Resistor Resistance: Tolerance:±1% Tolerance:±1% Power(Watts): Overload Voltage (Max): Temperature Coefficient:±25ppm/℃ Temperature Coefficient:±25ppm/℃ Operating Temperature Range:-55℃~+155℃ Operating Temperature Range:-55℃~+155℃",
+                "DeviceName": "ARG05FTC2870",
+                "FootprintName": "R0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55580",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge162": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "e0b0c83084d14184bcfdf08725c928a0",
+                "Footprint": "79d810cb8652404d9af323cb723302ef",
+                "PCB Layer": "Default",
+                "Symbol": "288169464afb43d9badc5de408757a02",
+                "Designator": "R16",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55389",
+                "Unique ID": "gge162",
+                "LCSC Part Name": "薄膜电阻 287Ω ±1% 125mW",
+                "Supplier Part": "C218478",
+                "Manufacturer": "Viking(光颉)",
+                "Manufacturer Part": "ARG05FTC2870",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20200117/C485675_99063924B4564AF910B7BE66DA8EFA49.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "b83c7c5430874b8eb2319a65d9433429",
+                "3D Model Title": "R0805_L2.0-W1.3-H0.6",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,-0.0005,0",
+                "Type": "Thin Film Resistor",
+                "Value": "287Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "",
+                "Overload Voltage (Max)": "",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Operating Temperature Range": "-55℃~+155℃",
+                "Description": "Type:Thin Film Resistor Resistance: Tolerance:±1% Tolerance:±1% Power(Watts): Overload Voltage (Max): Temperature Coefficient:±25ppm/℃ Temperature Coefficient:±25ppm/℃ Operating Temperature Range:-55℃~+155℃ Operating Temperature Range:-55℃~+155℃",
+                "DeviceName": "ARG05FTC2870",
+                "FootprintName": "R0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55583",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge160": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "c1c79fd6b4694697addcc7090fc95e69",
+                "Footprint": "79d810cb8652404d9af323cb723302ef",
+                "PCB Layer": "Default",
+                "Symbol": "ddaf6b81aef6439c80c5bf920e01cae5",
+                "Designator": "R14",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55437",
+                "Unique ID": "gge160",
+                "LCSC Part Name": "薄膜电阻 18Ω ±0.1% 125mW",
+                "Supplier Part": "C784584",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RT0805BRD0718RL",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RT0805BRD0718RL/840647.html",
+                "Supplier": "LCSC",
+                "3D Model": "b83c7c5430874b8eb2319a65d9433429",
+                "3D Model Title": "R0805_L2.0-W1.3-H0.6",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,-0.0005,0",
+                "Type": "Thin Film Resistor",
+                "Value": "18Ω",
+                "Tolerance": "±0.1%",
+                "Power(Watts)": "125mW",
+                "Voltage-Supply(Max)": "150V",
+                "Temperature Coefficient": "±25ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thin Film Resistor Resistance:18Ω Tolerance:±0.1% Tolerance:±0.1% Power(Watts):125mW Voltage-Supply(Max):150V Temperature Coefficient:±25ppm/℃ Temperature Coefficient:±25ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RT0805BRD0718RL",
+                "FootprintName": "R0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N55580",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55583",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge446": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C9",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55741",
+                "Unique ID": "gge446",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N55845",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55859",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge447": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C7",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55809",
+                "Unique ID": "gge447",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N55845",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55859",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge448": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f8e1a7ff3cc147d48c0592c2af0a12d8",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "c1273034a1944e1fa0ca1a2d48e0410f",
+                "Designator": "C15",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55874",
+                "Unique ID": "gge448",
+                "LCSC Part Name": "220pF ±5% 500V",
+                "Supplier Part": "C576977",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805JRNPOBBN221",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/CC0805JRNPOBBN221/604468.html",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "220pF",
+                "Tolerance": "±5%",
+                "Voltage Rating": "500V",
+                "Temperature Coefficient": "NP0",
+                "Description": "Capacitance:220pF Tolerance:±5% Tolerance:±5% Voltage Rating:500V Temperature Coefficient:NP0",
+                "DeviceName": "CC0805JRNPOBBN221",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55691",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge449": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C11",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55956",
+                "Unique ID": "gge449",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56061",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55691",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge450": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C16",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e55990",
+                "Unique ID": "gge450",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "VBIAS1",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge451": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R13",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56024",
+                "Unique ID": "gge451",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56100",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56061",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge452": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R12",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56063",
+                "Unique ID": "gge452",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56213",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56100",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge453": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R11",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56102",
+                "Unique ID": "gge453",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56215",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56213",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge454": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R10",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56139",
+                "Unique ID": "gge454",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56256",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56215",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge455": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R9",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56217",
+                "Unique ID": "gge455",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56319",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56256",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge456": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C8",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56285",
+                "Unique ID": "gge456",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56319",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N77099",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge457": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "55013c2c9f1f48e4b388f05c76ed06e9",
+                "Footprint": "36d837f6549b490ebe7a35e6a8e8ae1b",
+                "PCB Layer": "Default",
+                "Symbol": "a68f38e8bcb748ceb542ececb28d49cb",
+                "Designator": "L3",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56321",
+                "Unique ID": "gge457",
+                "LCSC Part Name": "47nH ±5% 公制尺寸:2012",
+                "Supplier Part": "C6808039",
+                "Manufacturer": "APV(爱普微)",
+                "Manufacturer Part": "AHW2012C-47NJTF",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/AHW2012C-47NJTF/7769619.html",
+                "Supplier": "LCSC",
+                "3D Model": "a31d991af5f84d0ca160317f691630fa",
+                "3D Model Title": "IND-SMD_L2.3-W1.7-H1.6",
+                "3D Model Transform": "90.551,66.929,0,0,0,0,0,0,0",
+                "Value": "47nH",
+                "Tolerance": "±5%",
+                "Current Rating": "500mA",
+                "DC Resistance(DCR)": "310mΩ",
+                "Q @ Frequency": "60@500MHz",
+                "Frequency - Self Resonant": "1.7GHz",
+                "Type": "Wirewound Chip Inductor",
+                "Description": "Inductance:47nH Tolerance:±5% Tolerance:±5% Current Rating:500mA DC Resistance(DCR):310mΩ Q @ Frequency:60@500MHz Frequency - Self Resonant:1.7GHz Type:Wirewound Chip Inductor",
+                "DeviceName": "AHW2012C-47NJTF",
+                "FootprintName": "IND-SMD_L2.3-W1.7"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56256",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56358",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge445_2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Designator": "FL1",
+                "Device": "7c05ad229b294948b184608842a7114c",
+                "Footprint": "e6906b51b8024b8c9eb60c5752605722",
+                "PCB Layer": "Default",
+                "Symbol": "e42d7e77f6a44e4c8b301b698b2efa36",
+                "Name": "Wurth",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56626",
+                "Unique ID": "gge445_2",
+                "Supplier": "LCSC",
+                "Supplier Part": "C380292",
+                "Manufacturer": "Wurth(伍尔特)",
+                "Manufacturer Part": "74466340007",
+                "JLCPCB Part Class": "Extended Part",
+                "Description": "",
+                "DeviceName": "Wurth",
+                "FootprintName": "FILTER-SMD_4P-L23.3-W18.5-BL"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N77099",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56624",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "$1N56624",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge459": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "55013c2c9f1f48e4b388f05c76ed06e9",
+                "Footprint": "36d837f6549b490ebe7a35e6a8e8ae1b",
+                "PCB Layer": "Default",
+                "Symbol": "a68f38e8bcb748ceb542ececb28d49cb",
+                "Designator": "L2",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56685",
+                "Unique ID": "gge459",
+                "LCSC Part Name": "47nH ±5% 公制尺寸:2012",
+                "Supplier Part": "C6808039",
+                "Manufacturer": "APV(爱普微)",
+                "Manufacturer Part": "AHW2012C-47NJTF",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/AHW2012C-47NJTF/7769619.html",
+                "Supplier": "LCSC",
+                "3D Model": "a31d991af5f84d0ca160317f691630fa",
+                "3D Model Title": "IND-SMD_L2.3-W1.7-H1.6",
+                "3D Model Transform": "90.551,66.929,0,0,0,0,0,0,0",
+                "Value": "47nH",
+                "Tolerance": "±5%",
+                "Current Rating": "500mA",
+                "DC Resistance(DCR)": "310mΩ",
+                "Q @ Frequency": "60@500MHz",
+                "Frequency - Self Resonant": "1.7GHz",
+                "Type": "Wirewound Chip Inductor",
+                "Description": "Inductance:47nH Tolerance:±5% Tolerance:±5% Current Rating:500mA DC Resistance(DCR):310mΩ Q @ Frequency:60@500MHz Frequency - Self Resonant:1.7GHz Type:Wirewound Chip Inductor",
+                "DeviceName": "AHW2012C-47NJTF",
+                "FootprintName": "IND-SMD_L2.3-W1.7"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56963",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N74954",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge460": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R6",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56757",
+                "Unique ID": "gge460",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56939",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56943",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge461": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R8",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56794",
+                "Unique ID": "gge461",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56941",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56945",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge462": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R7",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56831",
+                "Unique ID": "gge462",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56943",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56941",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge463": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C10",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56868",
+                "Unique ID": "gge463",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56945",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56624",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge464": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "d1b154377f654c38a0e9feb22631b799",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "PCB Layer": "Default",
+                "Symbol": "d0173100a03e4c2db245f3dfe53c8654",
+                "Designator": "R5",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56902",
+                "Unique ID": "gge464",
+                "LCSC Part Name": "厚膜电阻 100Ω ±1% 1W",
+                "Supplier Part": "C309603",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "RC2512FK-07100RL",
+                "Supplier Footprint": "2512",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC2512FK-07100RL/293219.html",
+                "Supplier": "LCSC",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistor",
+                "Value": "100Ω",
+                "Tolerance": "±1%",
+                "Power(Watts)": "1W",
+                "Voltage-Supply(Max)": "200V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistor Resistance:100Ω Tolerance:±1% Tolerance:±1% Power(Watts):1W Voltage-Supply(Max):200V Temperature Coefficient:±100ppm/℃ Temperature Coefficient:±100ppm/℃ Operating Temperature:-55℃~+155℃ Operating Temperature:-55℃~+155℃",
+                "DeviceName": "RC2512FK-07100RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56963",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56939",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge465": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C14",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e56977",
+                "Unique ID": "gge465",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "VBIAS2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge467": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C13",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e57069",
+                "Unique ID": "gge467",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N56963",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55583",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge450_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C2",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e57109",
+                "Unique ID": "gge450_1",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge450_2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a3b0be81b7874728b0512eb9fed3d4db",
+                "Footprint": "d6466e9806a54b1c8a7309f39a385726",
+                "PCB Layer": "Default",
+                "Symbol": "25f27a09dc0b44da881cd34268cc1f13",
+                "Designator": "C1",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e57143",
+                "Unique ID": "gge450_2",
+                "LCSC Part Name": "100nF ±10% 100V",
+                "Supplier Part": "C106243",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0805KKX7R0BB104",
+                "Supplier Footprint": "0805",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170505/1493951378248.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "8c88e81f49c6409b980720ec8953afb6",
+                "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+                "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient:",
+                "DeviceName": "CC0805KKX7R0BB104",
+                "FootprintName": "C0805"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge468": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "37bdf23337b44673824da540f7da02c6",
+                "Footprint": "316bd445100d479898afb6d75b7466f2",
+                "PCB Layer": "Default",
+                "Symbol": "43892e8b62684e18904a252a688212ef",
+                "Designator": "C3",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e57220",
+                "Unique ID": "gge468",
+                "LCSC Part Name": "330uF ±20% 80V",
+                "Supplier Part": "C443086",
+                "Manufacturer": "Ymin(永铭)",
+                "Manufacturer Part": "LKML1601K331MF",
+                "Supplier Footprint": "插件,D12.5xL16mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "",
+                "Supplier": "LCSC",
+                "3D Model": "c1fc8db2ca0a44b0934bddf5621643b1",
+                "3D Model Title": "CAP-TH_BD12.5-P5.00-D0.6-FD-H16.0",
+                "3D Model Transform": "492.16437,492.12878,0,0,0,0,0,0,-196.85",
+                "Value": "330uF",
+                "Tolerance": "±20%",
+                "Voltage Rating": "80V",
+                "Ripple Current": "1.368A@100kHz",
+                "Equivalent Series Resistance(ESR)": "94mΩ@100kHz",
+                "Pin Spacing": "5mm",
+                "Diameter": "12.5mm",
+                "Height - Seated (Max)": "16mm",
+                "Lifetime": "10000hrs@105℃",
+                "Description": "Capacitance:330uF Tolerance:±20% Tolerance:±20% Voltage Rating:80V Ripple Current:1.368A@100kHz Equivalent Series Resistance(ESR):94mΩ@100kHz Pin Spacing:5mm Diameter:12.5mm Height - Seated (Max):16mm Lifetime:10000hrs@105℃",
+                "DeviceName": "LKML1601K331MF",
+                "FootprintName": "CAP-TH_BD12.5-P5.00-D0.6-FD-H16.0"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge424_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "8e6de117f574423cbc3d0df08810cdec",
+                "Footprint": "84ea01e507ac44f29fa30c63be196fd0",
+                "PCB Layer": "Default",
+                "Symbol": "eb35558cef334b26ad2dad7d8506fe7f",
+                "Designator": "K1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e64403",
+                "Unique ID": "gge424_1",
+                "LCSC Part Name": "超小型3V继电器 双刀双掷",
+                "Supplier Part": "C90259",
+                "Manufacturer": "HF(宏发)",
+                "Manufacturer Part": "HFD4/3-SR",
+                "Supplier Footprint": "SMD,10x6.5mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HFD4%252F3-SR/91444.html",
+                "Supplier": "LCSC",
+                "3D Model": "ea3778b847fb45c385086b94715b77f2",
+                "3D Model Title": "RELAY-SMD_L10.0-W6.5-H5.7-LS7.5-P2.2",
+                "3D Model Transform": "393.7,307.086,0,0,0,0,0,0,0",
+                "Coil Voltage": "3V",
+                "Contact Form": "2 Form C: 2C (DPDT-CO)",
+                "Number of Pins": "8",
+                "Contact Rating": "1A@30VDC；300mA@125VAC",
+                "Switching Voltage(Max)": "250V@AC；220V@DC",
+                "Contact Material": "AgNi + Gold plated",
+                "Coil Rated Power": "140mW",
+                "Coil Resistance": "64.3Ω",
+                "Switching Current(Max)": "2A",
+                "Operate Time": "3ms",
+                "Release Time": "3ms",
+                "Coil Type": "Polarized-Single Coil",
+                "Contact Resistance": "100mΩ",
+                "Operating Temperature": "-40℃~+85℃",
+                "Description": "Coil Voltage:3V Contact Form:2 Form C: 2C (DPDT-CO) Number of Pins:8 Contact Rating:1A@30VDC；300mA@125VAC Switching Voltage(Max):250V@AC；220V@DC Contact Material:AgNi + Gold plated Coil Rated Power:140mW Coil Resistance:64.3Ω Switching Current(Max):2A Ope",
+                "DeviceName": "HFD4/3-SR",
+                "FootprintName": "RELAY-SMD_HFD4-XX-SR"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "BYPASS",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "$1N64621",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "$1N55859",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "AMP_IN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "IN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "7",
+                    "number": "7",
+                    "net": "BYPASS",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "8",
+                    "number": "8",
+                    "net": "$1N64977",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                }
+            }
+        },
+        "gge189": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "c99114acd74f4aa88630ad0e940ac560",
+                "PCB Layer": "Default",
+                "Symbol": "89266681c9644eec853f69d6af47b29b",
+                "Designator": "U2",
+                "Footprint": "55c68610e90f485e8f3bfa129e88c6b2",
+                "Supplier": "LCSC",
+                "Supplier Part": "C478093",
+                "Manufacturer": "MICROCHIP(美国微芯)",
+                "Manufacturer Part": "MCP4728T-E/UN",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e64647",
+                "Unique ID": "gge189",
+                "LCSC Part Name": "12位四通道带EEPROM的数模转换器",
+                "Supplier Footprint": "MSOP-10",
+                "Datasheet": "https://item.szlcsc.com/datasheet/MCP4728T-E%252FUN/485402.html",
+                "3D Model": "21e27e7183244692abf5573754e5623a",
+                "3D Model Title": "MSOP-10_L3.0-W3.0-H1.1-LS5.0-P0.50",
+                "3D Model Transform": "118.11,196.85,0,0,0,0,0,0,0",
+                "Resolution(Bits)": "12",
+                "Number of Channels": "4",
+                "Interface": "I2C",
+                "Voltage - Supply": "2.7V~5.5V",
+                "Settling Time": "6us",
+                "Output Type": "Voltage Buffer",
+                "Integral non - linearity": "2LSB",
+                "Operating Temperature": "-40℃~+125℃",
+                "Power-On Reset": "Built-In",
+                "Voltage Reference": "Built-In；External",
+                "Voltage Reference Drift": "125ppm/℃",
+                "Data rate": "3.4MHz；100kHz；400kHz",
+                "Quiescent Current (Iq)": "40nA",
+                "Description": "Resolution(Bits):12 Number of Channels:4 Interface:I2C Voltage - Supply:2.7V~5.5V Voltage - Supply:2.7V~5.5V Settling Time:6us Output Type:Voltage Buffer Integral non - linearity:2LSB Integral non - linearity:2LSB Operating Temperature:-40℃~+125℃ Operatin",
+                "DeviceName": "MCP4728T-E/UN",
+                "FootprintName": "MSOP-10_L3.0-W3.0-P0.50-LS4.9-BL"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "VDD",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "SCL",
+                    "number": "2",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "SDA",
+                    "number": "3",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "LDAC#",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "RDY/BSY#",
+                    "number": "5",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "VOUTA",
+                    "number": "6",
+                    "net": "VBIAS1",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "VOUTB",
+                    "number": "7",
+                    "net": "VBIAS2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "VOUTC",
+                    "number": "8",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "VOUTD",
+                    "number": "9",
+                    "net": "+TX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                },
+                "10": {
+                    "name": "VSS",
+                    "number": "10",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "10"
+                    }
+                }
+            }
+        },
+        "gge31_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "38c2e6ced5c842d7aad78a529f2fb94d",
+                "Footprint": "01b31e5412ae46d2ba648165e2414ab8",
+                "PCB Layer": "Default",
+                "Symbol": "541b0315213947bbad388c18e517d89c",
+                "Designator": "C6",
+                "Description": "Capacitance: Tolerance:±10% Tolerance:±10% Voltage Rated: Temperature Coefficient: ",
+                "Origin Footprint": "0603",
+                "Unique ID": "gge31_1",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e64785",
+                "Check": "true",
+                "LCSC Part Name": "100nF ±10% 50V",
+                "Supplier Part": "C14663",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "CC0603KRX7R9BB104",
+                "Supplier Footprint": "0603",
+                "JLCPCB Part Class": "Basic Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20180910/C282072_33301C7F631E79921B82A8DAC6BCC5B3.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "624118aa3cc7497086c383c2d72e0852",
+                "3D Model Title": "C0603_L1.6-W0.8-H0.8",
+                "3D Model Transform": "62.992,31.496,0,0,0,0,0,0,0",
+                "Value": "100nF",
+                "Tolerance": "±10%",
+                "Voltage Rated": "",
+                "Temperature Coefficient": "",
+                "DeviceName": "CC0603KRX7R9BB104",
+                "FootprintName": "C0603"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge491": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "16066ea651584f8c87a229d5a67ef5fc",
+                "Footprint": "af8f325e3d6d4e0097628cb52c7e384e",
+                "PCB Layer": "Default",
+                "Symbol": "cbd9a56b554949c4a816ec0ad2be93ec",
+                "Designator": "Q1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e64877",
+                "Unique ID": "gge491",
+                "LCSC Part Name": "1个N沟道 耐压:20V 电流:2.9A",
+                "Supplier Part": "C10488",
+                "Manufacturer": "VISHAY(威世)",
+                "Manufacturer Part": "Si2302CDS-T1-GE3",
+                "Supplier Footprint": "SOT-23",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20121215/1457706570095.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "62a57c6760504a01965db6419a6d07df",
+                "3D Model Title": "SOT-23-3P_L2.9-W1.3-H1.0-LS2.4-P0.95",
+                "3D Model Transform": "98.64468,114.173,0,180,0,0,0.001,-0.002,0",
+                "Type": "1 N-Channel",
+                "Drain Source Voltage (Vdss)": "",
+                "Continuous Drain Current (Id)": "",
+                "Drain Source On Resistance (RDS(on)@Vgs,Id)": "0.057Ω@4.5V,3.6A",
+                "Power Dissipation (Pd)": "550mW",
+                "Gate Threshold Voltage (Vgs(th)@Id)": "850mV@250uA",
+                "Total Gate Charge (Qg@Vgs)": "3.5nC@4.5V",
+                "Input Capacitance (Ciss@Vds)": "320pF@10V",
+                "Reverse Transfer Capacitance (Crss@Vds)": "5pF@10V",
+                "Operating Temperature": "-55℃~+150℃",
+                "Description": "Type:1 N-Channel Drain Source Voltage (Vdss): Continuous Drain Current (Id): Drain Source On Resistance (RDS(on)@Vgs,Id):0.057Ω@4.5V,3.6A Power Dissipation (Pd):550mW Gate Threshold Voltage (Vgs(th)@Id):850mV@250uA Total Gate Charge (Qg@Vgs):3.5nC@4.5V In",
+                "DeviceName": "Si2302CDS-T1-GE3",
+                "FootprintName": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "G",
+                    "number": "1",
+                    "net": "+TX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "S",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "D",
+                    "number": "3",
+                    "net": "$1N64977",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge492": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "55f0a8e843e94770a507df1221814fc8",
+                "Footprint": "97c3764c303d48a48f57a25a13e53186",
+                "PCB Layer": "Default",
+                "Symbol": "546239f8e2d84378a3e1ad56622d29bf",
+                "Designator": "D1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e65063",
+                "Unique ID": "gge492",
+                "LCSC Part Name": "1N4148W-7-F",
+                "Supplier Part": "C83528",
+                "Manufacturer": "DIODES(美台)",
+                "Manufacturer Part": "1N4148W-7-F",
+                "Supplier Footprint": "SOD-123",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/1N4148W-7-F/84693.html",
+                "Supplier": "LCSC",
+                "3D Model": "5a61cd31046d4447ba73169a45a0935b",
+                "3D Model Title": "SOD-123_L2.7-W1.6-LS3.7-RD-1",
+                "3D Model Transform": "151.575,66.929,0,0,0,0,0,0,0",
+                "Diode Configuration": "Independent",
+                "Voltage - Forward(Vf@If)": "1.25V@150mA",
+                "Voltage - DC Reverse(Vr)": "100V",
+                "Current - Rectified": "300mA",
+                "Pd - Power Dissipation": "400mW",
+                "Reverse Leakage Current (Ir)": "1uA@75V",
+                "Reverse Recovery Time (trr)": "4ns",
+                "Operating Junction Temperature Range": "-65℃~+150℃@(Tj)",
+                "Non-Repetitive Peak Forward Surge Current": "2A",
+                "Description": "Diode Configuration:Independent Voltage - Forward(Vf@If):1.25V@150mA Voltage - DC Reverse(Vr):100V Current - Rectified:300mA Pd - Power Dissipation:400mW Reverse Leakage Current (Ir):1uA@75V Reverse Recovery Time (trr):4ns Operating Junction Temperature R",
+                "DeviceName": "1N4148W-7-F",
+                "FootprintName": "SOD-123_L2.7-W1.6-LS3.7-RD-1"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "C",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "A",
+                    "number": "2",
+                    "net": "$1N64977",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge493": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "dbb8e59bafbf4e03b22bf9b959ec2b26",
+                "PCB Layer": "Default",
+                "Symbol": "afcca69bc30b4aa1aaf4c59291802969",
+                "Designator": "D3",
+                "Footprint": "8e24c7e3e71946d19fa4886b4d974845",
+                "Supplier": "LCSC",
+                "Supplier Part": "C294621",
+                "Manufacturer": "Nexperia(安世)",
+                "Manufacturer Part": "BZX84-C5V1,215",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e74663",
+                "Unique ID": "gge493",
+                "LCSC Part Name": "BZX84-C5V1,215",
+                "Supplier Footprint": "SOT-23(TO-236AB)",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BZX84-C5V1%252C215/279141.html",
+                "3D Model": "4eed685bb9f4439b846746bc2193f3c0",
+                "3D Model Title": "SOT-23-3L_L2.9-W1.6-H1.1-LS2.8-P0.95",
+                "3D Model Transform": "114.173,110.236,0,90,0,0,0,0,0",
+                "Diode Configuration": "Independent",
+                "Zener Voltage(Nom)": "5.1V",
+                "Reverse Leakage Current (Ir)": "2uA@2V",
+                "Zener Voltage(Range)": "4.8V~5.4V",
+                "Pd - Power Dissipation": "250mW",
+                "Impedance(Zzt)": "60Ω",
+                "Description": "Diode Configuration:Independent Zener Voltage(Nom):5.1V Reverse Leakage Current (Ir):2uA@2V Zener Voltage(Range):4.8V~5.4V Zener Voltage(Range):4.8V~5.4V Pd - Power Dissipation:250mW Impedance(Zzt):60Ω",
+                "DeviceName": "BZX84-C5V1,215_C294621",
+                "FootprintName": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "$1N56358",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge494": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "27858d4c7e854d84b3279401fd39cbec",
+                "PCB Layer": "Default",
+                "Symbol": "9d6ff30813c64bceaf7adbf5d6c5989f",
+                "Designator": "R18",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "Supplier": "LCSC",
+                "Supplier Part": "C469652",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "AC2512FK-0710RL",
+                "Value": "10Ω",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e74719",
+                "Unique ID": "gge494",
+                "LCSC Part Name": "厚膜电阻 10Ω ±1% 1W",
+                "Supplier Footprint": "2512",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20220104/CEFE4492A80C856C96F5347FFD9BB3EB.pdf",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistors",
+                "Tolerance": "±1%",
+                "Power(Watts)": "",
+                "Overload Voltage (Max)": "",
+                "Temperature Coefficient": "±200ppm/℃",
+                "Operating Temperature Range": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistors Resistance: Tolerance:±1% Tolerance:±1% Power(Watts): Overload Voltage (Max): Temperature Coefficient:±200ppm/℃ Temperature Coefficient:±200ppm/℃ Operating Temperature Range:-55℃~+155℃ Operating Temperature Range:-55℃~+155℃",
+                "DeviceName": "AC2512FK-0710RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "VBIAS1",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56256",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge495": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "fbab898254074156bc8b20f8d7d0c619",
+                "Footprint": "b58bad49a8fc429ba9497b35488f1922",
+                "PCB Layer": "Default",
+                "Symbol": "5e09b76dba03441790900ab484949e47",
+                "Designator": "Q3",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e74874",
+                "Unique ID": "gge495",
+                "LCSC Part Name": "1个N沟道 耐压:30V",
+                "Supplier Part": "C713822",
+                "Manufacturer": "NXP(恩智浦)",
+                "Manufacturer Part": "AFT05MS004NT1",
+                "Supplier Footprint": "SOT-89-3",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://www.nxp.com.cn/docs/en/data-sheet/AFT05MS004N.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "78d1c457a54a48a6982859ae8b9fc42d",
+                "3D Model Title": "SOT-89-3_L4.3-W2.5-H1.6-LS4.1-P1.50",
+                "3D Model Transform": "161.417,169.291,0,180,0,0,-11.808,0,0",
+                "Type": "1 N-Channel",
+                "Drain Source Voltage (Vdss)": "",
+                "Power Dissipation (Pd)": "",
+                "Gate Threshold Voltage (Vgs(th)@Id)": "1.7V@67uA",
+                "Input Capacitance (Ciss@Vds)": "57.6pF@7.5V",
+                "Reverse Transfer Capacitance (Crss@Vds)": "1.63pF@7.5V",
+                "Operating Temperature": "-40℃~+150℃",
+                "Description": "Type:1 N-Channel Drain Source Voltage (Vdss): Power Dissipation (Pd): Gate Threshold Voltage (Vgs(th)@Id):1.7V@67uA Input Capacitance (Ciss@Vds):57.6pF@7.5V Reverse Transfer Capacitance (Crss@Vds):1.63pF@7.5V Operating Temperature:-40℃~+150℃ Operating Tem",
+                "DeviceName": "AFT05MS004NT1",
+                "FootprintName": "SOT-89-3_L4.5-W2.5-P1.50-LS4.2-BR"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "G",
+                    "number": "1",
+                    "net": "$1N74954",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "S",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "D",
+                    "number": "3",
+                    "net": "$1N56624",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge496": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "dbb8e59bafbf4e03b22bf9b959ec2b26",
+                "PCB Layer": "Default",
+                "Symbol": "afcca69bc30b4aa1aaf4c59291802969",
+                "Designator": "D2",
+                "Footprint": "8e24c7e3e71946d19fa4886b4d974845",
+                "Supplier": "LCSC",
+                "Supplier Part": "C294621",
+                "Manufacturer": "Nexperia(安世)",
+                "Manufacturer Part": "BZX84-C5V1,215",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e74956",
+                "Unique ID": "gge496",
+                "LCSC Part Name": "BZX84-C5V1,215",
+                "Supplier Footprint": "SOT-23(TO-236AB)",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BZX84-C5V1%252C215/279141.html",
+                "3D Model": "4eed685bb9f4439b846746bc2193f3c0",
+                "3D Model Title": "SOT-23-3L_L2.9-W1.6-H1.1-LS2.8-P0.95",
+                "3D Model Transform": "114.173,110.236,0,90,0,0,0,0,0",
+                "Diode Configuration": "Independent",
+                "Zener Voltage(Nom)": "5.1V",
+                "Reverse Leakage Current (Ir)": "2uA@2V",
+                "Zener Voltage(Range)": "4.8V~5.4V",
+                "Pd - Power Dissipation": "250mW",
+                "Impedance(Zzt)": "60Ω",
+                "Description": "Diode Configuration:Independent Zener Voltage(Nom):5.1V Reverse Leakage Current (Ir):2uA@2V Zener Voltage(Range):4.8V~5.4V Zener Voltage(Range):4.8V~5.4V Pd - Power Dissipation:250mW Impedance(Zzt):60Ω",
+                "DeviceName": "BZX84-C5V1,215_C294621",
+                "FootprintName": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "$1N74954",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge497": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "27858d4c7e854d84b3279401fd39cbec",
+                "PCB Layer": "Default",
+                "Symbol": "9d6ff30813c64bceaf7adbf5d6c5989f",
+                "Designator": "R17",
+                "Footprint": "6232418526604e6fa4053e634458d791",
+                "Supplier": "LCSC",
+                "Supplier Part": "C469652",
+                "Manufacturer": "YAGEO(国巨)",
+                "Manufacturer Part": "AC2512FK-0710RL",
+                "Value": "10Ω",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75010",
+                "Unique ID": "gge497",
+                "LCSC Part Name": "厚膜电阻 10Ω ±1% 1W",
+                "Supplier Footprint": "2512",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20220104/CEFE4492A80C856C96F5347FFD9BB3EB.pdf",
+                "3D Model": "c704f12ea0da45b6b9e7d0ddac98e7f7",
+                "3D Model Title": "R2512_L6.3-W3.2-H0.6",
+                "3D Model Transform": "248.031,125.984,0,0,0,0,-0.0005,0,0",
+                "Type": "Thick Film Resistors",
+                "Tolerance": "±1%",
+                "Power(Watts)": "",
+                "Overload Voltage (Max)": "",
+                "Temperature Coefficient": "±200ppm/℃",
+                "Operating Temperature Range": "-55℃~+155℃",
+                "Description": "Type:Thick Film Resistors Resistance: Tolerance:±1% Tolerance:±1% Power(Watts): Overload Voltage (Max): Temperature Coefficient:±200ppm/℃ Temperature Coefficient:±200ppm/℃ Operating Temperature Range:-55℃~+155℃ Operating Temperature Range:-55℃~+155℃",
+                "DeviceName": "AC2512FK-0710RL",
+                "FootprintName": "R2512"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "VBIAS2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56963",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge498": {
+            "props": {
+                "Convert to PCB": "yes",
+                "PCB Layer": "Default",
+                "Device": "9a80346953f94e8da9e22e9b31b7acd4",
+                "Designator": "Q2",
+                "Add into BOM": "yes",
+                "Footprint": "b6892fd9a3e64972912955b75ba0649d",
+                "Supplier": "Mouser",
+                "Symbol": "aaf326e4617b4004a63157337f36e54f",
+                "Name": "",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e77106",
+                "Unique ID": "gge498",
+                "URL": "https://au.mouser.com/ProductDetail/Ampleon/BLP5LA55SXY?qs=NeOn4crkEusdJXa%252BhqL4DQ%3D%3D",
+                "3D Model": "",
+                "3D Model Title": "",
+                "3D Model Transform": "",
+                "Description": "13.6 V 55 W device is designed for land mobile radio (LMR) applications supporting the frequency range from HF up to 520 MHz.",
+                "DeviceName": "Ampleon BLP5LA55SZ",
+                "FootprintName": "TO-270-2_L9.7-W6.1-LS11.2-EH"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "$1N55691",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N56358",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                }
+            }
+        },
+        "gge499": {
+            "props": {
+                "Convert to PCB": "yes",
+                "Device": "d8ab52f0f6094700b2a89117136017d1",
+                "PCB Layer": "Default",
+                "Designator": "FL2",
+                "Add into BOM": "yes",
+                "Footprint": "8b2ffa6b73f84e6eba4e4f3b9b2a7dee",
+                "Symbol": "dbf1b52955c7491e869b1591a646554c",
+                "Name": "",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e77482",
+                "Unique ID": "gge499",
+                "Description": "Fair-Rite 2843009902",
+                "3D Model": "e6fdc9628d9748489d988bb08015b6a3|8bf69b3c56c64d1a88a952d72ef62adf",
+                "3D Model Title": "Fair-Rite 2843009902",
+                "3D Model Transform": "561.0225,1129.91903,1129.91903,0,0,90,0,-564.96063,314.96063",
+                "DeviceName": "Fair-Rite 2843009902",
+                "FootprintName": "Fair-Rite 2843009902"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+13.8V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "$1N55691",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "$1N55845",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge409": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "4b0f31be6e8e43ddbacb94381c1a7013",
+                "PCB Layer": "Default",
+                "Symbol": "54e4a2d0fd254f79bd55a3bfa9fb5580",
+                "Designator": "RF1",
+                "Footprint": "be1ead5fa97e4bf199873fb3d68ae244",
+                "Supplier": "LCSC",
+                "Supplier Part": "C496551",
+                "Manufacturer": "BAT WIRELESS(蝙蝠无线)",
+                "Manufacturer Part": "BWSMA-KWE-Z001",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Value}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e84443",
+                "Unique ID": "gge409",
+                "LCSC Part Name": "内孔 SMA 弯头",
+                "Supplier Footprint": "插件",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BWSMA-KWE-Z001/508500.html",
+                "3D Model": "9f3d819a43554f00a4c91faea78fd4c1",
+                "3D Model Title": "SMA-TH_5P-L14.5-W6.0-H9.6_BWSMA-KWE-Z001",
+                "3D Model Transform": "570.865,249.992,0,0,0,0,169.882,0,-137.795",
+                "Connector Type": "Board Side",
+                "Interface": "Inner Bore",
+                "Number of Ports": "1",
+                "Interface Diameter": "5.3mm",
+                "Interface Length/Height": "-",
+                "Value": "-",
+                "RF Series": "SMA",
+                "Impedance": "50Ω",
+                "Style": "Elbow",
+                "Operating Temperature Range": "-",
+                "Description": "Connector Type:Board Side Interface:Inner Bore Number of Ports:1 Interface Diameter:5.3mm Interface Length/Height:- Frequency:- RF Series:SMA Impedance:50Ω Style:Elbow Operating Temperature Range:- Operating Temperature Range:-",
+                "DeviceName": "BWSMA-KWE-Z001",
+                "FootprintName": "SMA-TH_BWSMA-KWE-Z001"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "$1N64621",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                }
+            }
+        },
+        "gge177": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "610eaac1974644e9a1fd4fffa77b4b4e",
+                "Footprint": "1419678ec0af4112b3a8343180f0e50f",
+                "PCB Layer": "Default",
+                "Symbol": "b383407aa9404f06a9693bc7afd33b2d",
+                "Designator": "U3",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e86071",
+                "Unique ID": "gge177",
+                "LCSC Part Name": "ADS1015IDGSR",
+                "Supplier Part": "C193969",
+                "Manufacturer": "TI(德州仪器)",
+                "Manufacturer Part": "ADS1015IDGSR",
+                "Supplier Footprint": "VSSOP-10-0.5mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://www.ti.com/cn/lit/gpn/ads1015",
+                "Supplier": "LCSC",
+                "3D Model": "3e31ed6b36ca484795e6a68c51b575dc",
+                "3D Model Title": "VSSOP-10_L3.0-W3.0-H1.1-LS4.9-P0.50",
+                "3D Model Transform": "197.637,118.11,0,90,0,0,0,0,0",
+                "Resolution(Bits)": "12Bit",
+                "Sampling Rate": "3.3kHz",
+                "number of channels": "4",
+                "Voltage - Supply": "2V~5.5V",
+                "Interface": "I2C",
+                "differential input": "-",
+                "Integral non - linearity": "0.5LSB",
+                "Operating Temperature": "-40℃~+125℃",
+                "Description": "Resolution(Bits):12Bit Sampling Rate:3.3kHz number of channels:4 Voltage - Supply:2V~5.5V Voltage - Supply:2V~5.5V Interface:I2C differential input:- Integral non - linearity:0.5LSB Integral non - linearity:0.5LSB Operating Temperature:-40℃~+125℃ Operatin",
+                "DeviceName": "ADS1015IDGSR",
+                "FootprintName": "VSSOP-10_L3.0-W3.0-P0.50-LS4.9-BL"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "ADDR",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "ALERT/RDY",
+                    "number": "2",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "GND",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "AIN0",
+                    "number": "4",
+                    "net": "$1N42995",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "AIN1",
+                    "number": "5",
+                    "net": "$1N42956",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "AIN2",
+                    "number": "6",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "AIN3",
+                    "number": "7",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "VDD",
+                    "number": "8",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "SDA",
+                    "number": "9",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                },
+                "10": {
+                    "name": "SCL",
+                    "number": "10",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "10"
+                    }
+                }
+            }
+        }
+    },
+    "designRule": {
+        "trackPhysics": {
+            "copperThickness1oz": {
+                "name": "copperThickness1oz",
+                "isDefault": true,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.127,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            },
+            "copperThickness2oz": {
+                "name": "copperThickness2oz",
+                "isDefault": false,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.203,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            }
+        },
+        "netRule": {
+            "+13.8V": {
+                "net": "+13.8V",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "+3.3V": {
+                "net": "+3.3V",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N42956": {
+                "net": "$1N42956",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N42995": {
+                "net": "$1N42995",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N50027": {
+                "net": "$1N50027",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "SDA": {
+                "net": "SDA",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "SCL": {
+                "net": "SCL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N55580": {
+                "net": "$1N55580",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N55583": {
+                "net": "$1N55583",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N55691": {
+                "net": "$1N55691",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N55845": {
+                "net": "$1N55845",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N55859": {
+                "net": "$1N55859",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56061": {
+                "net": "$1N56061",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56100": {
+                "net": "$1N56100",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56213": {
+                "net": "$1N56213",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56215": {
+                "net": "$1N56215",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56256": {
+                "net": "$1N56256",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56319": {
+                "net": "$1N56319",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56358": {
+                "net": "$1N56358",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "VBIAS1": {
+                "net": "VBIAS1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56624": {
+                "net": "$1N56624",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56939": {
+                "net": "$1N56939",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56941": {
+                "net": "$1N56941",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56943": {
+                "net": "$1N56943",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56945": {
+                "net": "$1N56945",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N56963": {
+                "net": "$1N56963",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "VBIAS2": {
+                "net": "VBIAS2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "IN": {
+                "net": "IN",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N64621": {
+                "net": "$1N64621",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "BYPASS": {
+                "net": "BYPASS",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "+TX": {
+                "net": "+TX",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N64977": {
+                "net": "$1N64977",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "AMP_IN": {
+                "net": "AMP_IN",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N74954": {
+                "net": "$1N74954",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N77099": {
+                "net": "$1N77099",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            }
+        }
+    },
+    "differentialPair": {},
+    "netClass": {},
+    "equalLengthNetGroup": {},
+    "differentialPairGroups": {}
+}

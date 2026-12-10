@@ -1,0 +1,1865 @@
+{
+    "version": "2.0.0",
+    "projectId": "abcdab635d0648f98319e1221d0c8b3a",
+    "components": {
+        "gge30": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN4",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e59750",
+                "Unique ID": "gge30",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge31": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN6",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e59812",
+                "Unique ID": "gge31",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge32": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN2",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e59874",
+                "Unique ID": "gge32",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge39": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f430e28256d04a93a2afab30424e146d",
+                "Footprint": "5326e4473aaf45c5b183f01867b8c158",
+                "PCB Layer": "Default",
+                "Symbol": "9cb288aeb0f141d7abec1e6c5d5ca6fc",
+                "Designator": "CN11",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60289",
+                "Unique ID": "gge39",
+                "LCSC Part Name": "1x2P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438170",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x2P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x2P%2520ZZ/24075317.html",
+                "Supplier": "LCSC",
+                "3D Model": "e2ac9c0f9647476d89d02c4c2104667d",
+                "3D Model Title": "HDR-TH_2P-P1.00-V-M",
+                "3D Model Transform": "90.59037,50,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x2P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x2P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:2P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x2P ZZ",
+                "FootprintName": "HDR-TH_2P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "DETECTOR",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge40": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f430e28256d04a93a2afab30424e146d",
+                "Footprint": "5326e4473aaf45c5b183f01867b8c158",
+                "PCB Layer": "Default",
+                "Symbol": "9cb288aeb0f141d7abec1e6c5d5ca6fc",
+                "Designator": "CN12",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60339",
+                "Unique ID": "gge40",
+                "LCSC Part Name": "1x2P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438170",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x2P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x2P%2520ZZ/24075317.html",
+                "Supplier": "LCSC",
+                "3D Model": "e2ac9c0f9647476d89d02c4c2104667d",
+                "3D Model Title": "HDR-TH_2P-P1.00-V-M",
+                "3D Model Transform": "90.59037,50,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x2P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x2P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:2P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x2P ZZ",
+                "FootprintName": "HDR-TH_2P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "IF_AMP",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge41": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f430e28256d04a93a2afab30424e146d",
+                "Footprint": "5326e4473aaf45c5b183f01867b8c158",
+                "PCB Layer": "Default",
+                "Symbol": "9cb288aeb0f141d7abec1e6c5d5ca6fc",
+                "Designator": "CN13",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60389",
+                "Unique ID": "gge41",
+                "LCSC Part Name": "1x2P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438170",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x2P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x2P%2520ZZ/24075317.html",
+                "Supplier": "LCSC",
+                "3D Model": "e2ac9c0f9647476d89d02c4c2104667d",
+                "3D Model Title": "HDR-TH_2P-P1.00-V-M",
+                "3D Model Transform": "90.59037,50,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x2P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x2P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:2P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x2P ZZ",
+                "FootprintName": "HDR-TH_2P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "IF",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge43": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f430e28256d04a93a2afab30424e146d",
+                "Footprint": "5326e4473aaf45c5b183f01867b8c158",
+                "PCB Layer": "Default",
+                "Symbol": "9cb288aeb0f141d7abec1e6c5d5ca6fc",
+                "Designator": "CN15",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60489",
+                "Unique ID": "gge43",
+                "LCSC Part Name": "1x2P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438170",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x2P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x2P%2520ZZ/24075317.html",
+                "Supplier": "LCSC",
+                "3D Model": "e2ac9c0f9647476d89d02c4c2104667d",
+                "3D Model Title": "HDR-TH_2P-P1.00-V-M",
+                "3D Model Transform": "90.59037,50,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x2P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x2P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:2P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x2P ZZ",
+                "FootprintName": "HDR-TH_2P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "IF_AMP",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge44": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "f430e28256d04a93a2afab30424e146d",
+                "Footprint": "5326e4473aaf45c5b183f01867b8c158",
+                "PCB Layer": "Default",
+                "Symbol": "9cb288aeb0f141d7abec1e6c5d5ca6fc",
+                "Designator": "CN14",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60589",
+                "Unique ID": "gge44",
+                "LCSC Part Name": "1x2P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438170",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x2P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x2P%2520ZZ/24075317.html",
+                "Supplier": "LCSC",
+                "3D Model": "e2ac9c0f9647476d89d02c4c2104667d",
+                "3D Model Title": "HDR-TH_2P-P1.00-V-M",
+                "3D Model Transform": "90.59037,50,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x2P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "2P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x2P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:2P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x2P ZZ",
+                "FootprintName": "HDR-TH_2P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "RF",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge47": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "12845c0a8fd64e1aba8a5cec3ef6fc8f",
+                "Footprint": "501209a8f3b347e4a7406e3fb2f3ba6f",
+                "PCB Layer": "Default",
+                "Symbol": "c6a2996aed244bc08631f0c35242dc18",
+                "Designator": "CN1",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e60978",
+                "Unique ID": "gge47",
+                "LCSC Part Name": "1x5P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438173",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x5P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x5P%2520ZZ/24075320.html",
+                "Supplier": "LCSC",
+                "3D Model": "1dc54fd7517b4d18a4a185ac46b57149",
+                "3D Model Title": "HDR-TH_5P-P1.00-V-M",
+                "3D Model Transform": "197.2437,59.055,0,0,0,0,0,0,-78.74",
+                "Pin Structure": "1x5P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "5P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x5P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:5P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x5P ZZ",
+                "FootprintName": "HDR-TH_5P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I2S_RX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "I2S_TX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "I2S_LRCLK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "I2S_SCK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "I2S_MCLK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                }
+            }
+        },
+        "gge49": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "0358fe6742d547edaf962cd28507580a",
+                "PCB Layer": "Default",
+                "Symbol": "248b72c18b7f4d3b84f410966c6cff15",
+                "Designator": "RF1",
+                "Footprint": "2807b305096e4050960ece302f8ee80d",
+                "Supplier": "LCSC",
+                "Supplier Part": "C411563",
+                "Manufacturer": "kinghelm(金航标)",
+                "Manufacturer Part": "KH-IPEX-K501-29",
+                "JLCPCB Part Class": "Extended Part",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e64043",
+                "Unique ID": "gge49",
+                "LCSC Part Name": "IPEX 内针",
+                "Supplier Footprint": "SMD",
+                "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20220620/3534C43453AFDE5147CC743E04DB9A56.pdf",
+                "3D Model": "10ece8822d1146f58dba09b48e7278ed",
+                "3D Model Title": "ANT-SMD_KH-IPEX-K501-29",
+                "3D Model Transform": "118.11,122.8344,0,0,0,0,0,0,0",
+                "Connector Type": "板端",
+                "Interface Type": "内针",
+                "Number of Ports": "1",
+                "Interface Diameter": "2mm",
+                "Interface Length/Height": "1.25mm",
+                "Frequency-Max": "3GHz",
+                "RF Series": "IPEX",
+                "Impedance": "50Ω",
+                "Style": "-",
+                "Operating Temperature Range": "-40℃~+90℃",
+                "Description": "Connector Type:板端 Interface Type:内针 Number of Ports:1 Interface Diameter:2mm Interface Length/Height:1.25mm Frequency-Max:3GHz RF Series:IPEX Impedance:50Ω Style:- Operating Temperature Range:-40℃~+90℃ Operating Temperature Range:-40℃~+90℃",
+                "DeviceName": "KH-IPEX-K501-29",
+                "FootprintName": "ANT-SMD_KH-IPEX-K501-29"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "GND",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "GND",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "GND",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "SIG",
+                    "number": "4",
+                    "net": "RF",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge179_2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "ee76159092f7485caf6106e66c215bf9",
+                "Footprint": "e00de7365e6b4a4baabac975d54cefd6",
+                "PCB Layer": "Default",
+                "Symbol": "718a6ee2175f43bf990817b7aa3762a0",
+                "Designator": "CN17",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e68775",
+                "Unique ID": "gge179_2",
+                "LCSC Part Name": "1x7P 间距:1mm 立贴 系列:SH",
+                "Supplier Part": "C160393",
+                "Manufacturer": "JST",
+                "Manufacturer Part": "BM07B-SRSS-TB(LF)(SN)",
+                "Supplier Footprint": "SMD,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/BM07B-SRSS-TB(LF)(SN)/171773.html",
+                "Supplier": "LCSC",
+                "3D Model": "a79cae74c7e545d0baf2aa9ce38550ce",
+                "3D Model Title": "CONN-SMD_SR1.00-LS-7P",
+                "3D Model Transform": "354.33,142.1257,0,180,0,0,0,-2.479,0",
+                "Pins Structure": "1x7P",
+                "Pitch": "1mm",
+                "Mounting Type": "Surface Mount,Vertical",
+                "Reference Series": "SH",
+                "Number of Pins": "7P",
+                "Number of Rows": "1",
+                "Number of PINs Per Row": "7",
+                "Row Spacing": "-",
+                "Current Rating": "1A",
+                "Contact Material": "Copper Alloy",
+                "Contact Plating": "Tin",
+                "Operating Temperature": "-25℃~+85℃",
+                "Voltage Rating": "50V",
+                "Plastic Material": "PA",
+                "Flame Retardant Rating": "UL94V-0",
+                "Supplementary Features": "Auxiliary Solder Pin",
+                "Color": "White",
+                "Z-Height of the Board": "4.25mm",
+                "X-Length of Bottom Edge on Board (Spacing Line)": "9mm",
+                "Y-Width of Bottom Edge on Board": "3.6mm",
+                "Description": "Pins Structure:1x7P Pitch:1mm Mounting Type:Surface Mount,Vertical Reference Series:SH Number of Pins:7P Number of Rows:1 Number of PINs Per Row:7 Row Spacing:- Current Rating:1A Contact Material:Copper Alloy Contact Plating:Tin Operating Temperature:-25℃",
+                "DeviceName": "BM07B-SRSS-TB(LF)(SN)",
+                "FootprintName": "CONN-SMD_7P-P1.00_BM07B-SRSS-TB"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "7",
+                    "number": "7",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "8",
+                    "number": "8",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "9",
+                    "number": "9",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                }
+            }
+        },
+        "gge29_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN5",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e72564",
+                "Unique ID": "gge29_1",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge47_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "12845c0a8fd64e1aba8a5cec3ef6fc8f",
+                "Footprint": "501209a8f3b347e4a7406e3fb2f3ba6f",
+                "PCB Layer": "Default",
+                "Symbol": "c6a2996aed244bc08631f0c35242dc18",
+                "Designator": "CN10",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75160",
+                "Unique ID": "gge47_1",
+                "LCSC Part Name": "1x5P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438173",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x5P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x5P%2520ZZ/24075320.html",
+                "Supplier": "LCSC",
+                "3D Model": "1dc54fd7517b4d18a4a185ac46b57149",
+                "3D Model Title": "HDR-TH_5P-P1.00-V-M",
+                "3D Model Transform": "197.2437,59.055,0,0,0,0,0,0,-78.74",
+                "Pin Structure": "1x5P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "5P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x5P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:5P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x5P ZZ",
+                "FootprintName": "HDR-TH_5P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "IF",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "BFO2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "BFO1",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                }
+            }
+        },
+        "gge47_2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "12845c0a8fd64e1aba8a5cec3ef6fc8f",
+                "Footprint": "501209a8f3b347e4a7406e3fb2f3ba6f",
+                "PCB Layer": "Default",
+                "Symbol": "c6a2996aed244bc08631f0c35242dc18",
+                "Designator": "CN9",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75298",
+                "Unique ID": "gge47_2",
+                "LCSC Part Name": "1x5P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438173",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x5P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x5P%2520ZZ/24075320.html",
+                "Supplier": "LCSC",
+                "3D Model": "1dc54fd7517b4d18a4a185ac46b57149",
+                "3D Model Title": "HDR-TH_5P-P1.00-V-M",
+                "3D Model Transform": "197.2437,59.055,0,0,0,0,0,0,-78.74",
+                "Pin Structure": "1x5P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "5P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x5P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:5P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x5P ZZ",
+                "FootprintName": "HDR-TH_5P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "DETECTOR",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "BFO2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "BFO1",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                }
+            }
+        },
+        "gge30_1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN3",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75418",
+                "Unique ID": "gge30_1",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "+3.3V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge30_2": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN8",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75488",
+                "Unique ID": "gge30_2",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "Q",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge30_3": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "a635af9de9484be5bacb00e6b706b435",
+                "Footprint": "5c27a9ff1bf64324b0d52d7b9af8e0ba",
+                "PCB Layer": "Default",
+                "Symbol": "fa4d430d95b443f186c0cf5c66170dd1",
+                "Designator": "CN7",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e75583",
+                "Unique ID": "gge30_3",
+                "LCSC Part Name": "1x4P 间距:1mm 方针 直插",
+                "Supplier Part": "C22438172",
+                "Manufacturer": "hanxia(韩下)",
+                "Manufacturer Part": "HX PZ1.0-1x4P ZZ",
+                "Supplier Footprint": "插件,P=1mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HX%2520PZ1.0-1x4P%2520ZZ/24075319.html",
+                "Supplier": "LCSC",
+                "3D Model": "222a9690e7a044de999ad13fa12c7328",
+                "3D Model Title": "HDR-TH_4P-P1.00-V-M",
+                "3D Model Transform": "157.48,50.3936,0,0,0,0,0,0,-70.866",
+                "Pin Structure": "1x4P",
+                "Pitch": "1mm",
+                "Row Spacing": "-",
+                "Circluar Pins/Square Pins": "Pin Header",
+                "Mounting Type": "Through Hole",
+                "Number of Rows": "1",
+                "Number of Pins": "4P",
+                "Current Rating": "750mA",
+                "Voltage Rating (Max)": "500V",
+                "Length of Mating Pin": "2mm",
+                "Insulation Height": "1mm",
+                "Length of End Connection Pin": "2mm",
+                "Contact Material": "Brass",
+                "Contact Plating": "Gold",
+                "Operating Temperature": "-40℃~+105℃",
+                "Color": "Black",
+                "Supplementary Features": "-",
+                "Description": "Pin Structure:1x4P Pitch:1mm Row Spacing:- Circluar Pins/Square Pins:Pin Header Mounting Type:Through Hole Number of Rows:1 Number of Pins:4P Current Rating:750mA Voltage Rating (Max):500V Length of Mating Pin:2mm Insulation Height:1mm Length of End Conne",
+                "DeviceName": "HX PZ1.0-1x4P ZZ",
+                "FootprintName": "HDR-TH_4P-P1.00-V-M"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "Q",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        },
+        "gge50": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "c6bb5ad6b40c4c20a8b63b4db0cd22aa",
+                "Footprint": "6cb81ec972d44bf090fcd02f5a4115ed",
+                "PCB Layer": "Default",
+                "Symbol": "6099ec33400d4391a12ececd5ea9b3cb",
+                "Designator": "CN16",
+                "Name": "={Manufacturer Part}",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1e79629",
+                "Unique ID": "gge50",
+                "LCSC Part Name": "翻盖式 下接 P数:10P 间距:0.5mm",
+                "Supplier Part": "C49166957",
+                "Manufacturer": "HC(虹成电子)",
+                "Manufacturer Part": "HC-FPC-0.5-10P-FH10",
+                "Supplier Footprint": "SMD,P=0.5mm,卧贴",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/HC-FPC-0.5-10P-FH10/51557927.html",
+                "Supplier": "LCSC",
+                "3D Model": "72235120009b4c7daced2df40d53a5d9",
+                "3D Model Title": "FPC-SMD_10P-P0.50_HC-FPC-0.5-10P-FH10",
+                "3D Model Transform": "266.57427,153.9367,0,0,0,0,-0.593,-21.997,0",
+                "Locking Feature": "Hinged Lid",
+                "Contact Type": "Bottom Contact",
+                "Number of Contacts": "10P",
+                "Pitch": "0.5mm",
+                "Mounting Type": "Surface Mount, Right Angle",
+                "FFC, FCB Thickness": "0.3mm",
+                "Height Above Board": "1mm",
+                "Contact Material": "-",
+                "Contact Plating": "-",
+                "Operating Temperature": "-55℃~+85℃",
+                "Description": "Locking Feature:Hinged Lid Contact Type:Bottom Contact Number of Contacts:10P Pitch:0.5mm Mounting Type:Surface Mount, Right Angle FFC, FCB Thickness:0.3mm FFC, FCB Thickness:0.3mm Height Above Board:1mm Contact Material:- Contact Plating:- Operating Temp",
+                "DeviceName": "HC-FPC-0.5-10P-FH10",
+                "FootprintName": "FPC-SMD_10P-P0.50_HC-FPC-0.5-10P-FH10"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "I2S_SCK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "I2S_LRCLK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "I2S_TX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "7",
+                    "number": "7",
+                    "net": "I2S_RX",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "8",
+                    "number": "8",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "9",
+                    "number": "9",
+                    "net": "I2S_MCLK",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                },
+                "10": {
+                    "name": "10",
+                    "number": "10",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "10"
+                    }
+                },
+                "11": {
+                    "name": "11",
+                    "number": "11",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "11"
+                    }
+                },
+                "12": {
+                    "name": "12",
+                    "number": "12",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "12"
+                    }
+                }
+            }
+        }
+    },
+    "designRule": {
+        "trackPhysics": {
+            "copperThickness1oz": {
+                "name": "copperThickness1oz",
+                "isDefault": true,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.127,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            },
+            "copperThickness2oz": {
+                "name": "copperThickness2oz",
+                "isDefault": false,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.203,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            }
+        },
+        "netRule": {
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "IF": {
+                "net": "IF",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "IF_AMP": {
+                "net": "IF_AMP",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DETECTOR": {
+                "net": "DETECTOR",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "+3.3V": {
+                "net": "+3.3V",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "SDA": {
+                "net": "SDA",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "SCL": {
+                "net": "SCL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RF": {
+                "net": "RF",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2S_RX": {
+                "net": "I2S_RX",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2S_TX": {
+                "net": "I2S_TX",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2S_LRCLK": {
+                "net": "I2S_LRCLK",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2S_SCK": {
+                "net": "I2S_SCK",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I": {
+                "net": "I",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "Q": {
+                "net": "Q",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "BFO2": {
+                "net": "BFO2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "BFO1": {
+                "net": "BFO1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2S_MCLK": {
+                "net": "I2S_MCLK",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            }
+        }
+    },
+    "differentialPair": {},
+    "netClass": {},
+    "equalLengthNetGroup": {},
+    "differentialPairGroups": {}
+}

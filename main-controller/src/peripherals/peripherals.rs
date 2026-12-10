@@ -10,7 +10,7 @@ pub enum PeripheralsError {}
 
 #[druzhba_macros::module(error = PeripheralsError)]
 pub struct Peripherals {
-    #[submodule(enabled = false)]
+    #[submodule]
     pub bpf: Bpf,
     #[submodule]
     pub lpf: Lpf,

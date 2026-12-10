@@ -3,6 +3,7 @@ use crate::app::types::{Frequency, Mode, RfGainMode, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::tca9555::{Port as TcaPort, TCA9555};
+use embassy_time::{Duration, Timer};
 
 #[derive(Clone, Copy)]
 struct Bit {
@@ -99,6 +100,8 @@ struct Band {
     pin: u8,
 }
 
+const POWER_UP_DELAY: Duration = Duration::from_millis(50);
+
 const HPF: &[Band] = &[
     Band {
         min: 1_000_000,
@@ -164,6 +167,30 @@ const HPF: &[Band] = &[
 
 const BPF: &[Band] = &[
     Band {
+        min: 1_300_000,
+        max: 2_500_000,
+        mux: 4,
+        pin: 1,
+    },
+    Band {
+        min: 3_100_000,
+        max: 4_000_000,
+        mux: 4,
+        pin: 2,
+    },
+    Band {
+        min: 6_650_000,
+        max: 7_550_000,
+        mux: 4,
+        pin: 3,
+    },
+    Band {
+        min: 9_000_000,
+        max: 11_000_000,
+        mux: 4,
+        pin: 4,
+    },
+    Band {
         min: 13_800_000,
         max: 14_750_000,
         mux: 5,
@@ -204,8 +231,14 @@ impl Band {
 
 #[derive(Debug, defmt::Format)]
 pub enum BpfError {
-    GpioInit(&'static str, common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
-    GpioWrite(&'static str, common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>),
+    GpioInit(
+        &'static str,
+        common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>,
+    ),
+    GpioWrite(
+        &'static str,
+        common::drivers::i2c_bus::I2cBusError<crate::peripherals::types::I2cError>,
+    ),
 }
 
 #[druzhba_macros::module(error = BpfError)]
@@ -247,7 +280,7 @@ impl Bpf {
         } else {
             match gain {
                 RfGainMode::Normal => 1,
-                RfGainMode::Preamp => 3,
+                RfGainMode::Preamp => 2,
                 RfGainMode::Attenuator => 4,
             }
         }
@@ -307,6 +340,7 @@ impl Bpf {
     }
 
     async fn init(&mut self) -> Result<(), BpfError> {
+        Timer::after(POWER_UP_DELAY).await;
         self.tca
             .init()
             .await
@@ -379,29 +413,37 @@ mod tests {
 
     #[test]
     fn gpio_image_matches_band_table() {
-        let cases: [(u32, RfGainMode, u8, u8, u8); 18] = [
-            (500_000, RfGainMode::Normal, 3, 1, 3),
-            (1_800_000, RfGainMode::Normal, 1, 1, 3),
-            (3_550_000, RfGainMode::Normal, 1, 2, 3),
-            (7_100_000, RfGainMode::Normal, 1, 3, 3),
-            (10_000_000, RfGainMode::Normal, 1, 4, 3),
-            (12_500_000, RfGainMode::Normal, 2, 1, 3),
-            (14_200_000, RfGainMode::Normal, 2, 1, 1),
-            (15_200_000, RfGainMode::Normal, 2, 1, 3),
-            (16_500_000, RfGainMode::Normal, 2, 2, 3),
-            (18_100_000, RfGainMode::Normal, 2, 2, 2),
-            (19_800_000, RfGainMode::Normal, 2, 3, 3),
-            (21_200_000, RfGainMode::Normal, 2, 3, 4),
-            (22_300_000, RfGainMode::Normal, 2, 3, 3),
-            (24_000_000, RfGainMode::Normal, 2, 4, 3),
-            (45_000_000, RfGainMode::Normal, 3, 2, 3),
-            (14_200_000, RfGainMode::Attenuator, 2, 1, 1),
-            (14_200_000, RfGainMode::Preamp, 2, 1, 1),
-            (100_000_000, RfGainMode::Normal, 3, 1, 3),
+        let cases: [(u32, RfGainMode, u8, u8, u8, u8); 19] = [
+            (500_000, RfGainMode::Normal, 3, 1, 5, 3),
+            (1_800_000, RfGainMode::Normal, 1, 1, 4, 1),
+            (3_550_000, RfGainMode::Normal, 1, 2, 4, 2),
+            (7_100_000, RfGainMode::Normal, 1, 3, 4, 3),
+            (10_000_000, RfGainMode::Normal, 1, 4, 4, 4),
+            (5_000_000, RfGainMode::Normal, 1, 3, 5, 3),
+            (12_500_000, RfGainMode::Normal, 2, 1, 5, 3),
+            (14_200_000, RfGainMode::Normal, 2, 1, 5, 1),
+            (15_200_000, RfGainMode::Normal, 2, 1, 5, 3),
+            (16_500_000, RfGainMode::Normal, 2, 2, 5, 3),
+            (18_100_000, RfGainMode::Normal, 2, 2, 5, 2),
+            (19_800_000, RfGainMode::Normal, 2, 3, 5, 3),
+            (21_200_000, RfGainMode::Normal, 2, 3, 5, 4),
+            (22_300_000, RfGainMode::Normal, 2, 3, 5, 3),
+            (24_000_000, RfGainMode::Normal, 2, 4, 5, 3),
+            (45_000_000, RfGainMode::Normal, 3, 2, 5, 3),
+            (14_200_000, RfGainMode::Attenuator, 2, 1, 5, 1),
+            (14_200_000, RfGainMode::Preamp, 2, 1, 5, 1),
+            (100_000_000, RfGainMode::Normal, 3, 1, 5, 3),
         ];
-        assert_eq!(cases.len(), 18);
-        for (i, (hz, gain, hpf, hpf_pin, bpf_pin)) in cases.into_iter().enumerate() {
-            let (p0, p1) = Bpf::gpio_image(hz, gain);
+        assert_eq!(cases.len(), 19);
+        let i2c: PeripheralsI2cMutex = std::boxed::Box::leak(std::boxed::Box::new(
+            embassy_sync::mutex::Mutex::new(crate::MockI2C),
+        ));
+        let mut bpf = Bpf::new(i2c, I2cAddress::new(0x23));
+        bpf.mode = Mode::Rx;
+        for (i, (hz, gain, hpf, hpf_pin, bpf_mux, bpf_pin)) in cases.into_iter().enumerate() {
+            bpf.frequency = hz;
+            bpf.rf_gain_mode = gain;
+            let (p0, p1) = bpf.gpio_for();
             assert!(
                 pins_match(p0, p1, Mux::of(hpf), hpf_pin),
                 "case {} {} Hz HPF U{} B{}",
@@ -411,10 +453,11 @@ mod tests {
                 hpf_pin
             );
             assert!(
-                pins_match(p0, p1, Mux::of(5), bpf_pin),
-                "case {} {} Hz BPF U5 B{}",
+                pins_match(p0, p1, Mux::of(bpf_mux), bpf_pin),
+                "case {} {} Hz BPF U{} B{}",
                 i + 1,
                 hz,
+                bpf_mux,
                 bpf_pin
             );
             for mux in 1..=3 {
@@ -427,14 +470,19 @@ mod tests {
                     );
                 }
             }
-            assert!(
-                is_high(p0, p1, Mux::of(4).oe.unwrap()),
-                "case {} U4 OE",
-                i + 1
-            );
+            for mux in 4..=5 {
+                if mux != bpf_mux {
+                    assert!(
+                        is_high(p0, p1, Mux::of(mux).oe.unwrap()),
+                        "case {} BPF U{} OE",
+                        i + 1,
+                        mux
+                    );
+                }
+            }
             let front = match gain {
                 RfGainMode::Normal => 1,
-                RfGainMode::Preamp => 3,
+                RfGainMode::Preamp => 2,
                 RfGainMode::Attenuator => 4,
             };
             assert!(
@@ -444,14 +492,13 @@ mod tests {
                 front
             );
         }
-        assert_eq!(
-            Bpf::gpio_image(2_475_000, RfGainMode::Normal),
-            Bpf::gpio_image(1_800_000, RfGainMode::Normal)
-        );
-        assert_ne!(
-            Bpf::gpio_image(3_000_000, RfGainMode::Normal),
-            Bpf::gpio_image(1_800_000, RfGainMode::Normal)
-        );
+        bpf.rf_gain_mode = RfGainMode::Normal;
+        bpf.frequency = 1_800_000;
+        let base = bpf.gpio_for();
+        bpf.frequency = 2_475_000;
+        assert_eq!(bpf.gpio_for(), base);
+        bpf.frequency = 3_000_000;
+        assert_ne!(bpf.gpio_for(), base);
         assert_eq!(Bpf::front_pin(true, RfGainMode::Attenuator, true), 3);
         assert_eq!(Bpf::front_pin(true, RfGainMode::Preamp, false), 1);
         assert_eq!(Bpf::front_pin(false, RfGainMode::Attenuator, true), 4);
@@ -464,7 +511,6 @@ mod tests {
                 embassy_sync::mutex::Mutex::new(crate::MockI2C),
             ));
             let mut bpf = Bpf::new(i2c, I2cAddress::new(0x23));
-            bpf.init().await.unwrap();
             bpf.mode = Mode::Rx;
             bpf.rf_gain_mode = RfGainMode::Normal;
             bpf.frequency = 0;
@@ -474,7 +520,7 @@ mod tests {
             })
             .await
             .unwrap();
-            let zero = Bpf::gpio_image(0, RfGainMode::Normal);
+            let zero = bpf.gpio_for();
             assert_eq!((bpf.last_tca0, bpf.last_tca1), zero);
             crate::MockI2C::clear_writes();
 
@@ -485,7 +531,7 @@ mod tests {
                 bpf.update(BpfDepChange::frequency { from, to: hz })
                     .await
                     .unwrap();
-                let want = Bpf::gpio_image(hz, RfGainMode::Normal);
+                let want = bpf.gpio_for();
                 assert_eq!((bpf.last_tca0, bpf.last_tca1), want, "{hz}");
                 let wrote = crate::MockI2C::writes();
                 if want == prev {
@@ -520,7 +566,7 @@ mod tests {
                 bpf.update(BpfDepChange::rf_gain_mode { from, to: gain })
                     .await
                     .unwrap();
-                let want = Bpf::gpio_image(bpf.frequency, gain);
+                let want = bpf.gpio_for();
                 assert_eq!((bpf.last_tca0, bpf.last_tca1), want);
                 assert_eq!(
                     crate::MockI2C::writes().as_slice(),
