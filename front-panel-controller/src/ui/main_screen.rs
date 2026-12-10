@@ -209,22 +209,15 @@ fn draw_status_bar(
 
     let rf = match state.rf_gain_mode {
         RfGainMode::Attenuator => "ATT",
-        RfGainMode::Normal => "",
+        RfGainMode::Normal => "IPO",
         RfGainMode::Preamp => "AMP",
     };
-    if !rf.is_empty() {
-        let rf_x = x;
-        let rf_w = (rf.len() as u32) * 6;
-        Text::new(rf, Point::new(x, 10), style).draw(target).ok();
-        if let Some(color) = cursor_highlight_color(state, 3) {
-            draw_cursor_outline(target, rf_x, 0, rf_w, 14, color);
-        }
-        x += rf_w as i32 + 4;
-    } else if let Some(color) = cursor_highlight_color(state, 3) {
-        let rf_w = 18u32;
+    let rf_w = (rf.len() as u32) * 6;
+    Text::new(rf, Point::new(x, 10), style).draw(target).ok();
+    if let Some(color) = cursor_highlight_color(state, 3) {
         draw_cursor_outline(target, x, 0, rf_w, 14, color);
-        x += rf_w as i32 + 4;
     }
+    x += rf_w as i32 + 4;
 
     let pre = match state.preselector {
         PreselectorMode::Off => "No pre",

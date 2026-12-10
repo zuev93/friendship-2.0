@@ -36,7 +36,7 @@ pub struct PreselectorControl;
 
 impl PreselectorControl {
     pub fn step(current: PreselectorMode, delta: i8) -> PreselectorMode {
-        let next = (current as i16 + delta.signum() as i16).clamp(0, 2) as u8;
+        let next = (current as i16 + delta.signum() as i16).rem_euclid(3) as u8;
         PreselectorMode::from_u8(next).unwrap_or(current)
     }
 
@@ -85,10 +85,10 @@ mod tests {
     #[test]
     fn encoder_cycles_and_clamps() {
         use PreselectorMode::*;
-        assert_eq!(PreselectorControl::step(Pre2, 1), Pre2);
+        assert_eq!(PreselectorControl::step(Pre2, 1), Off);
         assert_eq!(PreselectorControl::step(Pre2, -1), Pre1);
         assert_eq!(PreselectorControl::step(Pre1, -1), Off);
-        assert_eq!(PreselectorControl::step(Off, -1), Off);
+        assert_eq!(PreselectorControl::step(Off, -1), Pre2);
         assert_eq!(PreselectorControl::step(Off, 1), Pre1);
         assert_eq!(PreselectorControl::step(Pre1, 3), Pre2);
     }
