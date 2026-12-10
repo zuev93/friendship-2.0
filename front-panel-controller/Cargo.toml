@@ -15,6 +15,7 @@ target = [
     "dep:panic-probe",
     "embassy-executor/platform-cortex-m",
     "embassy-executor/defmt",
+    "embassy-executor/trace",
     "embassy-time/defmt",
     "embassy-sync/defmt",
     "embassy-stm32/defmt",

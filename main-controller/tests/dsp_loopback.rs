@@ -1,3 +1,5 @@
+static DSP_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -288,6 +290,7 @@ fn sideband_reject_db(if_samples: &[f32], sample_rate: f32, usb: bool) -> f32 {
 
 #[test]
 fn test_dsp_loopback_tone_1khz() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let input = load_wav_u16(&fixtures_dir().join("tone-1khz.wav"));
     let blocks = to_blocks(&input);
@@ -299,6 +302,7 @@ fn test_dsp_loopback_tone_1khz() {
 
 #[test]
 fn test_dsp_loopback_tone_generator() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
 
     let mut tone_gen = ToneModule::new(cordic);
@@ -325,6 +329,7 @@ fn test_dsp_loopback_tone_generator() {
 
 #[test]
 fn test_dsp_loopback_speech() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let input = load_wav_u16(&fixtures_dir().join("speech.wav"));
     let blocks = to_blocks(&input);
@@ -336,6 +341,7 @@ fn test_dsp_loopback_speech() {
 
 #[test]
 fn test_dsp_loopback_idempotent() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let input = load_wav_u16(&fixtures_dir().join("speech.wav"));
     let skip = AUDIO_BUFFER_SIZE * 4;
@@ -382,6 +388,7 @@ fn test_dsp_loopback_idempotent() {
 
 #[test]
 fn test_dsp_loopback_cw() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
 
     let silence = [32768u16; AUDIO_BUFFER_SIZE];
@@ -438,6 +445,7 @@ fn tone_blocks(freq_hz: f32, seconds: f32, amplitude: f32) -> Vec<[u16; AUDIO_BU
 
 #[test]
 fn test_tone_thd_and_freq() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let blocks = tone_blocks(1000.0, 1.0, 0.8);
     let skip = AUDIO_BUFFER_SIZE * 4;
@@ -467,6 +475,7 @@ fn test_tone_thd_and_freq() {
 
 #[test]
 fn test_ssb_if_sideband_reject() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let speech = load_wav_u16(&fixtures_dir().join("speech.wav"));
     let blocks = to_blocks(&speech);
@@ -492,6 +501,7 @@ fn test_ssb_if_sideband_reject() {
 
 #[test]
 fn test_ssb_passband_flatness() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let skip = AUDIO_BUFFER_SIZE * 4;
     let p1500 = {
@@ -514,6 +524,7 @@ fn test_ssb_passband_flatness() {
 
 #[test]
 fn test_fm_carson_and_thd() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     use druzhba_main_controller::dsp::types::{FM_AUDIO_HZ, FM_DEVIATION_HZ, FilterPreset};
     let need = 2.0 * (FM_DEVIATION_HZ + FM_AUDIO_HZ);
     let bw = FilterPreset::FM_NARROW.bw_hz;
@@ -667,6 +678,7 @@ fn write_f32_wav(path: &std::path::Path, samples: &[f32]) {
 
 #[test]
 fn test_mode_compare() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let speech = load_wav_u16(&fixtures_dir().join("speech.wav"));
     let blocks = to_blocks(&speech);

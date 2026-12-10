@@ -1,3 +1,5 @@
+static DSP_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -306,6 +308,7 @@ fn iq_peak(iq: &druzhba_main_controller::dsp::types::IqBuffer) -> f32 {
 
 #[test]
 fn test_noise_blanker() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let out = output_dir("nb");
     let mut silence = [0u32; ADC_BUFFER_SIZE];
@@ -386,6 +389,7 @@ fn test_noise_blanker() {
 // ============================================================
 #[test]
 fn test_noise_reduction() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let clean_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
     let noisy_i16 = load_wav_i16(&fixtures_dir().join("speech-white-noise.wav"));
@@ -474,6 +478,7 @@ fn test_noise_reduction() {
 // ============================================================
 #[test]
 fn test_auto_notch_filter() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _vol = VolumeCmd::test_lock();
     VolumeCmd::set(1000);
 
@@ -560,6 +565,7 @@ fn arm_listen(cordic: &'static CordicMutex) -> MixerModule {
 
 #[test]
 fn test_mixer_sine_reaches_speakers() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = VolumeCmd::test_lock();
     let cordic = make_cordic();
     let tone = generate_tone_i16(1000.0, 48000.0, 48000, 0.5);
@@ -600,6 +606,7 @@ fn test_mixer_sine_reaches_speakers() {
 // ============================================================
 #[test]
 fn test_squelch() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = VolumeCmd::test_lock();
     VolumeCmd::set(1000);
     let cordic = make_cordic();
@@ -688,6 +695,7 @@ fn steady_level_db(raw: &[f32], skip: usize) -> f32 {
 
 #[test]
 fn test_agc() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let out = output_dir("agc");
     const N_SEG: usize = 8;
@@ -885,6 +893,7 @@ fn complex_fir_gain(cordic: &'static CordicMutex, shift_hz: f32, tone_hz: f32) -
 
 #[test]
 fn test_complex_fir_live_gain() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let pass_pos = complex_fir_gain(cordic, 1500.0, 1500.0);
     let rej_neg = complex_fir_gain(cordic, 1500.0, -1500.0);
@@ -907,6 +916,7 @@ fn test_complex_fir_live_gain() {
 
 #[test]
 fn test_iq_dc_servo() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut dc = druzhba_main_controller::dsp::fir::IqDcServo::new();
     let mut tail_i = 0.0f32;
     let mut tail_q = 0.0f32;
@@ -926,6 +936,7 @@ fn test_iq_dc_servo() {
 
 #[test]
 fn test_path_latency_ceiling() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let block_ms = 512.0 / 48_000.0 * 1000.0;
     let rx_ms = block_ms + 127.0 / 48_000.0 * 1000.0 + 15.0 / 48_000.0 * 1000.0
         + 16.0 / 192_000.0 * 1000.0;
@@ -954,6 +965,7 @@ fn setup_rx_eq(mixer: &mut MixerModule, low: i8, mid: i8, high: i8) {
 
 #[test]
 fn test_eq() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _vol = VolumeCmd::test_lock();
     VolumeCmd::set(1000);
 
@@ -1083,6 +1095,7 @@ fn mixer_process_mic_tx(mixer: &mut MixerModule, mic_u16: &[u16]) -> Vec<u16> {
 }
 #[test]
 fn test_tx_compressor() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _vol = VolumeCmd::test_lock();
     VolumeCmd::set(1000);
 
@@ -1231,6 +1244,7 @@ fn goertzel_power_f32(samples: &[f32], freq_hz: f32, sample_rate: f32) -> f32 {
 
 #[test]
 fn test_cw_peak_fir_alone() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let n = 48_000usize;
     let mut rng = 0x00C0_FFEEu32;
@@ -1277,6 +1291,7 @@ fn test_cw_peak_fir_alone() {
 
 #[test]
 fn test_cw_peak_filter() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let out = output_dir("cw-peak");
     const PITCH: f32 = 700.0;
@@ -1365,6 +1380,7 @@ fn test_cw_peak_filter() {
 // ============================================================
 #[test]
 fn test_vox() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let speech_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));
     let speech_u16 = i16_to_u16(&speech_i16);
@@ -1442,6 +1458,7 @@ fn test_vox() {
 // ============================================================
 #[test]
 fn test_tx_eq() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = VolumeCmd::test_lock();
     VolumeCmd::set(1000);
     let cordic = make_cordic();
@@ -1530,6 +1547,7 @@ fn test_tx_eq() {
 // ============================================================
 #[test]
 fn test_selectivity_filter() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let cordic = make_cordic();
     let out = output_dir("selectivity");
     const SR: f32 = 48_000.0;
@@ -1672,6 +1690,7 @@ fn test_selectivity_filter() {
 // ============================================================
 #[test]
 fn test_volume_and_routing() {
+    let _serial = DSP_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _lock = VolumeCmd::test_lock();
     let cordic = make_cordic();
     let speech_i16 = load_wav_i16(&fixtures_dir().join("speech.wav"));

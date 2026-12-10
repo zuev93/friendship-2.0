@@ -18,21 +18,6 @@ use druzhba_front_panel_controller::ui::meter_screen;
 use druzhba_front_panel_controller::ui::spectrum_screen;
 use druzhba_front_panel_controller::ui::spectrum_screen::WaterfallDisplayBuffer;
 
-#[no_mangle]
-extern "Rust" fn _embassy_trace_poll_start(_executor_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_task_new(_executor_id: u32, _task_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_task_end(_executor_id: u32, _task_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_task_ready_begin(_executor_id: u32, _task_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_executor_idle(_executor_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_task_exec_begin(_executor_id: u32, _task_id: u32) {}
-#[no_mangle]
-extern "Rust" fn _embassy_trace_task_exec_end(_executor_id: u32, _task_id: u32) {}
-
 const WIDTH: usize = 240;
 const HEIGHT: usize = 135;
 const SCALE: u32 = 3;

@@ -634,24 +634,6 @@ pub fn take_top_tasks(_n: usize) -> TopTasks {
     }
 }
 
-#[cfg(not(target_os = "none"))]
-mod embassy_trace_host {
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_poll_start(_executor_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_task_new(_executor_id: u32, _task_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_task_end(_executor_id: u32, _task_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_task_ready_begin(_executor_id: u32, _task_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_executor_idle(_executor_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_task_exec_begin(_executor_id: u32, _task_id: u32) {}
-    #[no_mangle]
-    extern "Rust" fn _embassy_trace_task_exec_end(_executor_id: u32, _task_id: u32) {}
-}
-
 pub static IDLE_CAL: AtomicU32 = AtomicU32::new(1);
 
 pub static UPTIME_SECS: AtomicU32 = AtomicU32::new(0);
