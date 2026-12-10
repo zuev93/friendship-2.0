@@ -228,6 +228,10 @@ impl Session {
         )
     }
 
+    pub fn ui_snapshot(&self) -> (State, Error, u32, u32) {
+        (self.state, self.last_error, self.next_offset, self.size)
+    }
+
     fn flush_unit(&mut self) -> Result<(), Error> {
         if let Err(e) = write_inactive_unit(self.write_base, &self.write_buf) {
             self.fail(e);

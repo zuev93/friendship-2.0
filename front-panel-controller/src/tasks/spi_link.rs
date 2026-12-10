@@ -24,7 +24,8 @@ use crate::constants::TX_QUEUE_SIZE;
 use crate::fw_update::{self, Session};
 use crate::hardware::SpiLink;
 use crate::hardware::SpiSlaveInstance;
-use druzhba_front_panel_controller::state::input::InputState;
+use druzhba_front_panel_controller::state::input::{FwUiSignal, InputState};
+use druzhba_front_panel_controller::ui::fw_screen::FwUiMap;
 use druzhba_front_panel_controller::state::menu::MENU_EVENTS;
 use druzhba_front_panel_controller::state::output::OUTPUT_EVENTS;
 
@@ -86,7 +87,29 @@ pub fn spawn_tasks(spawner: SendSpawner, spi_link: SpiLink, input_state: &'stati
     let SpiLink { spi, link_alert } = spi_link;
     spawner.spawn(prepare_tx_task(link_alert).unwrap());
     spawner.spawn(spi_link_task(spi, input_state).unwrap());
-    spawner.spawn(fw_erase_task().unwrap());
+    spawner.spawn(fw_erase_task(&input_state.fw_ui).unwrap());
+}
+
+struct FwUiPublisher;
+
+impl FwUiPublisher {
+    fn publish(ui: &FwUiSignal) {
+        let (state, error, offset, size) = FW_SESSION.lock(|s| s.borrow().ui_snapshot());
+        let next = FwUiMap::map(state as u8, error as u8, offset, size);
+        ui.sender().send_if_modified(|cur| {
+            if FwUiMap::should_publish(*cur, next) {
+                *cur = Some(next);
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    fn publish_rebooting(ui: &FwUiSignal) {
+        let (_, _, _, size) = FW_SESSION.lock(|s| s.borrow().ui_snapshot());
+        ui.sender().send(Some(FwUiMap::rebooting(size)));
+    }
 }
 
 #[druzhba_macros::instrumented(TaskId::SpiPrepareTx)]
@@ -133,16 +156,16 @@ async fn prepare_tx_task(mut alert: embassy_stm32::gpio::Output<'static>) {
 
 #[druzhba_macros::instrumented(TaskId::FwErase)]
 #[embassy_executor::task]
-async fn fw_erase_task() {
+async fn fw_erase_task(ui: &'static FwUiSignal) {
     loop {
         FW_ERASE_KICK.wait().await;
         loop {
             let more = FW_SESSION.lock(|s| s.borrow_mut().poll_erase_step());
             if more {
-                queue_fw_status();
+                queue_fw_status(ui);
                 Timer::after(Duration::from_millis(1)).await;
             } else {
-                queue_fw_status();
+                queue_fw_status(ui);
                 break;
             }
         }
@@ -198,7 +221,7 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
         }
 
         if reset_pending {
-            Timer::after(Duration::from_millis(20)).await;
+            Timer::after(Duration::from_millis(200)).await;
             fw_update::system_reset();
         }
         if !confirmed && rx_packet.packet_type().is_some_and(|t| t != PacketType::Idle) {
@@ -209,7 +232,8 @@ async fn spi_link_task(spi: SpiSlaveInstance, input_state: &'static InputState) 
     }
 }
 
-fn queue_fw_status() {
+fn queue_fw_status(ui: &FwUiSignal) {
+    FwUiPublisher::publish(ui);
     let (state, error, offset, size) = FW_SESSION.lock(|s| s.borrow().status_bytes());
     let mut packet = Packet::new();
     FwStatusResponse {
@@ -238,14 +262,14 @@ fn kick_erase() {
 async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> bool {
     if let Some(cmd) = FwBeginCommand::deserialize(packet) {
         if FW_SESSION.lock(|s| s.borrow().is_same_begin(cmd.size, cmd.crc32)) {
-            queue_fw_status();
+            queue_fw_status(&input_state.fw_ui);
             return false;
         }
         FW_SESSION.lock(|s| {
             s.borrow_mut().abort();
             let _ = s.borrow_mut().begin(cmd.size, cmd.crc32);
         });
-        queue_fw_status();
+        queue_fw_status(&input_state.fw_ui);
         kick_erase();
         return false;
     }
@@ -263,17 +287,20 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
                 Err(_) => break,
             }
         }
-        queue_fw_status();
+        queue_fw_status(&input_state.fw_ui);
         return false;
     }
     if let Some(_cmd) = FwCommitCommand::deserialize(packet) {
         let ok = FW_SESSION.lock(|s| s.borrow_mut().commit()).is_ok();
-        queue_fw_status();
+        queue_fw_status(&input_state.fw_ui);
+        if ok {
+            FwUiPublisher::publish_rebooting(&input_state.fw_ui);
+        }
         return ok;
     }
     if let Some(_cmd) = FwAbortCommand::deserialize(packet) {
         FW_SESSION.lock(|s| s.borrow_mut().abort());
-        queue_fw_status();
+        queue_fw_status(&input_state.fw_ui);
         return false;
     }
     if FwInfoQuery::deserialize(packet).is_some() {
@@ -281,7 +308,7 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
         return false;
     }
     if let Some(_cmd) = FwStatusQuery::deserialize(packet) {
-        queue_fw_status();
+        queue_fw_status(&input_state.fw_ui);
         return false;
     }
 

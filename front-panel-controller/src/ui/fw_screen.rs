@@ -205,9 +205,143 @@ impl FwUiTracker {
     }
 }
 
+pub struct FwUiMap;
+
+impl FwUiMap {
+    pub const STATE_IDLE: u8 = 0;
+    pub const STATE_RECEIVING: u8 = 1;
+    pub const STATE_READY: u8 = 2;
+    pub const STATE_COMMITTING: u8 = 3;
+    pub const STATE_ERROR: u8 = 4;
+    pub const STATE_ERASING: u8 = 5;
+
+    pub fn map(state: u8, error: u8, offset: u32, size: u32) -> Option<FwUiState> {
+        let (phase, error) = match state {
+            Self::STATE_ERASING => (FwUiPhase::Erase, None),
+            Self::STATE_RECEIVING => (FwUiPhase::Write, None),
+            Self::STATE_READY | Self::STATE_COMMITTING => (FwUiPhase::Verify, None),
+            Self::STATE_ERROR => (FwUiPhase::Fail, Some(Self::map_error(error))),
+            _ => return None,
+        };
+        Some(FwUiState {
+            target: FwUiTarget::Front,
+            phase,
+            offset,
+            size,
+            error,
+        })
+    }
+
+    pub fn map_error(error: u8) -> FwUiError {
+        match error {
+            2 => FwUiError::BadSize,
+            3 => FwUiError::BadState,
+            4 => FwUiError::BadOffset,
+            5 => FwUiError::FlashErase,
+            6 => FwUiError::FlashWrite,
+            7 => FwUiError::CrcMismatch,
+            8 => FwUiError::FlashEcc,
+            9 => FwUiError::Busy,
+            _ => FwUiError::Other,
+        }
+    }
+
+    pub fn rebooting(size: u32) -> FwUiState {
+        FwUiState {
+            target: FwUiTarget::Front,
+            phase: FwUiPhase::Rebooting,
+            offset: size,
+            size,
+            error: None,
+        }
+    }
+
+    pub fn should_publish(current: Option<Option<FwUiState>>, next: Option<FwUiState>) -> bool {
+        match (current, next) {
+            (Some(Some(c)), Some(n)) => {
+                !(c.target == n.target
+                    && c.phase == n.phase
+                    && c.error == n.error
+                    && c.size == n.size
+                    && FwScreen::percent(c.offset, c.size) == FwScreen::percent(n.offset, n.size))
+            }
+            (None | Some(None), None) => false,
+            _ => true,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_states() {
+        let m = |s| FwUiMap::map(s, 0, 10, 100).map(|v| v.phase);
+        assert_eq!(m(FwUiMap::STATE_IDLE), None);
+        assert_eq!(m(FwUiMap::STATE_ERASING), Some(FwUiPhase::Erase));
+        assert_eq!(m(FwUiMap::STATE_RECEIVING), Some(FwUiPhase::Write));
+        assert_eq!(m(FwUiMap::STATE_READY), Some(FwUiPhase::Verify));
+        assert_eq!(m(FwUiMap::STATE_COMMITTING), Some(FwUiPhase::Verify));
+        assert_eq!(m(FwUiMap::STATE_ERROR), Some(FwUiPhase::Fail));
+        assert_eq!(m(200), None);
+    }
+
+    #[test]
+    fn map_errors() {
+        let expect = [
+            (2, FwUiError::BadSize),
+            (3, FwUiError::BadState),
+            (4, FwUiError::BadOffset),
+            (5, FwUiError::FlashErase),
+            (6, FwUiError::FlashWrite),
+            (7, FwUiError::CrcMismatch),
+            (8, FwUiError::FlashEcc),
+            (9, FwUiError::Busy),
+            (0, FwUiError::Other),
+        ];
+        for (code, e) in expect {
+            let v = FwUiMap::map(FwUiMap::STATE_ERROR, code, 0, 0).unwrap();
+            assert_eq!(v.phase, FwUiPhase::Fail);
+            assert_eq!(v.error, Some(e));
+            assert_eq!(v.target, FwUiTarget::Front);
+        }
+        assert_eq!(FwUiMap::map(FwUiMap::STATE_RECEIVING, 7, 0, 1).unwrap().error, None);
+    }
+
+    #[test]
+    fn rebooting_is_full() {
+        let v = FwUiMap::rebooting(500);
+        assert_eq!((v.phase, v.offset, v.size), (FwUiPhase::Rebooting, 500, 500));
+    }
+
+    #[test]
+    fn dedupe_decisions() {
+        let w = |o| FwUiMap::map(FwUiMap::STATE_RECEIVING, 0, o, 1000);
+        assert!(FwUiMap::should_publish(None, w(0)));
+        assert!(!FwUiMap::should_publish(None, None));
+        assert!(!FwUiMap::should_publish(Some(None), None));
+        assert!(FwUiMap::should_publish(Some(None), w(0)));
+        assert!(FwUiMap::should_publish(Some(w(0)), None));
+        assert!(!FwUiMap::should_publish(Some(w(10)), w(19)));
+        assert!(FwUiMap::should_publish(Some(w(10)), w(20)));
+        let erase = FwUiMap::map(FwUiMap::STATE_ERASING, 0, 0, 1000);
+        assert!(FwUiMap::should_publish(Some(w(0)), erase));
+        let fail = FwUiMap::map(FwUiMap::STATE_ERROR, 5, 0, 1000);
+        let fail2 = FwUiMap::map(FwUiMap::STATE_ERROR, 6, 0, 1000);
+        assert!(!FwUiMap::should_publish(Some(fail), fail));
+        assert!(FwUiMap::should_publish(Some(fail), fail2));
+    }
+
+    #[test]
+    fn dedupe_degenerate_sizes() {
+        let a = FwUiMap::map(FwUiMap::STATE_RECEIVING, 0, 5, 0);
+        let b = FwUiMap::map(FwUiMap::STATE_RECEIVING, 0, 9, 0);
+        assert!(!FwUiMap::should_publish(Some(a), b));
+        let over = FwUiMap::map(FwUiMap::STATE_RECEIVING, 0, u32::MAX, 100);
+        let full = FwUiMap::map(FwUiMap::STATE_RECEIVING, 0, 100, 100);
+        assert!(!FwUiMap::should_publish(Some(over), full));
+    }
 
     fn st(phase: FwUiPhase) -> FwUiState {
         FwUiState {
