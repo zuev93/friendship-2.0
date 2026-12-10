@@ -336,3 +336,9 @@ cargo build --release
 ## License
 
 TBD
+
+## Host tests and Cargo.lock
+
+`cargo xtask test` is the single command for every host suite: common lib, front lib, front screenshots, main lib and all `main-controller/tests/*.rs`. It runs every suite even after a failure, lists the failed ones, and exits non-zero if any failed. On Windows it sets `LIB` itself (newest Windows Kits 10 `um`/`ucrt` x64 plus MSVC `VC/Tools/MSVC/<ver>/lib/x64`, found via vswhere with a BuildTools 2022 fallback) when `LIB` is unset or empty. `cargo xtask test --locked` passes `--locked` to every suite. Suites build into `target/host-tests` (unless `CARGO_TARGET_DIR` is already set), so the proc-macro DLL that rust-analyzer keeps locked in `target/` is never relinked.
+
+`Cargo.lock` is committed. The workspace builds firmware binaries, and without the lock a fresh checkout or git worktree resolves the `embassy-*` git dependencies to different revisions and fails (`embassy-stm32` feature `exti` not found). Update it deliberately with `cargo update` and commit the result.
