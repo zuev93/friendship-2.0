@@ -7,14 +7,14 @@ use embedded_hal_async::i2c::I2c;
 const REG_CONVERSION: u8 = 0x00;
 const REG_CONFIG: u8 = 0x01;
 
-const CFG_OS_BUSY: u16 = 0x8000;
+const CFG_OS: u16 = 0x8000;
 
 const CFG_MUX_AIN0_GND: u16 = 0x4000;
 const CFG_MUX_AIN1_GND: u16 = 0x5000;
 
 const CFG_PGA_4096MV: u16 = 0x0200;
 
-const CFG_MODE_CONTINUOUS: u16 = 0x0000;
+const CFG_MODE_SINGLE_SHOT: u16 = 0x0100;
 
 const CFG_DR_3300SPS: u16 = 0x00C0;
 
@@ -25,7 +25,6 @@ where
     I2C: I2c + 'static,
 {
     address: u8,
-    current_mux: u16,
     i2c: &'static Mutex<PlatformMutex, I2C>,
 }
 
@@ -36,7 +35,6 @@ where
     pub fn new(address: u8, i2c: &'static Mutex<PlatformMutex, I2C>) -> Self {
         Self {
             address,
-            current_mux: CFG_MUX_AIN0_GND,
             i2c,
         }
     }
@@ -46,7 +44,7 @@ where
 
         let config_reg: u16 = CFG_MUX_AIN0_GND
             | CFG_PGA_4096MV
-            | CFG_MODE_CONTINUOUS
+            | CFG_MODE_SINGLE_SHOT
             | CFG_DR_3300SPS
             | CFG_COMP_QUE_DISABLE;
 
@@ -63,17 +61,20 @@ where
         self.read_channel(CFG_MUX_AIN1_GND).await
     }
 
+    /// Single-shot: every read starts its own conversion on `mux` and waits for
+    /// OS to read 1 (ADS1015 datasheet SBAS473, Config register bit 15: written 1
+    /// starts a conversion, read 1 means the device is idle again). In continuous
+    /// mode OS always reads 1, so a mux change could not be waited out and the next
+    /// read returned the previous channel's sample.
     async fn read_channel(&mut self, mux: u16) -> Result<i16, I2C::Error> {
-        if self.current_mux != mux {
-            let config =
-                mux | CFG_PGA_4096MV | CFG_MODE_CONTINUOUS | CFG_DR_3300SPS | CFG_COMP_QUE_DISABLE;
-
-            self.write_register(REG_CONFIG, config).await?;
-            self.current_mux = mux;
-
-            self.wait_ready().await?;
-        }
-
+        let config = CFG_OS
+            | mux
+            | CFG_PGA_4096MV
+            | CFG_MODE_SINGLE_SHOT
+            | CFG_DR_3300SPS
+            | CFG_COMP_QUE_DISABLE;
+        self.write_register(REG_CONFIG, config).await?;
+        self.wait_ready().await?;
         let raw = self.read_register(REG_CONVERSION).await?;
         Ok(raw >> 4)
     }
@@ -81,7 +82,7 @@ where
     async fn wait_ready(&self) -> Result<(), I2C::Error> {
         for _ in 0..100 {
             let config = self.read_register(REG_CONFIG).await?;
-            if (config as u16) & CFG_OS_BUSY != 0 {
+            if (config as u16) & CFG_OS != 0 {
                 return Ok(());
             }
             Timer::after_micros(100).await;

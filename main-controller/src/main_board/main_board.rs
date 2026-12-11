@@ -26,13 +26,13 @@ pub enum MainBoardError {}
 
 #[druzhba_macros::module(error = MainBoardError)]
 pub struct MainBoard {
-    #[submodule]
+    #[submodule(enabled = false)]
     pub mixer: Mixer,
 
-    #[submodule(enabled = false)]
+    #[submodule]
     pub crystal_filter: CrystalFilter,
 
-    #[submodule(enabled = false)]
+    #[submodule]
     pub if_amplifier: IfAmplifier,
 
     #[submodule(enabled = false)]

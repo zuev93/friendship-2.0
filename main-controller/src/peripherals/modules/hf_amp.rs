@@ -166,7 +166,7 @@ impl HfAmp {
     pub async fn read_temperatures(&mut self) -> Option<PaTemperatures> {
         if matches!(
             self.mode,
-            Mode::StandBy | Mode::CoolDown | Mode::Booting | Mode::Degraded
+            Mode::StandBy | Mode::CoolDown | Mode::Booting | Mode::Degraded | Mode::WarmUp(_)
         ) {
             return None;
         }
@@ -181,8 +181,7 @@ impl HfAmp {
 
     async fn read_ntc(&mut self) -> Result<PaTemperatures, HfAmpError> {
         let driver_raw = self.adc.read_ain0().await.map_err(|_| HfAmpError::AdcRead)?;
-        let final_raw = self.adc.read_ain1().await.map_err(|_| HfAmpError::AdcRead)?;
-        let driver_c = Self::celsius(driver_raw, self.cordic).ok_or(HfAmpError::AdcRead)?;
+        let final_raw = self.adc.read_ain1().await.map_err(|_| HfAmpError::AdcRead)?;        let driver_c = Self::celsius(driver_raw, self.cordic).ok_or(HfAmpError::AdcRead)?;
         let final_c = Self::celsius(final_raw, self.cordic).ok_or(HfAmpError::AdcRead)?;
         Ok(PaTemperatures { driver_c, final_c })
     }

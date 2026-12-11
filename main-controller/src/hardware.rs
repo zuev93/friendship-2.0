@@ -253,16 +253,15 @@ impl Hardware {
 
         let peripherals_i2c_mutex = {
             use common::PlatformMutex;
-            use embassy_stm32::i2c::{self, mode as i2c_mode, I2c};
-            use embassy_stm32::mode;
+            use crate::recovering_i2c::{RecoveringI2c, I2C_TIMEOUT};
+            use embassy_stm32::i2c::{self, I2c};
             use embassy_sync::mutex::Mutex;
             use static_cell::StaticCell;
 
-            static I2C2_BUS: StaticCell<
-                Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
-            > = StaticCell::new();
+            static I2C2_BUS: StaticCell<Mutex<PlatformMutex, RecoveringI2c>> = StaticCell::new();
 
-            let i2c_config = i2c::Config::default();
+            let mut i2c_config = i2c::Config::default();
+            i2c_config.timeout = I2C_TIMEOUT;
             let i2c2 = I2c::new(
                 p.I2C2,
                 p.PB10,
@@ -272,7 +271,7 @@ impl Hardware {
                 irqs,
                 i2c_config,
             );
-            I2C2_BUS.init(Mutex::new(i2c2))
+            I2C2_BUS.init(Mutex::new(RecoveringI2c::new(i2c2, embassy_stm32::pac::I2C2)))
         };
 
         let peripherals: Peripherals =

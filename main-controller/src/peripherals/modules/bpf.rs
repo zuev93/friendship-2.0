@@ -1,5 +1,5 @@
 use crate::app::events::{FREQUENCY, MODE, PRESELECTOR_MODE, RF_GAIN_MODE, TX_DRIVE};
-use crate::app::types::{Frequency, Mode, PreselectorMode, RfGainMode, TxDrive};
+use crate::app::types::{Frequency, Mode, PreselectorMode, RfGainMode, TxDrive, WarmUpPhase};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
 use common::drivers::tca9555::{Port as TcaPort, TCA9555};
@@ -333,7 +333,13 @@ impl Bpf {
     }
 
     fn is_off(mode: Mode) -> bool {
-        matches!(mode, Mode::Booting | Mode::StandBy | Mode::CoolDown)
+        matches!(
+            mode,
+            Mode::Booting
+                | Mode::StandBy
+                | Mode::CoolDown
+                | Mode::WarmUp(WarmUpPhase::PowerSettle)
+        )
     }
 
     #[cfg(target_os = "none")]

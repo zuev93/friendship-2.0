@@ -156,6 +156,7 @@ impl Lpf {
             crate::app::types::Mode::Booting
                 | crate::app::types::Mode::StandBy
                 | crate::app::types::Mode::CoolDown
+                | crate::app::types::Mode::WarmUp(crate::app::types::WarmUpPhase::PowerSettle)
         )
     }
 
