@@ -9,7 +9,7 @@ use crate::{
     control_board::{
         events::{
             EmergencyReason, PdContract, PowerTelemetry, PA_EMERGENCY, PD_CONTRACT,
-            POWER_EMERGENCY, POWER_TELEMETRY, RAIL_3V3_ENABLED,
+            POWER_EMERGENCY, POWER_TELEMETRY, RAIL_3V3_ENABLED, RAIL_3V3_MAX_MA,
         },
         types::{ControlBoardI2C, ControlBoardI2cMutex},
     },
@@ -22,7 +22,7 @@ use common::error::BsodError;
 const SHUNT_MOHM: u16 = 10;
 const VBUS_MAX_CURRENT_MA: u32 = 5000;
 const PA_MAX_CURRENT_MA: u32 = 5000;
-const RAIL_3V3_MAX_CURRENT_MA: u32 = 2000;
+const RAIL_3V3_MAX_CURRENT_MA: u32 = 3000;
 
 /// Port*16+pin of the two rail enables, recorded by `new` for `panic_power_off`;
 /// `NO_PIN` until then.
@@ -146,6 +146,10 @@ impl PowerControl {
             return Some(EmergencyReason::VbusOvercurrent);
         }
 
+        if telemetry.rail_3v3_current_ma > RAIL_3V3_MAX_MA {
+            return Some(EmergencyReason::Rail3v3Overcurrent);
+        }
+
         if telemetry.pa_current_ma > 2500 {
             return Some(EmergencyReason::PaOvercurrent);
         }
@@ -254,6 +258,7 @@ mod firmware {
                                 match reason {
                                     EmergencyReason::VbusOvercurrent
                                     | EmergencyReason::VbusUndervoltage
+                                    | EmergencyReason::Rail3v3Overcurrent
                                     | EmergencyReason::PaLeak => POWER_EMERGENCY.signal(reason),
                                     EmergencyReason::PaOvercurrent
                                     | EmergencyReason::Thermal

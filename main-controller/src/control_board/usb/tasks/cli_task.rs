@@ -507,7 +507,7 @@ async fn write_mode(
     let name: &[u8] = match MODE.try_get() {
         Some(Mode::Booting) => b"mode: Booting\r\n",
         Some(Mode::StandBy) => b"mode: StandBy\r\n",
-        Some(Mode::WarmUp) => b"mode: WarmUp\r\n",
+        Some(Mode::WarmUp(_)) => b"mode: WarmUp\r\n",
         Some(Mode::CoolDown) => b"mode: CoolDown\r\n",
         Some(Mode::Rx) => b"mode: Rx\r\n",
         Some(Mode::Tx) => b"mode: Tx\r\n",

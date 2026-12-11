@@ -1,5 +1,6 @@
 use crate::PlatformMutex;
-use embassy_sync::mutex::Mutex;
+use crate::drivers::i2c_bus::I2cBusLock;
+use embassy_sync::mutex::{Mutex, MutexGuard};
 use embassy_time::Timer;
 use embedded_hal_async::i2c::I2c;
 
@@ -16,6 +17,7 @@ pub enum Si5351Error<E> {
         reg: u8,
         error: E,
     },
+    LockTimeout,
 }
 
 const REG_DEVICE_STATUS: u8 = 0;
@@ -474,9 +476,8 @@ where
             (p2 & 0xFF) as u8,
         ];
 
-        self.i2c
-            .lock()
-            .await
+        self.bus()
+            .await?
             .write(self.address, &buf)
             .await
             .map_err(|e| Si5351Error::Write {
@@ -510,9 +511,8 @@ where
             (p2 & 0xFF) as u8,
         ];
 
-        self.i2c
-            .lock()
-            .await
+        self.bus()
+            .await?
             .write(self.address, &buf)
             .await
             .map_err(|e| Si5351Error::Write {
@@ -549,10 +549,16 @@ where
         self.write_reg(REG_OUTPUT_ENABLE, val).await
     }
 
-    async fn write_reg(&self, reg: u8, val: u8) -> Result<(), Si5351Error<I2C::Error>> {
+    async fn bus(&self) -> Result<MutexGuard<'_, PlatformMutex, I2C>, Si5351Error<I2C::Error>> {
         self.i2c
-            .lock()
+            .lock_bus()
             .await
+            .map_err(|_| Si5351Error::LockTimeout)
+    }
+
+    async fn write_reg(&self, reg: u8, val: u8) -> Result<(), Si5351Error<I2C::Error>> {
+        self.bus()
+            .await?
             .write(self.address, &[reg, val])
             .await
             .map_err(|e| Si5351Error::Write {
@@ -565,7 +571,7 @@ where
 
     async fn read_reg(&self, reg: u8) -> Result<u8, Si5351Error<I2C::Error>> {
         let mut buf = [0u8];
-        let mut i2c = self.i2c.lock().await;
+        let mut i2c = self.bus().await?;
         i2c.write(self.address, &[reg])
             .await
             .map_err(|e| Si5351Error::Read {

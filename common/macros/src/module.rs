@@ -419,7 +419,7 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
                     crate::app::types::Mode::CoolDown
                 ) && matches!(
                     *from,
-                    crate::app::types::Mode::WarmUp
+                    crate::app::types::Mode::WarmUp(crate::app::types::WarmUpPhase::Init)
                         | crate::app::types::Mode::Rx
                         | crate::app::types::Mode::Tx
                         | crate::app::types::Mode::Degraded
@@ -443,13 +443,14 @@ pub fn module_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
         quote! {
             if let #enum_name::#mode_field_name { from, to } = &change {
                 if matches!(
-                    *from,
-                    crate::app::types::Mode::Booting | crate::app::types::Mode::StandBy
-                ) && matches!(
-                    *to,
-                    crate::app::types::Mode::WarmUp
-                        | crate::app::types::Mode::Rx
-                        | crate::app::types::Mode::Tx
+                    (*from, *to),
+                    (
+                        _,
+                        crate::app::types::Mode::WarmUp(crate::app::types::WarmUpPhase::Init)
+                    ) | (
+                        crate::app::types::Mode::Booting | crate::app::types::Mode::StandBy,
+                        crate::app::types::Mode::Rx | crate::app::types::Mode::Tx
+                    )
                 ) {
                     match common::module::Module::init(&mut *module).await {
                         Ok(()) => {

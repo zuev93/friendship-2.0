@@ -3,12 +3,20 @@ use crate::log::{LogRecord, Severity, Source, MODULE_LEN, TEXT_LEN};
 use crate::spi_protocol::{PacketSerializable, PacketType, PACKET_SIZE};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WarmUpPhase {
+    // Switched rails are coming up; no module touches its chip yet.
+    PowerSettle,
+    // Rails are settled; modules initialise.
+    Init,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Mode {
     // Initial boot of the device. At this point we enable only essential systems.
     Booting,
     StandBy,
     // Boot before getting ready. At this point we enable all perifery.
-    WarmUp,
+    WarmUp(WarmUpPhase),
     // Power-off phase: UI/RF down, rails stay for shutdown work (sample, etc).
     CoolDown,
     Rx,
@@ -309,7 +317,7 @@ impl PacketSerializable for RadioStateCommand {
         payload[5] = match self.mode {
             Mode::Booting => 0,
             Mode::StandBy => 1,
-            Mode::WarmUp => 2,
+            Mode::WarmUp(_) => 2,
             Mode::Rx => 3,
             Mode::Tx => 4,
             Mode::CoolDown => 5,
@@ -367,7 +375,7 @@ impl PacketSerializable for RadioStateCommand {
         let mode = match payload[5] {
             0 => Mode::Booting,
             1 => Mode::StandBy,
-            2 => Mode::WarmUp,
+            2 => Mode::WarmUp(WarmUpPhase::Init),
             3 => Mode::Rx,
             4 => Mode::Tx,
             5 => Mode::CoolDown,

@@ -218,7 +218,7 @@ fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioSt
         Mode::Rx => ("RX", BRIGHT_GREEN),
         Mode::Tx => ("TX", RED),
         Mode::Booting => ("BOOT", CYAN),
-        Mode::WarmUp => ("WARM", YELLOW),
+        Mode::WarmUp(_) => ("WARM", YELLOW),
         Mode::CoolDown => ("COOL", ORANGE),
         Mode::Degraded => ("FAULT", RED),
     };

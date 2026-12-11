@@ -12,7 +12,7 @@ use embassy_time::{with_timeout, Duration, Timer};
 use static_cell::ConstStaticCell;
 
 use crate::app::events::{MODE, VOLUME};
-use crate::app::types::{Mode, Volume};
+use crate::app::types::{Mode, Volume, WarmUpPhase};
 use crate::consts::ADC_BUFFER_SIZE;
 use crate::static_zst::leak_zst;
 use crate::i2c_map::I2cAddress;
@@ -286,7 +286,7 @@ impl AudioPanel {
     }
 
     fn mode_needs_link(mode: Mode) -> bool {
-        matches!(mode, Mode::WarmUp | Mode::Rx | Mode::Tx)
+        matches!(mode, Mode::WarmUp(WarmUpPhase::Init) | Mode::Rx | Mode::Tx)
     }
 
     #[cfg(target_os = "none")]
@@ -322,7 +322,7 @@ impl AudioPanel {
                 self.set_dac_volume(atten).await
             }
             Mode::CoolDown | Mode::Degraded => self.set_mute(true).await,
-            Mode::WarmUp | Mode::Booting | Mode::StandBy => Ok(()),
+            Mode::WarmUp(_) | Mode::Booting | Mode::StandBy => Ok(()),
         };
         if !needs_link {
             set_link_wanted(false);

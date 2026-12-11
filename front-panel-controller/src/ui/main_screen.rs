@@ -241,7 +241,7 @@ fn draw_status_bar(
         Mode::Rx => ("RX", BRIGHT_GREEN),
         Mode::Tx => ("TX", RED),
         Mode::Booting => ("BOOT", CYAN),
-        Mode::WarmUp => ("WARM", YELLOW),
+        Mode::WarmUp(_) => ("WARM", YELLOW),
         Mode::CoolDown => ("COOL", ORANGE),
         Mode::Degraded => ("FAULT", RED),
     };

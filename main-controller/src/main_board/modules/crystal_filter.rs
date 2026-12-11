@@ -1,5 +1,5 @@
 use crate::app::events::{MODE, NB_LEVEL};
-use crate::app::types::{Mode, NbLevel};
+use crate::app::types::{Mode, NbLevel, WarmUpPhase};
 use crate::i2c_map::I2cAddress;
 use crate::main_board::types::I2cError;
 use crate::main_board::types::{MainBoardI2C, MainBoardI2cMutex, RssiDbm};
@@ -64,13 +64,19 @@ impl CrystalFilter {
     }
 
     async fn update(&mut self, _change: CrystalFilterDepChange) -> Result<(), CrystalFilterError> {
+        if matches!(
+            self.mode,
+            Mode::StandBy
+                | Mode::CoolDown
+                | Mode::Booting
+                | Mode::WarmUp(WarmUpPhase::PowerSettle)
+        ) {
+            return Ok(());
+        }
         self.io
             .write_pin(IO_NB_ON, true)
             .await
             .map_err(CrystalFilterError::SetNbOn)?;
-        if self.mode == Mode::StandBy || self.mode == Mode::CoolDown || self.mode == Mode::Booting {
-            return Ok(());
-        }
         self.update_nb_threshold().await
     }
 

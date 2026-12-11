@@ -15,7 +15,7 @@ use crate::app::audio_path_stats::AudioPathStats;
 use crate::app::events::{AUDIO_BUFFER_SPEAKERS, MODE};
 use crate::app::pcm_i2s::{hold_sample_to_stereo, mono_to_stereo_i2s};
 use crate::app::speaker_path::STEREO_CHUNK;
-use crate::app::types::Mode;
+use crate::app::types::{Mode, WarmUpPhase};
 use crate::consts::AUDIO_BUFFER_SIZE;
 use crate::static_zst::leak_zst;
 use druzhba_macros::instrumented;
@@ -169,7 +169,7 @@ impl ControlBoardAudio {
         }
         matches!(
             self.mode,
-            Mode::WarmUp | Mode::Rx | Mode::Tx | Mode::CoolDown
+            Mode::WarmUp(WarmUpPhase::Init) | Mode::Rx | Mode::Tx | Mode::CoolDown
         ) || crate::app::sample_player::stream_keepalive()
     }
 

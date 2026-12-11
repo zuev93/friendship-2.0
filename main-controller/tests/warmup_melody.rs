@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use embassy_sync::blocking_mutex::Mutex;
 
 use druzhba_main_controller::app::sample_player::{self, SoundId};
-use druzhba_main_controller::app::types::Mode;
+use druzhba_main_controller::app::types::{Mode, WarmUpPhase};
 use druzhba_main_controller::consts::AUDIO_BUFFER_SIZE;
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::tone_module::ToneModule;
@@ -45,7 +45,13 @@ fn estimate_freq_hz(buf: &[u16]) -> Option<f32> {
 #[test]
 fn operating_modes_stay_silent_without_tone_button() {
     let mut tone = make_tone();
-    for mode in [Mode::WarmUp, Mode::Rx, Mode::Tx, Mode::CoolDown] {
+    for mode in [
+        Mode::WarmUp(WarmUpPhase::PowerSettle),
+        Mode::WarmUp(WarmUpPhase::Init),
+        Mode::Rx,
+        Mode::Tx,
+        Mode::CoolDown,
+    ] {
         tone.set_mode(mode);
         for _ in 0..40 {
             let buf = tone.next_buffer();
@@ -60,7 +66,7 @@ fn operating_modes_stay_silent_without_tone_button() {
 #[test]
 fn standby_stops_melody() {
     let mut tone = make_tone();
-    tone.set_mode(Mode::WarmUp);
+    tone.set_mode(Mode::WarmUp(WarmUpPhase::Init));
     let _ = tone.next_buffer();
     tone.set_mode(Mode::StandBy);
     let buf = tone.next_buffer();
@@ -71,7 +77,7 @@ fn standby_stops_melody() {
 fn tone_button_overrides_warmup_for_stable_test_tone() {
     let mut tone = make_tone();
     tone.set_tone_active(true);
-    tone.set_mode(Mode::WarmUp);
+    tone.set_mode(Mode::WarmUp(WarmUpPhase::Init));
 
     for _ in 0..20 {
         let buf = tone.next_buffer();

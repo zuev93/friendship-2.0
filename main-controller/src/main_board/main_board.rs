@@ -2,11 +2,10 @@ use common::PlatformMutex;
 use embassy_stm32::{
     dma::InterruptHandler,
     i2c::{
-        self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma, SclPin,
+        self, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma, SclPin,
         SdaPin, TxDma,
     },
     interrupt::{self, typelevel::Binding},
-    mode::{self},
     peripherals as stm_peripherals,
     sai::{self, Dma, FsPin, MclkPin, SckPin, SdPin},
     Peri,
@@ -17,6 +16,7 @@ use static_cell::StaticCell;
 use crate::i2c_map::MainI2cMap;
 use crate::main_board::modules::audio_panel::AudioPanel;
 use crate::main_board::modules::crystal_filter::CrystalFilter;
+use crate::recovering_i2c::{RecoveringI2c, I2C_TIMEOUT};
 
 use super::modules::if_amplifier::IfAmplifier;
 use super::modules::mixer::Mixer;
@@ -26,7 +26,7 @@ pub enum MainBoardError {}
 
 #[druzhba_macros::module(error = MainBoardError)]
 pub struct MainBoard {
-    #[submodule(enabled = false)]
+    #[submodule]
     pub mixer: Mixer,
 
     #[submodule(enabled = false)]
@@ -65,6 +65,7 @@ impl MainBoard {
             + Send
             + 'static,
         i2c_periph: Peri<'static, T1>,
+        i2c_regs: embassy_stm32::pac::i2c::I2c,
         sda: Peri<'static, impl SdaPin<T1>>,
         scl: Peri<'static, impl SclPin<T1>>,
         i2c_txdma: Peri<'static, D1>,
@@ -78,12 +79,11 @@ impl MainBoard {
         sai_dma_a: Peri<'static, SaiDmaA>,
         sai_dma_b: Peri<'static, SaiDmaB>,
     ) -> Self {
-        let i2c_config = i2c::Config::default();
+        let mut i2c_config = i2c::Config::default();
+        i2c_config.timeout = I2C_TIMEOUT;
         let i2c4 = I2c::new(i2c_periph, scl, sda, i2c_txdma, i2c_rxdma, irqs, i2c_config);
-        static I2C4_BUS: StaticCell<
-            Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
-        > = StaticCell::new();
-        let i2c_mutex = I2C4_BUS.init(Mutex::new(i2c4));
+        static I2C4_BUS: StaticCell<Mutex<PlatformMutex, RecoveringI2c>> = StaticCell::new();
+        let i2c_mutex = I2C4_BUS.init(Mutex::new(RecoveringI2c::new(i2c4, i2c_regs)));
 
         Self {
             mixer: Mixer::new(main_i2c_map.si5351, i2c_mutex),

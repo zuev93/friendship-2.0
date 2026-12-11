@@ -90,6 +90,8 @@ pub use app::tone_module;
 pub mod hardware;
 #[cfg(target_os = "none")]
 pub mod crash_info;
+#[cfg(target_os = "none")]
+pub mod recovering_i2c;
 pub mod front_panel;
 #[cfg(target_os = "none")]
 mod fault_handler;

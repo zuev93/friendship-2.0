@@ -8,7 +8,7 @@ use embassy_stm32::Peri;
 use static_cell::ConstStaticCell;
 
 use crate::app::events::{MICROPHONE, MODE, VOLUME};
-use crate::app::types::{Microphone, Mode, Volume};
+use crate::app::types::{Microphone, Mode, Volume, WarmUpPhase};
 use crate::consts::AUDIO_BUFFER_SIZE;
 use crate::static_zst::leak_zst;
 use crate::front_panel::types::ControlBusType;
@@ -251,7 +251,7 @@ impl FrontPanelAudio {
     }
 
     fn mode_needs_link(mode: Mode) -> bool {
-        matches!(mode, Mode::WarmUp | Mode::Rx | Mode::Tx)
+        matches!(mode, Mode::WarmUp(WarmUpPhase::Init) | Mode::Rx | Mode::Tx)
     }
 
     fn codec_cmd(&self) -> Wm8940Command {

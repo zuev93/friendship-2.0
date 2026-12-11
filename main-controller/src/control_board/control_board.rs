@@ -1,10 +1,9 @@
 use embassy_executor::Spawner;
 use embassy_stm32::gpio::Pin;
 use embassy_stm32::i2c::{
-    self, mode as i2c_mode, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma as I2cRxDma,
+    self, ErrorInterruptHandler, EventInterruptHandler, I2c, RxDma as I2cRxDma,
     SclPin, SdaPin, TxDma as I2cTxDma,
 };
-use embassy_stm32::mode;
 use embassy_stm32::peripherals::{
     self as stm_peripherals, GPDMA1_CH6, GPDMA1_CH7, IWDG, PB13, PB14, RTC as RTC_PERI, TIM4, UCPD1,
 };
@@ -27,6 +26,7 @@ use crate::control_board::modules::ucpd::Ucpd;
 use crate::control_board::modules::usb::Usb;
 use crate::control_board::modules::watchdog::Watchdog;
 use crate::i2c_map::ControlBoardI2cMap;
+use crate::recovering_i2c::{RecoveringI2c, I2C_TIMEOUT};
 
 #[derive(Debug, defmt::Format)]
 pub enum ControlBoardError {}
@@ -69,7 +69,8 @@ impl ControlBoard {
         pin_13v8_enabled: Peri<'static, impl Pin>,
         pin_3v3_enabled: Peri<'static, impl Pin>,
         i2c_periph: Peri<'static, T1>,
-        sda: Peri<'static, impl SdaPin<T1>>,
+        i2c_regs: embassy_stm32::pac::i2c::I2c,
+        sda:Peri<'static, impl SdaPin<T1>>,
         scl: Peri<'static, impl SclPin<T1>>,
         dma_tx: Peri<'static, D2>,
         dma_rx: Peri<'static, D3>,
@@ -115,12 +116,13 @@ impl ControlBoard {
         let _provider = RTC_PROVIDER.init(rtc_provider);
 
         static I2C_BUS: StaticCell<
-            Mutex<PlatformMutex, I2c<'static, mode::Async, i2c_mode::Master>>,
+            Mutex<PlatformMutex, RecoveringI2c>,
         > = StaticCell::new();
 
-        let i2c_config = i2c::Config::default();
+        let mut i2c_config = i2c::Config::default();
+        i2c_config.timeout = I2C_TIMEOUT;
         let i2c = I2c::new(i2c_periph, scl, sda, dma_tx, dma_rx, irqs, i2c_config);
-        let i2c_mutex = I2C_BUS.init(Mutex::new(i2c));
+        let i2c_mutex = I2C_BUS.init(Mutex::new(RecoveringI2c::new(i2c, i2c_regs)));
 
         let power = PowerControl::new(
             pin_13v8_enabled,

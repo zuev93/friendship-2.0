@@ -4,7 +4,7 @@ use embassy_sync::blocking_mutex::Mutex;
 
 use druzhba_main_controller::app::pcm_i2s::{mono_to_stereo_i2s, pcm_offset_to_i2s};
 use druzhba_main_controller::app::tasks::arbiters::volume::VolumeCmd;
-use druzhba_main_controller::app::types::Mode;
+use druzhba_main_controller::app::types::{Mode, WarmUpPhase};
 use druzhba_main_controller::consts::AUDIO_BUFFER_SIZE;
 use druzhba_main_controller::cordic_math::{CordicMath, CordicMutex};
 use druzhba_main_controller::mixer_module::MixerModule;
@@ -77,7 +77,7 @@ fn tone_button_holds_stable_1khz_not_melody() {
     let cordic = make_cordic();
     let mut tone = ToneModule::new(cordic);
     tone.set_tone_active(true);
-    tone.set_mode(Mode::WarmUp);
+    tone.set_mode(Mode::WarmUp(WarmUpPhase::Init));
 
     let mut freqs = Vec::new();
     for _ in 0..40 {

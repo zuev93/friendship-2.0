@@ -5,7 +5,7 @@ use embassy_sync::mutex::Mutex;
 
 use crate::app::events::{BUTTON_BEEP, CW_PITCH, CW_SIDETONE_ACTIVE, MODE, TONE};
 use crate::app::sample_player::SoundId;
-use crate::app::types::{CwPitch, Mode};
+use crate::app::types::{CwPitch, Mode, WarmUpPhase};
 use crate::consts::AUDIO_BUFFER_SIZE;
 use crate::cordic_math::CordicMutex;
 
@@ -146,7 +146,7 @@ impl ToneModule {
     async fn update(&mut self, change: ToneModuleDepChange) -> Result<(), ToneModuleError> {
         match change {
             ToneModuleDepChange::mode { to, .. } => {
-                if to == Mode::WarmUp {
+                if to == Mode::WarmUp(WarmUpPhase::Init) {
                     self.beep_remaining = 0;
                     crate::app::sample_player::request(SoundId::Startup);
                 } else if to == Mode::CoolDown || to == Mode::StandBy {

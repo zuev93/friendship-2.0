@@ -1,4 +1,6 @@
-pub use common::protocol_types::{IfGainMode, Mode, PreselectorMode, RfGainMode, TransmitMode};
+pub use common::protocol_types::{
+    IfGainMode, Mode, PreselectorMode, RfGainMode, TransmitMode, WarmUpPhase,
+};
 
 #[derive(Clone, Copy)]
 pub struct CpuPercent(u8);

@@ -107,3 +107,7 @@ pub static POWER_READY: Signal<PlatformMutex, ()> = Signal::new();
 pub static FRONT_PANEL_LINK_READY: Signal<PlatformMutex, ()> = Signal::new();
 
 pub static MODE_CMD: Signal<PlatformMutex, ModeCommand> = Signal::new();
+
+/// The switched 3V3 settled during WarmUp. Separate from `MODE_CMD` so later
+/// button, PTT or CLI commands cannot overwrite it before the arbiter reads it.
+pub static RAIL_SETTLED: Signal<PlatformMutex, ()> = Signal::new();

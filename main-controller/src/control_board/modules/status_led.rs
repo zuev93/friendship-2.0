@@ -80,7 +80,7 @@ async fn status_led_task(mut led: Output<'static>) {
                         Mode::Rx
                         | Mode::Tx
                         | Mode::StandBy
-                        | Mode::WarmUp
+                        | Mode::WarmUp(_)
                         | Mode::CoolDown
                         | Mode::Degraded => {
                             led.set_low();
@@ -106,7 +106,7 @@ async fn status_led_task(mut led: Output<'static>) {
                         state = LedState::ErrorBurst(6);
                     }
                     embassy_futures::select::Either3::Third(mode) => match mode {
-                        Mode::Booting | Mode::WarmUp => {
+                        Mode::Booting | Mode::WarmUp(_) => {
                             led.set_high();
                             led_on = true;
                             state = LedState::Booting;
