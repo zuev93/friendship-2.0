@@ -47,6 +47,7 @@ panic-probe = { workspace = true, optional = true }
 
 ufmt = { workspace = true }
 heapless = { workspace = true }
+libm = "0.2"
 static_cell = { workspace = true }
 embedded-graphics = { workspace = true }
 embedded-graphics-core = { workspace = true }

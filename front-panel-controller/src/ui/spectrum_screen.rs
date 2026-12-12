@@ -1,33 +1,34 @@
 use core::fmt::Write;
 
 use embedded_graphics::{
-    mono_font::{ascii::FONT_6X10, MonoTextStyle},
     pixelcolor::{raw::RawU16, Rgb565},
     prelude::*,
-    primitives::{PrimitiveStyle, Rectangle},
-    text::Text,
 };
-use heapless::String;
 
-use crate::state::input::{SweepStatus, WaterfallLineData, WATERFALL_BINS};
-use crate::ui::{BLACK, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, WHITE, YELLOW};
+use crate::state::input::{RadioState, SweepStatus, TransmitMode, WaterfallLineData, WATERFALL_BINS};
+use crate::ui::paint::{Align, Painter, Rect, Run, RunWidths, Surface};
+use crate::ui::theme::{Palette, Rgb, KEY_H, KEY_ROWS};
+use crate::ui::waterfall::{AutoFloor, WaterfallLut};
+use crate::ui::widgets::{Kit, Legend, Legends, Text};
+use crate::ui::BLACK;
 
 const DISPLAY_WIDTH: usize = 240;
-const STATUS_BAR_HEIGHT: i32 = 12;
-const SPECTRUM_HEIGHT: i32 = 33;
-const WATERFALL_HEIGHT: usize = 90;
+const STATUS_BAR_HEIGHT: i32 = 28;
+const SPECTRUM_HEIGHT: i32 = 45;
+const WATERFALL_HEIGHT: usize = 62;
 const SPECTRUM_Y: i32 = STATUS_BAR_HEIGHT;
 const WATERFALL_Y: i32 = STATUS_BAR_HEIGHT + SPECTRUM_HEIGHT;
+const _: () = assert!(WATERFALL_Y + WATERFALL_HEIGHT as i32 == 135);
 
 pub struct SpectrumLayout;
 
 impl SpectrumLayout {
     pub const WIDTH: u16 = 240;
-    pub const STATUS_H: u16 = 12;
-    pub const SPECTRUM_Y: u16 = 12;
-    pub const SPECTRUM_H: u16 = 33;
-    pub const WATERFALL_Y: u16 = 45;
-    pub const WATERFALL_H: u16 = 90;
+    pub const STATUS_H: u16 = STATUS_BAR_HEIGHT as u16;
+    pub const SPECTRUM_Y: u16 = SPECTRUM_Y as u16;
+    pub const SPECTRUM_H: u16 = SPECTRUM_HEIGHT as u16;
+    pub const WATERFALL_Y: u16 = WATERFALL_Y as u16;
+    pub const WATERFALL_H: u16 = WATERFALL_HEIGHT as u16;
     pub const HEIGHT: u16 = 135;
 }
 
@@ -47,17 +48,53 @@ impl SpectrumDirty {
     }
 }
 
-const DBM_MIN: i8 = -120;
-const DBM_MAX: i8 = -20;
+const NO_DATA: i8 = AutoFloor::NO_DATA;
+/// Peak hold is kept in half-dB and falls one step per waterfall row.
+const PEAK_EMPTY: i16 = NO_DATA as i16 * 2;
 
-const NO_DATA: i8 = -128;
+/// Where the receiver listens, in screen x: the tuning cursor and the
+/// passband (BW, DSP shift and sideband).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct ScopeMarks {
+    pub cursor: Option<f32>,
+    pub pass: Option<(f32, f32)>,
+}
+
+impl ScopeMarks {
+    pub fn of(s: &RadioState, center_hz: u32, span_hz: u32) -> Self {
+        if span_hz == 0 {
+            return Self::default();
+        }
+        let w = DISPLAY_WIDTH as f32;
+        let px = |hz: i32| w / 2.0 + (hz as i64 - center_hz as i64) as f32 * w / span_hz as f32;
+        let f = s.frequency as i32;
+        let bw = s.filter_bw_hz as i32;
+        let shift = if s.knobs.dsp_filter { s.knobs.dsp_shift as i32 } else { 0 };
+        let (lo, hi) = match s.transmit_mode {
+            TransmitMode::Lsb => (f - shift - bw, f - shift - 300),
+            TransmitMode::Usb => (f + shift + 300, f + shift + bw),
+            TransmitMode::Cw | TransmitMode::Am => (f + shift - bw / 2, f + shift + bw / 2),
+        };
+        let (x0, x1) = (px(lo), px(hi));
+        let cx = px(f);
+        Self {
+            cursor: (0.0..w).contains(&cx).then_some(cx),
+            pass: (x1 >= 0.0 && x0 < w).then_some((x0.max(0.0), x1.min(w - 1.0))),
+        }
+    }
+}
 
 pub struct WaterfallDisplayBuffer {
     lines: [[i8; WATERFALL_BINS]; WATERFALL_HEIGHT],
     live_starts: [u8; WATERFALL_HEIGHT],
     live_ends: [u8; WATERFALL_HEIGHT],
+    /// Floor each row is coloured against, whole dB.
+    floors: [i8; WATERFALL_HEIGHT],
+    /// Passband trail of each row in screen x; `(1, 0)` when none.
+    trails: [(u8, u8); WATERFALL_HEIGHT],
     write_index: usize,
     count: usize,
+    rows_pushed: u32,
     center_freq: u32,
     span_hz: u32,
     sweep_status: SweepStatus,
@@ -65,23 +102,35 @@ pub struct WaterfallDisplayBuffer {
     current_live_end: u8,
     live_bins: [i8; WATERFALL_BINS],
     has_live: bool,
+    floor: Option<f32>,
+    peak: [i16; WATERFALL_BINS],
+    marks: ScopeMarks,
 }
 
 impl WaterfallDisplayBuffer {
+    const NO_TRAIL: (u8, u8) = (1, 0);
+    const FLOOR_UNKNOWN: f32 = -120.0;
+
     pub const fn new() -> Self {
         Self {
-            lines: [[DBM_MIN; WATERFALL_BINS]; WATERFALL_HEIGHT],
+            lines: [[NO_DATA; WATERFALL_BINS]; WATERFALL_HEIGHT],
             live_starts: [0; WATERFALL_HEIGHT],
             live_ends: [WATERFALL_BINS as u8; WATERFALL_HEIGHT],
+            floors: [Self::FLOOR_UNKNOWN as i8; WATERFALL_HEIGHT],
+            trails: [Self::NO_TRAIL; WATERFALL_HEIGHT],
             write_index: 0,
             count: 0,
+            rows_pushed: 0,
             center_freq: 7_100_000,
             span_hz: 100_000,
             sweep_status: SweepStatus::Idle,
             current_live_start: 0,
             current_live_end: WATERFALL_BINS as u8,
-            live_bins: [DBM_MIN; WATERFALL_BINS],
+            live_bins: [NO_DATA; WATERFALL_BINS],
             has_live: false,
+            floor: None,
+            peak: [PEAK_EMPTY; WATERFALL_BINS],
+            marks: ScopeMarks { cursor: None, pass: None },
         }
     }
 
@@ -89,6 +138,8 @@ impl WaterfallDisplayBuffer {
         self.has_live
     }
 
+    /// A new line from main: it becomes the scope trace, feeds the auto
+    /// floor and lifts the peak hold.
     pub fn set_live(&mut self, data: &WaterfallLineData) {
         self.center_freq = data.center_freq;
         self.span_hz = data.span_hz;
@@ -97,6 +148,12 @@ impl WaterfallDisplayBuffer {
         self.current_live_end = data.live_end;
         self.live_bins = data.bins;
         self.has_live = true;
+        AutoFloor::track(&mut self.floor, &data.bins);
+        for (pk, &v) in self.peak.iter_mut().zip(data.bins.iter()) {
+            if v != NO_DATA {
+                *pk = (*pk).max(v as i16 * 2);
+            }
+        }
     }
 
     pub fn clear_live(&mut self) {
@@ -106,43 +163,62 @@ impl WaterfallDisplayBuffer {
         self.has_live = false;
     }
 
+    /// Append a waterfall row (the row clock's tick) from `data`.
     pub fn push(&mut self, data: &WaterfallLineData) {
-        self.lines[self.write_index] = data.bins;
-        self.live_starts[self.write_index] = data.live_start;
-        self.live_ends[self.write_index] = data.live_end;
-        self.write_index = (self.write_index + 1) % WATERFALL_HEIGHT;
-        if self.count < WATERFALL_HEIGHT {
-            self.count += 1;
-        }
+        self.decay_peak();
         self.set_live(data);
+        self.store_row(&data.bins, data.live_start, data.live_end);
     }
 
+    /// Append an empty row: no line arrived in time.
     pub fn push_no_data(&mut self) {
-        self.lines[self.write_index] = [NO_DATA; WATERFALL_BINS];
-        self.live_starts[self.write_index] = 0;
-        self.live_ends[self.write_index] = WATERFALL_BINS as u8;
-        self.write_index = (self.write_index + 1) % WATERFALL_HEIGHT;
+        self.decay_peak();
+        self.store_row(&[NO_DATA; WATERFALL_BINS], 0, WATERFALL_BINS as u8);
+        self.clear_live();
+    }
+
+    fn decay_peak(&mut self) {
+        for pk in self.peak.iter_mut() {
+            *pk = (*pk - 1).max(PEAK_EMPTY);
+        }
+    }
+
+    fn store_row(&mut self, bins: &[i8; WATERFALL_BINS], live_start: u8, live_end: u8) {
+        let i = self.write_index;
+        self.lines[i] = *bins;
+        self.live_starts[i] = live_start;
+        self.live_ends[i] = live_end;
+        self.floors[i] = libm::roundf(self.floor()) as i8;
+        // Every other row carries the passband edges: a dotted trail.
+        self.trails[i] = match self.marks.pass {
+            Some((lo, hi)) if self.rows_pushed % 2 == 0 => (lo as u8, hi as u8),
+            _ => Self::NO_TRAIL,
+        };
+        self.rows_pushed = self.rows_pushed.wrapping_add(1);
+        self.write_index = (i + 1) % WATERFALL_HEIGHT;
         if self.count < WATERFALL_HEIGHT {
             self.count += 1;
         }
-        self.clear_live();
+    }
+
+    /// Update the tuning cursor and passband. True when they moved.
+    pub fn set_marks(&mut self, marks: ScopeMarks) -> bool {
+        let changed = marks != self.marks;
+        self.marks = marks;
+        changed
+    }
+
+    pub fn marks(&self) -> ScopeMarks {
+        self.marks
+    }
+
+    /// Smoothed noise floor, dBm.
+    pub fn floor(&self) -> f32 {
+        self.floor.unwrap_or(Self::FLOOR_UNKNOWN)
     }
 
     fn newest_line(&self) -> &[i8; WATERFALL_BINS] {
         &self.live_bins
-    }
-
-    fn row_index(&self, row: usize) -> usize {
-        (self.write_index + WATERFALL_HEIGHT - self.count + row) % WATERFALL_HEIGHT
-    }
-
-    fn line_at(&self, row: usize) -> &[i8; WATERFALL_BINS] {
-        &self.lines[self.row_index(row)]
-    }
-
-    fn live_range_at(&self, row: usize) -> (u8, u8) {
-        let idx = self.row_index(row);
-        (self.live_starts[idx], self.live_ends[idx])
     }
 
     pub fn center_freq(&self) -> u32 {
@@ -157,261 +233,395 @@ impl WaterfallDisplayBuffer {
         self.sweep_status
     }
 
-    pub fn fill_newest_waterfall_row(&self, out: &mut [u16; DISPLAY_WIDTH]) {
-        let rows = self.count.min(WATERFALL_HEIGHT);
-        if rows == 0 {
-            out.fill(RawU16::from(Rgb565::new(2, 2, 4)).into_inner());
-            return;
-        }
-        self.fill_waterfall_row(rows - 1, out);
+    pub fn fill_newest_waterfall_row(&self, p: &Palette, lut: &WaterfallLut, out: &mut [u16; DISPLAY_WIDTH]) {
+        self.fill_waterfall_row(p, lut, 0, out);
     }
 
-    pub fn fill_waterfall_row(&self, row: usize, out: &mut [u16; DISPLAY_WIDTH]) {
-        let line = self.line_at(row);
-        let (live_s, live_e) = self.live_range_at(row);
-        let ls = live_s as usize;
-        let le = live_e as usize;
-        let center_x = DISPLAY_WIDTH / 2;
-
-        for x in 0..DISPLAY_WIDTH {
-            let dbm = line[x];
-            let color = if dbm == NO_DATA {
-                Rgb565::new(2, 2, 4)
-            } else if x >= ls && x < le {
-                dbm_to_color(dbm)
-            } else {
-                dim_color(dbm_to_color(dbm))
-            };
-            out[x] = RawU16::from(color).into_inner();
+    /// Colours of the row `age` lines back from the newest. Each row keeps
+    /// the floor of its own moment; bins outside the swept window of that
+    /// row are drawn at half level.
+    pub fn fill_waterfall_row(&self, p: &Palette, lut: &WaterfallLut, age: usize, out: &mut [u16; DISPLAY_WIDTH]) {
+        if age >= self.count {
+            out.fill(lut.floor_raw());
+            return;
         }
-
-        let center_color = if line[center_x] > DBM_MIN + 10 {
-            WHITE
-        } else {
-            DARK_GRAY
-        };
-        out[center_x] = RawU16::from(center_color).into_inner();
+        let i = (self.write_index + WATERFALL_HEIGHT - 1 - age) % WATERFALL_HEIGHT;
+        let line = &self.lines[i];
+        let (ls, le) = (self.live_starts[i] as usize, self.live_ends[i] as usize);
+        let floor = self.floors[i] as f32;
+        for (x, px) in out.iter_mut().enumerate() {
+            let dbm = line[x];
+            *px = if dbm == NO_DATA {
+                lut.floor_raw()
+            } else {
+                let level = AutoFloor::level(dbm, floor);
+                lut.raw(if (ls..le).contains(&x) { level } else { level / 2 })
+            };
+        }
+        let (lo, hi) = self.trails[i];
+        if lo <= hi {
+            for x in [lo as usize, hi as usize] {
+                let c = Rgb565::from(RawU16::new(out[x]));
+                out[x] = RawU16::from(Rgb::from565(c).mix(p.trail, 0.45).to565(0.5)).into_inner();
+            }
+        }
     }
 }
 
-pub fn render(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    buf: &WaterfallDisplayBuffer,
-    stale: bool,
-) {
-    let _ = target.clear(BLACK);
+impl Default for WaterfallDisplayBuffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
-    draw_status_bar(target, buf, stale);
-    draw_spectrum(target, buf);
-    draw_waterfall(target, buf, stale);
+/// The waterfall's place in the frame buffer. Rows are written in place and
+/// the display is fed two spans, so nothing moves in RAM. The newest line
+/// shows at the top, right under the scope: each new line takes the slot
+/// above the previous one.
+pub struct WaterfallRing {
+    head: u16,
+}
+
+impl WaterfallRing {
+    pub const fn new() -> Self {
+        Self { head: 0 }
+    }
+
+    /// After a full render: the newest line sits in the first slot.
+    pub fn reset(&mut self) {
+        self.head = 0;
+    }
+
+    /// Frame-buffer row for the next newest line.
+    pub fn advance(&mut self) -> u16 {
+        let h = WATERFALL_HEIGHT as u16;
+        self.head = (self.head + h - 1) % h;
+        WATERFALL_Y as u16 + self.head
+    }
+
+    /// `(screen_y, fb_y, rows)` pairs, top first; the second may be empty.
+    pub fn spans(&self) -> [(u16, u16, u16); 2] {
+        let (y, h) = (WATERFALL_Y as u16, WATERFALL_HEIGHT as u16);
+        let first = h - self.head;
+        [(y, y + self.head, first), (y + first, y, self.head)]
+    }
+}
+
+impl Default for WaterfallRing {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn render<T>(target: &mut T, p: &Palette, buf: &WaterfallDisplayBuffer, stale: bool)
+where
+    T: Surface + DrawTarget<Color = Rgb565>,
+{
+    target.clear(BLACK).ok();
+    let lut = WaterfallLut::for_palette(p);
+    SpectrumHeader::render(target, p, buf, stale);
+    Scope::render(target, p, buf, &lut);
+    Waterfall::render(target, p, buf, &lut);
+}
+
+/// The waterfall, newest line at the top, as it stands after a full render
+/// (ring head 0).
+pub struct Waterfall;
+
+impl Waterfall {
+    pub fn render<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, lut: &WaterfallLut) {
+        let mut row = [0u16; DISPLAY_WIDTH];
+        for age in 0..WATERFALL_HEIGHT {
+            buf.fill_waterfall_row(p, lut, age, &mut row);
+            let y = WATERFALL_Y + age as i32;
+            for (x, px) in row.iter().enumerate() {
+                s.put(x as i32, y, Rgb565::from(RawU16::new(*px)));
+            }
+        }
+    }
+}
+
+/// The scope above the waterfall: trace and level-coloured fill, peak hold,
+/// 10 dB grid, span divisions with 5/10 kHz ticks, passband and tuning
+/// cursor. The bottom sits `BELOW_FLOOR_DB` under the auto floor and the
+/// scope shows `SPAN_DB`, so the noise rides low whatever the band does.
+pub struct Scope;
+
+impl Scope {
+    pub const AREA: Rect = Rect::new(0, SPECTRUM_Y, DISPLAY_WIDTH as i32, WATERFALL_Y);
+    const BELOW_FLOOR_DB: f32 = 8.0;
+    const SPAN_DB: f32 = 72.0;
+    const H: usize = SPECTRUM_HEIGHT as usize;
+
+    pub fn render<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, lut: &WaterfallLut) {
+        let r = Self::AREA;
+        let floor = buf.floor();
+        let bottom = floor - Self::BELOW_FLOOR_DB;
+        let usable = (r.h() - 2) as f32;
+        let y_of = |dbm: f32| r.y1 as f32 - 1.0 - ((dbm - bottom) * usable / Self::SPAN_DB).clamp(0.0, usable);
+
+        let mut bg = [p.scope_top; Self::H];
+        let mut grid_row = [false; Self::H];
+        for (i, c) in bg.iter_mut().enumerate() {
+            *c = p.scope_top.mix(p.scope_bot, i as f32 / (Self::H - 1) as f32);
+        }
+        let mut db = libm::ceilf(bottom / 10.0) * 10.0;
+        while db < bottom + Self::SPAN_DB {
+            let i = libm::roundf(y_of(db)) as i32 - r.y0;
+            if (0..Self::H as i32).contains(&i) {
+                grid_row[i as usize] = true;
+            }
+            db += 10.0;
+        }
+        let mut grid_col = [false; DISPLAY_WIDTH];
+        for k in (1..10).filter(|k| *k != 5) {
+            grid_col[k * 239 / 10] = true;
+        }
+        // 5 kHz ticks (span/20) along the scope floor, longer every 10 kHz.
+        let mut tick = [0i32; DISPLAY_WIDTH];
+        for k in 0..=20usize {
+            tick[(k * 12).min(DISPLAY_WIDTH - 1)] = if k % 2 == 0 { 4 } else { 2 };
+        }
+        let (grid_a, pass_a) = if p.dark { (0.10, 0.20) } else { (0.13, 0.16) };
+        let marks = buf.marks();
+        let bins = buf.newest_line();
+        let live = buf.current_live_start as usize..buf.current_live_end as usize;
+
+        let mut pen = Painter::new(s, r);
+        let mut ys = [r.y1 as f32 - 1.0; DISPLAY_WIDTH];
+        for x in 0..DISPLAY_WIDTH {
+            let dbm = bins[x];
+            let has = dbm != NO_DATA;
+            let top = if has { y_of(dbm as f32) } else { r.y1 as f32 - 1.0 };
+            ys[x] = top;
+            let level = match (has, live.contains(&x)) {
+                (false, _) => 0,
+                (true, true) => AutoFloor::level(dbm, floor),
+                (true, false) => AutoFloor::level(dbm, floor) / 2,
+            } as f32;
+            let pass = match marks.pass {
+                Some((p0, p1)) => ((x as f32 + 1.0).min(p1) - (x as f32).max(p0)).clamp(0.0, 1.0),
+                None => 0.0,
+            };
+            let fill_from = libm::ceilf(top) as i32;
+            for y in r.y0..r.y1 {
+                let i = (y - r.y0) as usize;
+                let mut c = bg[i];
+                if grid_row[i] && (p.dark || x % 2 == 0) {
+                    c = c.mix(p.dim, grid_a);
+                }
+                if grid_col[x] && y % 2 == 0 {
+                    c = c.mix(p.dim, grid_a * 0.8);
+                }
+                if y >= r.y1 - tick[x] {
+                    c = c.mix(p.dim, 0.45);
+                }
+                if pass > 0.0 {
+                    c = c.mix(p.accent, pass * pass_a);
+                }
+                if has && y >= fill_from {
+                    let depth = (y as f32 - top) / (r.y1 as f32 - top).max(1.0);
+                    let lv = (level * (1.0 - 0.6 * depth)) as u8;
+                    c = c.mix(lut.rgb(lv), 0.9 - 0.5 * depth);
+                }
+                pen.blend(x as i32, y, c, 1.0, true);
+            }
+        }
+
+        let peak: [f32; DISPLAY_WIDTH] = core::array::from_fn(|x| match buf.peak[x] {
+            PEAK_EMPTY => r.y1 as f32 + 2.0,
+            v => y_of(v as f32 / 2.0),
+        });
+        Self::stroke(&mut pen, &peak, p.peak, 0.5);
+        Self::stroke(&mut pen, &ys, p.trace, 0.95);
+
+        let y0 = r.y0 as f32;
+        if let Some((p0, p1)) = marks.pass {
+            pen.line((p0, y0 + 1.5), (p1, y0 + 1.5), 1.6, p.accent, 1.0);
+            for x in [p0, p1] {
+                pen.line((x, y0 + 1.0), (x, y0 + 6.0), 1.2, p.accent, 0.9);
+            }
+        }
+        if let Some(cx) = marks.cursor {
+            let cx = libm::floorf(cx) + 0.5;
+            pen.line((cx, y0 + 3.0), (cx, r.y1 as f32), 1.0, p.needle, 0.85);
+            pen.convex(&[(cx - 3.5, y0), (cx + 3.5, y0), (cx, y0 + 4.5)], p.needle, 1.0);
+        }
+    }
+
+    /// One-pixel anti-aliased polyline drawn column by column: each column
+    /// covers the vertical run from its neighbours' midpoints, softened at
+    /// both ends. Much cheaper than a distance-field line per segment.
+    fn stroke<S: Surface>(pen: &mut Painter<S>, ys: &[f32; DISPLAY_WIDTH], c: Rgb, alpha: f32) {
+        const HALF: f32 = 0.6;
+        for x in 0..DISPLAY_WIDTH {
+            let y = ys[x];
+            let prev = if x > 0 { (ys[x - 1] + y) * 0.5 } else { y };
+            let next = if x + 1 < DISPLAY_WIDTH { (ys[x + 1] + y) * 0.5 } else { y };
+            let lo = y.min(prev).min(next) - HALF;
+            let hi = y.max(prev).max(next) + HALF;
+            let mut py = libm::floorf(lo) as i32;
+            while (py as f32) < hi {
+                let cov = ((py as f32 + 1.0).min(hi) - (py as f32).max(lo)).clamp(0.0, 1.0);
+                pen.blend(x as i32, py, c, cov * alpha, false);
+                py += 1;
+            }
+        }
+    }
+}
+
+pub struct SpectrumHeader;
+
+impl SpectrumHeader {
+    pub const AREA: Rect = Rect::new(0, 0, 240, STATUS_BAR_HEIGHT);
+
+    pub fn render<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, stale: bool) {
+        let mut kit = Kit::new(s, p, Self::AREA);
+        kit.background();
+        let pal = *p;
+        let border = STATUS_BAR_HEIGHT as f32 - 1.0;
+        kit.pen
+            .rrect([0.0, border, 240.0, 1.0], 0.0, pal.border, pal.border, 1.0);
+        for k in 0..=10 {
+            let x = (k * 239 / 10) as f32;
+            let (h, c) = if k == 5 { (5.0, pal.accent) } else { (3.0, pal.dim) };
+            kit.pen.rrect([x, border - h, 1.0, h], 0.0, c, c, 0.9);
+        }
+        let half = buf.span_hz / 2;
+        let left = Self::khz(buf.center_freq.saturating_sub(half));
+        let right = Self::khz(buf.center_freq + half);
+        kit.pen.label(
+            Rect::new(2, 7, 70, 25),
+            Align::Left(2),
+            &[Run::caption(&left, pal.text)],
+        );
+        kit.pen.label(
+            Rect::new(170, 7, 238, 25),
+            Align::Right(3),
+            &[Run::caption(&right, pal.text)],
+        );
+        let mut span = Text::new();
+        write!(span, "{}k", buf.span_hz / 1000).ok();
+        let runs = [Run::caption("SPAN", pal.dim), Run::value(&span, pal.text)];
+        let w = RunWidths::total(&runs) + 26;
+        let pill = Rect::new(120 - w / 2, 7, 120 - w / 2 + w, 25);
+        kit.pill(pill, pal.accent, None);
+        let led = if stale {
+            pal.dim
+        } else {
+            match buf.sweep_status {
+                SweepStatus::Sweeping => pal.rx,
+                SweepStatus::Listening => pal.edit,
+                SweepStatus::Idle => pal.dim,
+            }
+        };
+        let lx = pill.x0 as f32 + 6.0;
+        kit.pen.rrect([lx - 1.0, 12.0, 8.0, 8.0], 4.0, led, led, 0.25);
+        kit.pen
+            .rrect([lx, 13.0, 6.0, 6.0], 3.0, led.mix(pal.hi, 0.3), led, 1.0);
+        kit.pen.label(
+            Rect::new(pill.x0 + 14, 7, pill.x1, 25),
+            Align::Center,
+            &runs,
+        );
+    }
+
+    fn khz(f: u32) -> Text {
+        let mut t = Text::new();
+        write!(t, "{}.{:03}", f / 1_000_000, (f % 1_000_000) / 1000).ok();
+        t
+    }
+}
+
+pub struct LegendPatch {
+    px: [u8; LegendPatch::BYTES],
+}
+
+impl LegendPatch {
+    /// SW11 legend, bottom right, stacked like the METER pairs: outer SFT/NR
+    /// above inner BW.
+    pub const AREA: Rect = Rect::new(130, KEY_ROWS[0] - 2, 236, KEY_ROWS[1] + KEY_H + 2);
+    const W: usize = 106;
+    const H: usize = 46;
+    const BYTES: usize = Self::W * Self::H * 2;
+    pub const TABS: [Rect; 2] = [
+        Rect::new(134, KEY_ROWS[0], 234, KEY_ROWS[0] + KEY_H),
+        Rect::new(134, KEY_ROWS[1], 234, KEY_ROWS[1] + KEY_H),
+    ];
+
+    pub const fn new() -> Self {
+        Self {
+            px: [0; Self::BYTES],
+        }
+    }
+
+    pub fn items(s: &RadioState) -> [Legend; 2] {
+        [Legends::shift(s), Legends::bandwidth(s)]
+    }
+
+    /// Legend tabs as (legend, rect) in cursor order: SFT/NR above BW.
+    pub fn cursor_stops(s: &RadioState) -> [(Legend, Rect); 2] {
+        let [a, b] = Self::items(s);
+        [(a, Self::TABS[0]), (b, Self::TABS[1])]
+    }
+
+    pub fn same(a: &RadioState, b: &RadioState) -> bool {
+        let (x, y) = (Self::items(a), Self::items(b));
+        x == y
+    }
+
+    pub fn render(&mut self, p: &Palette, state: &RadioState) {
+        let mut kit = Kit::new(self, p, Self::AREA);
+        kit.background();
+        for (r, item) in Self::TABS.iter().zip(Self::items(state).iter()) {
+            kit.legend(*r, item);
+        }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.px
+    }
+
+    fn offset(x: i32, y: i32) -> Option<usize> {
+        let a = Self::AREA;
+        if x < a.x0 || x >= a.x1 || y < a.y0 || y >= a.y1 {
+            return None;
+        }
+        Some(((y - a.y0) as usize * Self::W + (x - a.x0) as usize) * 2)
+    }
+}
+
+impl Default for LegendPatch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Surface for LegendPatch {
+    fn pixel(&self, x: i32, y: i32) -> Rgb565 {
+        match Self::offset(x, y) {
+            Some(o) => Rgb565::from(RawU16::new(u16::from_be_bytes([self.px[o], self.px[o + 1]]))),
+            None => BLACK,
+        }
+    }
+
+    fn put(&mut self, x: i32, y: i32, c: Rgb565) {
+        if let Some(o) = Self::offset(x, y) {
+            let v = RawU16::from(c).into_inner().to_be_bytes();
+            self.px[o] = v[0];
+            self.px[o + 1] = v[1];
+        }
+    }
 }
 
 pub struct SpectrumPaint;
 
 impl SpectrumPaint {
-    pub fn status_band(
-        target: &mut impl DrawTarget<Color = Rgb565>,
-        buf: &WaterfallDisplayBuffer,
-        stale: bool,
-    ) {
-        draw_status_bar(target, buf, stale);
+    pub fn status_band<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, stale: bool) {
+        SpectrumHeader::render(s, p, buf, stale);
     }
 
-    pub fn spectrum_band(
-        target: &mut impl DrawTarget<Color = Rgb565>,
-        buf: &WaterfallDisplayBuffer,
-    ) {
-        let _ = Rectangle::new(
-            Point::new(0, SPECTRUM_Y),
-            Size::new(DISPLAY_WIDTH as u32, SPECTRUM_HEIGHT as u32),
-        )
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-        draw_spectrum(target, buf);
+    pub fn spectrum_band<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, lut: &WaterfallLut) {
+        Scope::render(s, p, buf, lut);
     }
-}
-
-fn draw_status_bar(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    buf: &WaterfallDisplayBuffer,
-    stale: bool,
-) {
-    let _ = Rectangle::new(Point::new(0, 0), Size::new(240, STATUS_BAR_HEIGHT as u32))
-        .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
-        .draw(target);
-
-    let style = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-
-    let half_span = buf.span_hz / 2;
-    let left_freq = buf.center_freq.saturating_sub(half_span);
-    let right_freq = buf.center_freq + half_span;
-
-    let mut left_str: String<12> = String::new();
-    format_freq(&mut left_str, left_freq);
-    Text::new(&left_str, Point::new(2, 10), style)
-        .draw(target)
-        .ok();
-
-    let mut center_str: String<12> = String::new();
-    format_freq(&mut center_str, buf.center_freq);
-    let cx = 120 - (center_str.len() as i32 * 3);
-    Text::new(&center_str, Point::new(cx, 10), style)
-        .draw(target)
-        .ok();
-
-    let mut right_str: String<12> = String::new();
-    format_freq(&mut right_str, right_freq);
-    let rx = 240 - right_str.len() as i32 * 6 - 10;
-    Text::new(&right_str, Point::new(rx, 10), style)
-        .draw(target)
-        .ok();
-
-    let dot_color = if stale {
-        GRAY
-    } else {
-        match buf.sweep_status {
-            SweepStatus::Sweeping => GREEN,
-            SweepStatus::Listening => YELLOW,
-            SweepStatus::Idle => GRAY,
-        }
-    };
-    let _ = Rectangle::new(Point::new(234, 3), Size::new(4, 4))
-        .into_styled(PrimitiveStyle::with_fill(dot_color))
-        .draw(target);
-}
-
-fn format_freq(s: &mut String<12>, freq_hz: u32) {
-    let mhz = freq_hz / 1_000_000;
-    let khz = (freq_hz % 1_000_000) / 1000;
-    let _ = write!(s, "{}.{:03}", mhz, khz);
-}
-
-fn draw_spectrum(target: &mut impl DrawTarget<Color = Rgb565>, buf: &WaterfallDisplayBuffer) {
-    let bins = buf.newest_line();
-    let center_x = DISPLAY_WIDTH / 2;
-    let live_s = buf.current_live_start as usize;
-    let live_e = buf.current_live_end as usize;
-
-    let _ = Rectangle::new(
-        Point::new(center_x as i32, SPECTRUM_Y),
-        Size::new(1, SPECTRUM_HEIGHT as u32),
-    )
-    .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
-    .draw(target);
-
-    let mut prev_y: Option<i32> = None;
-
-    for x in 0..DISPLAY_WIDTH {
-        let dbm = bins[x];
-        let is_live = x >= live_s && x < live_e;
-        let norm = dbm_to_norm(dbm);
-        let bar_h = (norm as i32 * (SPECTRUM_HEIGHT - 1)) / 255;
-        let y = SPECTRUM_Y + SPECTRUM_HEIGHT - 1 - bar_h;
-
-        let (fill_color, line_color) = if is_live || dbm == NO_DATA {
-            (Rgb565::new(0, 12, 0), GREEN)
-        } else {
-            (Rgb565::new(0, 6, 0), Rgb565::new(0, 40, 0))
-        };
-
-        let _ = Rectangle::new(
-            Point::new(x as i32, y + 1),
-            Size::new(1, (SPECTRUM_Y + SPECTRUM_HEIGHT - y - 1) as u32),
-        )
-        .into_styled(PrimitiveStyle::with_fill(fill_color))
-        .draw(target);
-
-        if let Some(py) = prev_y {
-            let (from_y, to_y) = if py < y { (py, y) } else { (y, py) };
-            for dy in from_y..=to_y {
-                let _ = Rectangle::new(Point::new(x as i32, dy), Size::new(1, 1))
-                    .into_styled(PrimitiveStyle::with_fill(line_color))
-                    .draw(target);
-            }
-        } else {
-            let _ = Rectangle::new(Point::new(x as i32, y), Size::new(1, 1))
-                .into_styled(PrimitiveStyle::with_fill(line_color))
-                .draw(target);
-        }
-
-        prev_y = Some(y);
-    }
-}
-
-fn draw_waterfall(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    buf: &WaterfallDisplayBuffer,
-    stale: bool,
-) {
-    let rows_to_draw = buf.count.min(WATERFALL_HEIGHT);
-    let center_x = DISPLAY_WIDTH / 2;
-
-    for row in 0..rows_to_draw {
-        let line = buf.line_at(row);
-        let (live_s, live_e) = buf.live_range_at(row);
-        let ls = live_s as usize;
-        let le = live_e as usize;
-        let y = WATERFALL_Y + row as i32;
-
-        for x in 0..DISPLAY_WIDTH {
-            let dbm = line[x];
-            let color = if dbm == NO_DATA {
-                Rgb565::new(2, 2, 4)
-            } else if x >= ls && x < le {
-                dbm_to_color(dbm)
-            } else {
-                dim_color(dbm_to_color(dbm))
-            };
-            let _ = Rectangle::new(Point::new(x as i32, y), Size::new(1, 1))
-                .into_styled(PrimitiveStyle::with_fill(color))
-                .draw(target);
-        }
-
-        let center_color = if line[center_x] > DBM_MIN + 10 {
-            WHITE
-        } else {
-            DARK_GRAY
-        };
-        let _ = Rectangle::new(Point::new(center_x as i32, y), Size::new(1, 1))
-            .into_styled(PrimitiveStyle::with_fill(center_color))
-            .draw(target);
-    }
-
-    if stale && rows_to_draw > 0 {
-        let stale_y = WATERFALL_Y + rows_to_draw as i32 - 1;
-        let _ = Rectangle::new(Point::new(0, stale_y), Size::new(DISPLAY_WIDTH as u32, 1))
-            .into_styled(PrimitiveStyle::with_fill(ORANGE))
-            .draw(target);
-    }
-}
-
-fn dbm_to_norm(dbm: i8) -> u8 {
-    let clamped = dbm.clamp(DBM_MIN, DBM_MAX);
-    ((clamped as i32 - DBM_MIN as i32) * 255 / (DBM_MAX as i32 - DBM_MIN as i32)) as u8
-}
-
-fn dbm_to_color(dbm: i8) -> Rgb565 {
-    let n = dbm_to_norm(dbm) as u16;
-
-    if n < 64 {
-        let t = n;
-        Rgb565::new((t / 4) as u8, (t / 4) as u8, (4 + t / 2) as u8)
-    } else if n < 128 {
-        let t = n - 64;
-        Rgb565::new(0, (t / 2) as u8, (31 - t / 4) as u8)
-    } else if n < 192 {
-        let t = n - 128;
-        Rgb565::new((t / 2) as u8, (31 + t / 2).min(63) as u8, 0)
-    } else {
-        let t = n - 192;
-        Rgb565::new((31).min(16 + t / 4) as u8, (63 - t).max(0) as u8, 0)
-    }
-}
-
-fn dim_color(c: Rgb565) -> Rgb565 {
-    let raw = RawU16::from(c).into_inner();
-    let r = (raw >> 11) & 0x1F;
-    let g = (raw >> 5) & 0x3F;
-    let b = raw & 0x1F;
-    Rgb565::new((r / 2) as u8, (g / 2) as u8, (b / 2) as u8)
 }

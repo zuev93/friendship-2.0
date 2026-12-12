@@ -25,22 +25,45 @@ use crate::app::{
     },
 };
 use crate::front_panel::{
-    events::{ButtonEvent, CursorCommand, PowerEncoderMode, BUTTON_EVENTS, CURSOR_CMD},
+    events::{
+        ButtonEvent, CursorCommand, KnobCommand, BUTTON_EVENTS, CURSOR_CMD, KNOB_CMD,
+    },
+    knobs::{Knob, Push, PushClassifier},
     types::ButtonFunction,
 };
 use crate::runtime_stats::TaskId;
-use embassy_time::Instant;
-use heapless::index_map::FnvIndexMap;
+use embassy_futures::select::{select, Either};
+use embassy_time::{Instant, Timer};
 
 #[instrumented(TaskId::Buttons)]
 #[embassy_executor::task]
 pub async fn buttons_task() {
     let button_rx = BUTTON_EVENTS.receiver();
-    let _last_event_time: FnvIndexMap<(ButtonFunction, bool), Instant, 16> = FnvIndexMap::new();
+    let mut pushes = PushClassifier::new();
 
     loop {
-        let event = button_rx.receive().await;
+        let deadline = pushes
+            .next_deadline()
+            .map(Instant::from_millis)
+            .unwrap_or(Instant::MAX);
+        let event = match select(button_rx.receive(), Timer::at(deadline)).await {
+            Either::First(event) => event,
+            Either::Second(()) => {
+                if let Some(push) = pushes.poll(Instant::now().as_millis()) {
+                    knob_push(push).await;
+                }
+                continue;
+            }
+        };
         match event {
+            ButtonEvent::Press(f) if PushClassifier::is_knob_push(f) => {
+                pushes.press(f, Instant::now().as_millis());
+            }
+            ButtonEvent::Release(f) if PushClassifier::is_knob_push(f) => {
+                if let Some(push) = pushes.release(f, Instant::now().as_millis()) {
+                    knob_push(push).await;
+                }
+            }
             ButtonEvent::Release(ButtonFunction::Power) => {
                 MODE_CMD.signal(ModeCommand::PowerToggle);
             }
@@ -66,22 +89,11 @@ pub async fn buttons_task() {
             ButtonEvent::Press(ButtonFunction::Filter) => {
                 FILTER_CMD.signal(FilterCommand::Cycle);
             }
-            ButtonEvent::Press(ButtonFunction::Rit) => {
-                CLARIFIER_MODE_CMD.signal(ClarifierModeCommand::Toggle);
-            }
             ButtonEvent::Press(ButtonFunction::RfGain) => {
                 RF_GAIN_MODE_CMD.signal(RfGainModeCommand::Cycle);
             }
             ButtonEvent::Press(ButtonFunction::Agc) => {
                 IF_GAIN_MODE_CMD.signal(IfGainModeCommand::Toggle);
-            }
-            ButtonEvent::Press(ButtonFunction::MicGainSelect) => {
-                let mic = PowerEncoderMode::toggle_mic();
-                common::log_info!(
-                    mod: "Mic",
-                    "power enc -> {}",
-                    if mic { "MIC" } else { "RF_PWR" }
-                );
             }
             ButtonEvent::Press(ButtonFunction::NoiseReduction) => {
                 NR_CMD.signal(NrCommand::Toggle);
@@ -125,10 +137,8 @@ pub async fn buttons_task() {
             | ButtonEvent::Press(ButtonFunction::NoiseBlanker)
             | ButtonEvent::Release(ButtonFunction::TransmitMode)
             | ButtonEvent::Release(ButtonFunction::Filter)
-            | ButtonEvent::Release(ButtonFunction::Rit)
             | ButtonEvent::Release(ButtonFunction::RfGain)
             | ButtonEvent::Release(ButtonFunction::Agc)
-            | ButtonEvent::Release(ButtonFunction::MicGainSelect)
             | ButtonEvent::Release(ButtonFunction::NoiseBlanker)
             | ButtonEvent::Release(ButtonFunction::NoiseReduction)
             | ButtonEvent::Release(ButtonFunction::AutoNotch)
@@ -165,16 +175,42 @@ pub async fn buttons_task() {
             | ButtonEvent::PressUp(_)
             | ButtonEvent::PressDown(_) => {}
 
-            ButtonEvent::Press(ButtonFunction::Ok) => {
-                CURSOR_CMD.send(CursorCommand::OkPress).await;
-            }
-            ButtonEvent::Release(ButtonFunction::Ok) => {
-                CURSOR_CMD.send(CursorCommand::OkRelease).await;
-            }
-            ButtonEvent::Press(ButtonFunction::Cancel) => {
-                CURSOR_CMD.send(CursorCommand::Cancel).await;
-            }
-            ButtonEvent::Release(ButtonFunction::Cancel) => {}
+            ButtonEvent::Press(ButtonFunction::MultiPush)
+            | ButtonEvent::Release(ButtonFunction::MultiPush)
+            | ButtonEvent::Press(ButtonFunction::VfoPush)
+            | ButtonEvent::Release(ButtonFunction::VfoPush)
+            | ButtonEvent::Press(ButtonFunction::DspPush)
+            | ButtonEvent::Release(ButtonFunction::DspPush)
+            | ButtonEvent::Press(ButtonFunction::ClarifierPush)
+            | ButtonEvent::Release(ButtonFunction::ClarifierPush)
+            | ButtonEvent::Press(ButtonFunction::AfPush)
+            | ButtonEvent::Release(ButtonFunction::AfPush) => {}
         }
+    }
+}
+
+/// Short push = the knob's switch, long push = the knob's alternate
+/// (docs/controls/README.md 3.1 rule 2 and 3).
+async fn knob_push(push: Push) {
+    match push {
+        Push::Short(ButtonFunction::MultiPush) => CURSOR_CMD.send(CursorCommand::Enter).await,
+        Push::Long(ButtonFunction::MultiPush) => CURSOR_CMD.send(CursorCommand::Back).await,
+        Push::Short(ButtonFunction::VfoPush) => KNOB_CMD.send(KnobCommand::ToggleVfoStep).await,
+        Push::Long(ButtonFunction::VfoPush) => KNOB_CMD.send(KnobCommand::ToggleVfoLock).await,
+        Push::Short(ButtonFunction::DspPush) => DSP_FILTER_CMD.signal(DspFilterCommand::Toggle),
+        Push::Long(ButtonFunction::DspPush) => {
+            KNOB_CMD.send(KnobCommand::ToggleAlt(Knob::Shift)).await
+        }
+        Push::Short(ButtonFunction::ClarifierPush) => {
+            CLARIFIER_MODE_CMD.signal(ClarifierModeCommand::Toggle)
+        }
+        Push::Long(ButtonFunction::ClarifierPush) => {
+            KNOB_CMD.send(KnobCommand::ToggleAlt(Knob::Power)).await
+        }
+        Push::Short(ButtonFunction::AfPush) => KNOB_CMD.send(KnobCommand::ToggleMute).await,
+        Push::Long(ButtonFunction::AfPush) => {
+            KNOB_CMD.send(KnobCommand::ToggleAlt(Knob::Squelch)).await
+        }
+        Push::Short(_) | Push::Long(_) => {}
     }
 }

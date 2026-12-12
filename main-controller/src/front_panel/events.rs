@@ -3,26 +3,23 @@ use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 
+use crate::front_panel::knobs::{Knob, KnobSnapshot};
 use crate::front_panel::types::{ButtonFunction, EncoderFunction};
 
 pub static HEADPHONES_CONNECTED: Watch<PlatformMutex, bool, 2> = Watch::new();
 
-pub static POWER_ENCODER_MIC_MODE: Watch<PlatformMutex, bool, 4> = Watch::new();
-
-pub struct PowerEncoderMode;
-
-impl PowerEncoderMode {
-    pub fn toggle_mic() -> bool {
-        let cur = POWER_ENCODER_MIC_MODE.try_get().unwrap_or(false);
-        let next = !cur;
-        POWER_ENCODER_MIC_MODE.sender().send(next);
-        next
-    }
-
-    pub fn is_mic() -> bool {
-        POWER_ENCODER_MIC_MODE.try_get().unwrap_or(false)
-    }
+/// Push actions that change a knob's layer or switch; the encoder task owns the state.
+#[derive(Debug, Clone, Copy)]
+pub enum KnobCommand {
+    ToggleAlt(Knob),
+    ToggleMute,
+    ToggleVfoLock,
+    ToggleVfoStep,
 }
+
+pub static KNOB_CMD: Channel<PlatformMutex, KnobCommand, 8> = Channel::new();
+
+pub static KNOB_STATE: Watch<PlatformMutex, KnobSnapshot, 2> = Watch::new();
 
 #[derive(Debug, Clone, Copy)]
 pub enum ButtonEvent {
@@ -56,9 +53,12 @@ pub static FW_UI_QUEUE: Channel<PlatformMutex, common::protocol_types::FwUiComma
 
 #[derive(Debug, Clone, Copy)]
 pub enum CursorCommand {
-    OkPress,
-    OkRelease,
-    Cancel,
+    /// MULTI short push: browse -> edit, edit -> commit, menu -> enter item.
+    Enter,
+    /// MULTI long push: edit -> revert, browse -> home (then menu), menu -> up/close.
+    Back,
+    /// The front closed its menu.
+    MenuClosed,
 }
 
 pub static CURSOR_CMD: Channel<PlatformMutex, CursorCommand, 8> = Channel::new();

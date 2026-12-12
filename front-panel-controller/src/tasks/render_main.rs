@@ -3,7 +3,6 @@ use crate::tasks::frame_pace::FramePacer;
 use crate::tasks::fw_ui::{FwUiPresenter, FwUiStep};
 use embassy_executor::SendSpawner;
 use embassy_futures::select::{select, Either};
-use embedded_graphics::prelude::*;
 
 use crate::hardware::display::displays_ready;
 use crate::hardware::Displays;
@@ -14,8 +13,9 @@ use druzhba_front_panel_controller::state::input::{FwUiSignal, RadioState, Radio
 use druzhba_front_panel_controller::state::menu::{MenuScreen, MenuScreenSignal};
 use druzhba_front_panel_controller::ui;
 use crate::hardware::display::Display;
-use druzhba_front_panel_controller::ui::main_screen::{self, dirty, MainRegions, Region};
-use druzhba_front_panel_controller::ui::BLACK;
+use druzhba_front_panel_controller::ui::main_screen::MainScreen;
+use druzhba_front_panel_controller::ui::paint::Regions;
+use druzhba_front_panel_controller::ui::theme::{Palette, Theme};
 
 pub fn spawn_tasks(
     spawner: SendSpawner,
@@ -51,8 +51,7 @@ async fn render_main_task(
 ) {
     let mut menu_active = false;
     let mut last_radio_state: Option<RadioState> = None;
-    let mut painted_state: Option<RadioState> = None;
-    let mut painted_err: u32 = 0;
+    let mut painted: Option<(RadioState, u32)> = None;
     let mut pending_menu: Option<MenuScreen> = None;
     let mut have_base = false;
     let mut force_full = true;
@@ -60,6 +59,7 @@ async fn render_main_task(
     let mut pacer = FramePacer::main_screen();
     let mut fw = FwUiPresenter::new(fw_ui);
     let mut redraw = false;
+    let mut theme_seen = Theme::current();
 
     let mut radio_rx = radio_state_signal.receiver().unwrap();
     let mut menu_rx = menu_screen_signal.receiver().unwrap();
@@ -119,26 +119,22 @@ async fn render_main_task(
         }
 
         redraw = false;
+        if Theme::current() != theme_seen {
+            theme_seen = Theme::current();
+            force_full = true;
+        }
         let error_count = error_log.total();
-        let mask = if let Some(menu) = &pending_menu {
-            if menu.active || last_radio_state.is_some() {
-                dirty::ALL
-            } else {
-                0
-            }
+        let wanted = if let Some(menu) = &pending_menu {
+            menu.active || last_radio_state.is_some()
         } else if menu_active {
-            0
+            false
         } else if let Some(state) = &last_radio_state {
-            if have_base && !force_full {
-                main_screen::dirty_mask(painted_state.as_ref(), state, painted_err, error_count)
-            } else {
-                dirty::ALL
-            }
+            !have_base || force_full || !MainPainted::dirty(&painted, state, error_count).is_empty()
         } else {
-            0
+            false
         };
 
-        if mask == 0 && pending_menu.is_none() {
+        if !wanted && pending_menu.is_none() {
             continue;
         }
 
@@ -157,71 +153,62 @@ async fn render_main_task(
         let mut display = slot.lock().await;
         let mut drew = false;
 
-        let mut present_mask = dirty::ALL;
+        let mut present = Regions::full();
 
         if let Some(menu) = pending_menu.take() {
             if menu.active {
                 let render_started = Instant::now();
-                let _ = display.fb.clear(BLACK);
-                ui::menu_screen::render(&mut display.fb, &menu);
+                ui::menu_screen::render(&mut display.fb, Palette::active(), &menu);
                 FrameTiming::record_render(
                     display.index(),
                     render_started.elapsed().as_micros() as u32,
                 );
                 have_base = false;
-                present_mask = dirty::ALL;
                 drew = true;
             } else if let Some(state) = last_radio_state {
                 let render_started = Instant::now();
-                let _ = display.fb.clear(BLACK);
-                main_screen::render_content(&mut display.fb, &state, error_count, dirty::ALL);
+                MainScreen::render(&mut display.fb, Palette::active(), &state, error_count);
                 FrameTiming::record_render(
                     display.index(),
                     render_started.elapsed().as_micros() as u32,
                 );
-                painted_state = Some(state);
-                painted_err = error_count;
+                painted = Some((state, error_count));
                 have_base = true;
                 force_full = false;
-                present_mask = dirty::ALL;
                 drew = true;
             }
         } else if !menu_active {
             if let Some(state) = last_radio_state {
-                let mut mask = if have_base && !force_full {
-                    main_screen::dirty_mask(
-                        painted_state.as_ref(),
-                        &state,
-                        painted_err,
-                        error_count,
-                    )
+                let regions = if have_base && !force_full {
+                    MainPainted::dirty(&painted, &state, error_count)
                 } else {
-                    dirty::ALL
+                    Regions::full()
                 };
 
-                if mask != 0 {
+                if !regions.is_empty() {
                     let render_started = Instant::now();
-                    if mask == dirty::ALL || !have_base || force_full {
-                        let _ = display.fb.clear(BLACK);
-                        mask = dirty::ALL;
-                        force_full = false;
-                    }
-                    main_screen::render_content(&mut display.fb, &state, error_count, mask);
+                    force_full = false;
+                    MainScreen::render_regions(
+                        &mut display.fb,
+                        Palette::active(),
+                        &state,
+                        error_count,
+                        &regions,
+                    );
                     FrameTiming::record_render(
                         display.index(),
                         render_started.elapsed().as_micros() as u32,
                     );
-                    painted_state = Some(state);
-                    painted_err = error_count;
+                    painted = Some((state, error_count));
                     have_base = true;
-                    present_mask = mask;
+                    present = regions;
                     drew = true;
                 }
             }
         }
 
         if drew {
-            if MainPresent::present(&mut display, present_mask).await {
+            if MainPresent::present(&mut display, &present).await {
                 display.count_frame();
                 pacer.mark_frame_done();
             } else {
@@ -233,21 +220,21 @@ async fn render_main_task(
     }
 }
 
+struct MainPainted;
+
+impl MainPainted {
+    fn dirty(painted: &Option<(RadioState, u32)>, state: &RadioState, errors: u32) -> Regions {
+        MainScreen::dirty(painted.as_ref().map(|(s, e)| (s, *e)), state, errors)
+    }
+}
+
 struct MainPresent;
 
 impl MainPresent {
-    async fn present(display: &mut Display, mask: u8) -> bool {
-        let mut rects = [Region {
-            x: 0,
-            y: 0,
-            w: 0,
-            h: 0,
-        }; 5];
-        let n = MainRegions::fill(mask, &mut rects);
-        let mut regions = [(0u16, 0u16, 0u16, 0u16); 5];
-        for (i, r) in rects.iter().take(n).enumerate() {
-            regions[i] = (r.x, r.y, r.w, r.h);
-        }
+    async fn present(display: &mut Display, regions: &Regions) -> bool {
+        let mut windows = [(0u16, 0u16, 0u16, 0u16); Regions::MAX];
+        let n = regions.windows(&mut windows);
+        let regions = &windows;
         display.reset_spi_wait_us();
         let present_started = Instant::now();
         if !display.present_regions(&regions[..n]).await {

@@ -5,7 +5,7 @@ use super::error_log::ErrorLog;
 use super::menu::MenuScreenSignal;
 
 pub use druzhba_common::protocol_types::{
-    CrashInfoCommand, IfGainMode, LedState, Mode, PowerMenuData, PreselectorMode, RfGainMode, SweepStatus,
+    CrashInfoCommand, IfGainMode, KnobState, LedState, Mode, PowerMenuData, PreselectorMode, RfGainMode, SweepStatus,
     TransmitMode, Wm8940Command as Wm8940Config, WATERFALL_BINS,
 };
 
@@ -46,13 +46,14 @@ pub struct RadioState {
     pub power_enc_mic: bool,
     pub cursor_index: u8,
     pub cursor_editing: bool,
+    pub knobs: KnobState,
 }
 
 pub type LedSignal = Signal<PlatformMutex, LedUpdate>;
 
 pub type Wm8940Signal = Signal<PlatformMutex, Wm8940Config>;
 
-pub type RadioStateSignal = Watch<PlatformMutex, RadioState, 4>;
+pub type RadioStateSignal = Watch<PlatformMutex, RadioState, 5>;
 
 #[derive(Clone, Copy)]
 pub struct WaterfallLineData {

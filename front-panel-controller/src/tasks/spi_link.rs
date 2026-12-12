@@ -394,6 +394,7 @@ async fn handle_rx_packet(packet: &Packet, input_state: &'static InputState) -> 
                 power_enc_mic: cmd.power_enc_mic,
                 cursor_index: cmd.cursor_index,
                 cursor_editing: cmd.cursor_editing,
+                knobs: cmd.knobs,
             },
         );
     } else if let Some(cmd) = WaterfallLineCommand::deserialize(packet) {
@@ -444,6 +445,7 @@ fn serialize_event(
         OutputEvent::Button(btn) => btn.serialize(packet),
         OutputEvent::Encoder(enc) => enc.serialize(packet),
         OutputEvent::Headphones(hp) => hp.serialize(packet),
+        OutputEvent::MenuState(m) => m.serialize(packet),
         OutputEvent::FrontStats(stats) => stats.serialize(packet),
         OutputEvent::Log(log) => log.serialize(packet),
         OutputEvent::Bsod(bsod) => bsod.serialize(packet),

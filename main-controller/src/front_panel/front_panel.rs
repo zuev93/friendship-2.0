@@ -23,7 +23,7 @@ use crate::front_panel::tasks::radio_state::radio_state_task;
 use crate::front_panel::tasks::spi_receiver::{front_event_task, spi_receiver_task};
 use crate::front_panel::tasks::waterfall_sender::waterfall_sender_task;
 use crate::front_panel::tasks::{
-    agc_mode_led_task, mode_led_task, rf_gain_mode_led_task, rit_mode_led_task, tone_led_task,
+    agc_mode_led_task, mode_led_task, rf_gain_mode_led_task, nr_led_task, tone_led_task,
     transmit_led_task, transmit_mode_led_task,
 };
 
@@ -100,7 +100,7 @@ impl FrontPanel {
         spawner.spawn(transmit_led_task(bus).unwrap());
         spawner.spawn(agc_mode_led_task(bus).unwrap());
         spawner.spawn(rf_gain_mode_led_task(bus).unwrap());
-        spawner.spawn(rit_mode_led_task(bus).unwrap());
+        spawner.spawn(nr_led_task(bus).unwrap());
         spawner.spawn(tone_led_task(bus).unwrap());
         spawner.spawn(transmit_mode_led_task(bus).unwrap());
         spawner.spawn(radio_state_task(bus).unwrap());

@@ -4,6 +4,7 @@ pub mod events;
 #[cfg(target_os = "none")]
 pub mod front_panel;
 pub mod fw_front_error;
+pub mod knobs;
 #[cfg(target_os = "none")]
 pub mod fw_proxy;
 #[cfg(target_os = "none")]

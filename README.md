@@ -118,25 +118,63 @@ Each display has a dedicated render task and shows a fixed screen type. All rend
 
 <img src="docs/screen-main-tx.png" width="480" alt="Main Screen (TX)">
 
-Status bar (band, mode, AGC, RF gain, NB, RX/TX state), large frequency readout, RIT/XIT offset, filter bandwidth, RF power setting, S-meter bar with dBm/S-unit readout, volume and squelch bars. Navigable cursor highlights active parameter in cyan (selected) or yellow (editing).
+<img src="docs/screen-main-light.png" width="480" alt="Main Screen (RX, light theme)">
+
+S1 style. Status row: RX/TX badge, NB activity and NR flags, error count, `LOCK` badge while the VFO is locked. Hero frequency in anti-aliased stroke numerals (MHz.kHz large, 10 Hz small); the underline marks the VFO step (10 Hz fine, 1 kHz coarse). MULTI strip of six keys: band, mode, AGC, RF gain, preselector, NB level. The cursor walks all twelve controls left to right across the three displays (SPECTRUM legends, this strip, METER legends; `docs/controls/README.md` 3.4) and shows as a cyan ring drawn outside the item (browse) or an amber fill (edit). Theme (Dark/Light) and the waterfall palette are switched at run time in Menu > Display.
+
+UI design rules (S1, owner's pick among three host-rendered styles; checked by `tests/screenshots.rs`):
+- All text sits in rows `[LABEL_SAFE_ROWS, 135 − LABEL_SAFE_ROWS)` = 6…128 (the enclosure hides the outer rows), at `MIN_LABEL_FONT` (9×18 bold) or larger. Values need ≥ 4.5:1 contrast and captions ≥ 3:1 against every fill they sit on, in both themes. Every colour is a `Palette` token.
+- MAIN keeps a 2×3 MULTI strip aligned with the legend tabs. PWR, VOL, SQL and BW moved to dedicated rings, and NB took the freed slot: values move off MAIN rather than shrinking the frequency.
+- Cost: S1 added about 42 KB flash and 16.5 KB RAM (glyph masks, legend patch). A full repaint is about one 60 FPS frame of CPU plus a 16 ms present, so it happens only on boot, a theme or palette change, after the menu or a firmware screen, and on RX↔TX of METER. Normal updates redraw dirty regions only (per-digit frequency slots, needle wedge, changed keys and tabs). If the bench stats ask for more, the next levers are an integer Q8 blend in place of the f32 blend and pre-rendered static layers.
 
 **Display 2 — Spectrum + Waterfall** (240x135, ST7789)
 
 <img src="docs/screen-spectrum.png" width="480" alt="Spectrum + Waterfall Screen">
 
-Frequency labels (left edge, center, right edge), sweep status indicator (green=sweeping, yellow=listening, gray=idle). Top third: real-time spectrum plot (green line + fill, dimmed for stale/swept bins). Bottom two-thirds: scrolling waterfall spectrogram with 4-segment color mapping (dark blue -> green -> yellow -> red-orange, -120 to -20 dBm). Center frequency marker. Live and stale regions visually differentiated.
+<img src="docs/screen-spectrum-light.png" width="480" alt="Spectrum + Waterfall Screen (light theme)">
+
+S1 header (28 rows): edge frequencies, `SPAN` pill with the sweep status LED (green=sweeping, amber=listening, grey=idle or stale), 10-division scale.
+
+Scope (45 rows, "Panorama"):
+- Anti-aliased trace over a fill coloured with the waterfall palette by level, and an amber peak hold (falls 0.5 dB per row).
+- Faint 10 dB grid and span divisions, with 5/10 kHz ticks on the scope floor.
+- The passband (BW, DSP shift, sideband) as a tinted column with a bracket, and a red tuning cursor.
+
+Waterfall (62 rows):
+- The newest line is at the top, right under the trace.
+- Every other row carries the passband edges as a dotted trail, so retuning leaves a visible history.
+- Bins outside the swept window are drawn at half level.
+
+Auto floor: each line's noise is the 20th percentile of its bins, smoothed over about 1 s. Colours span floor−1 to floor+52 dB and the scope shows 72 dB from 8 dB under the floor, so the noise stays low and one tone.
+
+The SW11 legend pair (outer `SFT`/`NR` above inner `BW`) sits over the bottom-right of the waterfall. Menu > Display > Waterfall picks the palette at run time (Spectral, Ice, Ember, Phosphor; each has dark and light stops):
+
+<img src="docs/screen-spectrum-ice.png" width="480" alt="Waterfall palette Ice">
+<img src="docs/screen-spectrum-ember.png" width="480" alt="Waterfall palette Ember">
+<img src="docs/screen-spectrum-phosphor.png" width="480" alt="Waterfall palette Phosphor">
+<img src="docs/screen-spectrum-ice-light.png" width="480" alt="Waterfall palette Ice (light theme)">
+<img src="docs/screen-spectrum-ember-light.png" width="480" alt="Waterfall palette Ember (light theme)">
+<img src="docs/screen-spectrum-phosphor-light.png" width="480" alt="Waterfall palette Phosphor (light theme)">
 
 **Display 3 — Meter** (240x135, ST7789)
 
 <img src="docs/screen-meter.png" width="480" alt="Meter Screen">
 
-S-meter with classic scale (S1-S9, +20/+40/+60), gradient bar (green below S9, yellow above) with peak hold marker, dBm readout. Forward power bar (blue, 0-50W) with target marker. SWR bar (green normal, red above 2.0:1). Detail bar with FWD/REF power values.
+<img src="docs/screen-meter-light.png" width="480" alt="Meter Screen (light theme)">
+
+<img src="docs/screen-meter-tx.png" width="480" alt="Meter Screen (TX)">
+
+RX: analog arc S-meter (S1-S9, +20/+40/+60 dB) with a needle and an amber peak-hold pointer, plus S-units, peak and dBm readouts. TX: PO (0-60 W), SWR and ALC segmented bars with values, and the SET power. SW6 legends (outer PWR/MIC above inner RIT/XIT) bottom-left and SW12 legends (outer SQL/IF above inner VOL) bottom-right. Each tab carries a ring pictogram: large ring = outer ring, small disc = inner ring; an alternate shows a filled (swapped) pictogram, its own caption and a violet fill.
 
 **Menu Overlay** (replaces main screen when active)
 
 <img src="docs/screen-menu.png" width="480" alt="Menu Screen">
 
-Title bar, scrollable item list (max 8 visible), blue highlight on selected item. Submenu items marked with `>`. Currently: Radio Info (frequency, mode, band) and Hardware (FW version) submenus.
+S1 style: title row with the path, position and `HOLD=BACK`, then up to four rows, all in `MIN_LABEL_FONT` inside the safe band. Every row is `label .... value`, groups end in `>`. Tree: Display (Theme, Waterfall), Power (PD profile, VBUS, PA, 3V3 rail), Errors (count), About (Firmware). Short MULTI push enters or changes a setting, long push goes back.
+
+<img src="docs/screen-menu-display.png" width="480" alt="Menu > Display">
+
+<img src="docs/screen-menu-display-light.png" width="480" alt="Menu > Display after switching to Light">
 
 **Power Submenu**
 
@@ -148,9 +186,9 @@ PD profile, VBUS, PA, and 3.3V rail telemetry.
 
 <img src="docs/screen-menu-error-entry.png" width="480" alt="Menu with Error Log selected">
 
-Open menu, highlight **Error Log**, press Ok.
+Open the menu, highlight **Errors**, short-push MULTI.
 
-**Preselector** (top-bar field after RF gain; cursor index 4; Pre1 / Pre2 / No pre)
+**Preselector** (MULTI strip key after RF gain; cursor index 6; Pre1 / Pre2 / No pre)
 
 <img src="docs/screen-main-pre1.png" width="480" alt="Preselector Pre1">
 <img src="docs/screen-main-pre2.png" width="480" alt="Preselector Pre2">

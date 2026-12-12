@@ -10,6 +10,6 @@ pub mod spi_receiver;
 pub mod waterfall_sender;
 
 pub use button_leds::{
-    agc_mode_led_task, mode_led_task, rf_gain_mode_led_task, rit_mode_led_task, tone_led_task,
+    agc_mode_led_task, mode_led_task, rf_gain_mode_led_task, nr_led_task, tone_led_task,
     transmit_led_task, transmit_mode_led_task,
 };

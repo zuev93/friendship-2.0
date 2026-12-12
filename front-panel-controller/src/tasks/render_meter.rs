@@ -3,15 +3,15 @@ use crate::tasks::frame_pace::FramePacer;
 use crate::tasks::fw_ui::{FwUiPresenter, FwUiStep};
 use embassy_executor::SendSpawner;
 use embassy_time::{Duration, Instant, Timer};
-use embedded_graphics::prelude::*;
 
 use crate::hardware::display::displays_ready;
 use crate::hardware::Displays;
 use druzhba_front_panel_controller::state::frame_timing::FrameTiming;
 use druzhba_front_panel_controller::state::input::{FwUiSignal, RadioState, RadioStateSignal};
 use crate::hardware::display::Display;
-use druzhba_front_panel_controller::ui::meter_screen::{self, dirty, MeterRegions, Region};
-use druzhba_front_panel_controller::ui::BLACK;
+use druzhba_front_panel_controller::ui::meter_screen::MeterScreen;
+use druzhba_front_panel_controller::ui::paint::Regions;
+use druzhba_front_panel_controller::ui::theme::{Palette, Theme};
 
 const PEAK_DECAY_MS: u64 = 80;
 
@@ -43,6 +43,7 @@ async fn render_meter_task(
     let mut pacer = FramePacer::meter();
     let mut fw = FwUiPresenter::new(fw_ui);
     let mut resume: Option<RadioState> = None;
+    let mut theme_seen = Theme::current();
 
     loop {
         if !displays_ready() {
@@ -88,36 +89,31 @@ async fn render_meter_task(
             }
         }
 
-        let mut mask = if have_base {
-            meter_screen::dirty_mask(prev_state.as_ref(), &state, painted_peak, peak_dbm)
-        } else {
-            dirty::ALL
-        };
-        if painted_peak != peak_dbm {
-            mask |= dirty::SMETER;
+        if Theme::current() != theme_seen {
+            theme_seen = Theme::current();
+            have_base = false;
         }
+        let regions = if have_base {
+            MeterScreen::dirty(prev_state.as_ref().map(|s| (s, painted_peak)), &state, peak_dbm)
+        } else {
+            Regions::full()
+        };
 
-        if mask == 0 {
+        if regions.is_empty() {
             prev_state = Some(state);
             continue;
         }
 
         let mut display = slot.lock().await;
-        let full = mask == dirty::ALL || !have_base;
 
         let render_started = Instant::now();
-        if full {
-            let _ = display.fb.clear(BLACK);
-            mask = dirty::ALL;
-        }
-
-        let _ = meter_screen::render_content(&mut display.fb, &state, peak_dbm, mask);
+        MeterScreen::render_regions(&mut display.fb, Palette::active(), &state, peak_dbm, &regions);
         FrameTiming::record_render(
             display.index(),
             render_started.elapsed().as_micros() as u32,
         );
 
-        if MeterPresent::present(&mut display, mask).await {
+        if MeterPresent::present(&mut display, &regions).await {
             display.count_frame();
             have_base = true;
             painted_peak = peak_dbm;
@@ -144,18 +140,10 @@ impl PeakHold {
 struct MeterPresent;
 
 impl MeterPresent {
-    async fn present(display: &mut Display, mask: u8) -> bool {
-        let mut rects = [Region {
-            x: 0,
-            y: 0,
-            w: 0,
-            h: 0,
-        }; 6];
-        let n = MeterRegions::fill(mask, &mut rects);
-        let mut regions = [(0u16, 0u16, 0u16, 0u16); 6];
-        for (i, r) in rects.iter().take(n).enumerate() {
-            regions[i] = (r.x, r.y, r.w, r.h);
-        }
+    async fn present(display: &mut Display, regions: &Regions) -> bool {
+        let mut windows = [(0u16, 0u16, 0u16, 0u16); Regions::MAX];
+        let n = regions.windows(&mut windows);
+        let regions = &windows;
         display.reset_spi_wait_us();
         let present_started = Instant::now();
         if !display.present_regions(&regions[..n]).await {

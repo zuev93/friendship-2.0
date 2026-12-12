@@ -1,12 +1,16 @@
 use druzhba_macros::instrumented;
+use embassy_futures::select::{select3, Either3};
+use embassy_time::{Instant, Timer};
 
 use crate::app::tasks::arbiters::{
     clarifier_value::CLARIFIER_VALUE_CMD,
     compression::COMPRESSION_CMD,
+    cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
     cw_peak_width::CW_PEAK_WIDTH_CMD,
     cw_pitch::CW_PITCH_CMD,
     dsp_bandwidth::DSP_BANDWIDTH_CMD,
     dsp_shift::DSP_SHIFT_CMD,
+    filter::{FilterCommand, FILTER_CMD},
     frequency::{BandCommand, FrequencyCommand, BAND_CMD, FREQUENCY_CMD},
     if_gain::IF_GAIN_CMD,
     microphone::MICROPHONE_CMD,
@@ -19,124 +23,126 @@ use crate::app::tasks::arbiters::{
     tx_eq::{TxEqCommand, TX_EQ_CMD},
     volume::VolumeCmd,
     vox::{VoxCommand, VOX_CMD},
-    cw_keyer::{CwKeyerCommand, CW_KEYER_CMD},
 };
-use crate::front_panel::events::{PowerEncoderMode, ENCODER_EVENTS};
+use crate::front_panel::events::{KnobCommand, ENCODER_EVENTS, KNOB_CMD, KNOB_STATE};
+use crate::front_panel::knobs::KnobLayers;
 use crate::front_panel::types::EncoderFunction;
 use crate::runtime_stats::TaskId;
 
 const STEP_SIZE: i16 = 4;
 
+/// Owns the knob layers: every ring turn is resolved through them, and push
+/// actions that change a layer, the mute or the VFO step/lock arrive on `KNOB_CMD`.
 #[instrumented(TaskId::Encoder)]
 #[embassy_executor::task]
 pub async fn encoder_task() {
     let encoder_rx = ENCODER_EVENTS.receiver();
+    let knob_rx = KNOB_CMD.receiver();
+    let mut knobs = KnobLayers::new();
+    let mut mute_restore: i16 = 0;
+    KNOB_STATE.sender().send(knobs.snapshot());
 
     loop {
-        let event = encoder_rx.receive().await;
-
-        match event.function {
-            EncoderFunction::Band => {
-                SCAN_CMD.signal(ScanCommand::Stop);
-                if event.delta > 0 {
-                    BAND_CMD.signal(BandCommand::Up);
-                } else if event.delta < 0 {
-                    BAND_CMD.signal(BandCommand::Down);
+        let deadline = knobs
+            .next_deadline()
+            .map(Instant::from_millis)
+            .unwrap_or(Instant::MAX);
+        let before = knobs.snapshot();
+        match select3(encoder_rx.receive(), knob_rx.receive(), Timer::at(deadline))
+        .await
+        {
+            Either3::First(event) => {
+                let now = Instant::now().as_millis();
+                let Some(function) = knobs.resolve(event.function, now) else {
+                    continue;
+                };
+                if function == EncoderFunction::Volume && knobs.muted {
+                    knobs.muted = false;
+                    VolumeCmd::set(mute_restore);
                 }
-            }
-            EncoderFunction::Vfo => {
-                SCAN_CMD.signal(ScanCommand::Stop);
-                let delta = event.delta as i32 * 500_000; // TEMP debug: 500 kHz step for LPF testing
-                FREQUENCY_CMD.signal(FrequencyCommand::Delta(delta));
-            }
-            EncoderFunction::Volume => {
-                VolumeCmd::from_encoder(event.delta);
-            }
-            EncoderFunction::Microphone => {
-                MICROPHONE_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::RfPower => {
-                if PowerEncoderMode::is_mic() {
-                    MICROPHONE_CMD.signal(event.delta as i16 * STEP_SIZE);
+                if function == EncoderFunction::Vfo {
+                    SCAN_CMD.signal(ScanCommand::Stop);
+                    let hz = event.delta as i32 * knobs.vfo_step_hz();
+                    FREQUENCY_CMD.signal(FrequencyCommand::Delta(hz));
                 } else {
-                    RF_POWER_CMD.signal(event.delta as i16 * STEP_SIZE);
+                    apply(function, event.delta as i16);
                 }
             }
-            EncoderFunction::IfGain => {
-                IF_GAIN_CMD.signal(event.delta as i16 * STEP_SIZE);
+            Either3::Second(cmd) => {
+                let now = Instant::now().as_millis();
+                match cmd {
+                    KnobCommand::ToggleAlt(k) => knobs.toggle_alt(k, now),
+                    KnobCommand::ToggleVfoLock => knobs.vfo_lock = !knobs.vfo_lock,
+                    KnobCommand::ToggleVfoStep => knobs.vfo_coarse = !knobs.vfo_coarse,
+                    KnobCommand::ToggleMute => {
+                        if knobs.muted {
+                            VolumeCmd::set(mute_restore);
+                        } else {
+                            mute_restore = VolumeCmd::current_raw();
+                            VolumeCmd::set(0);
+                        }
+                        knobs.muted = !knobs.muted;
+                    }
+                }
             }
-            EncoderFunction::Clarifier => {
-                CLARIFIER_VALUE_CMD.signal(event.delta as i16 * STEP_SIZE);
+            Either3::Third(()) => {
+                knobs.expire(Instant::now().as_millis());
             }
-            EncoderFunction::Squelch => {
-                SQUELCH_CMD.signal(SquelchCommand::Delta(event.delta as i16 * STEP_SIZE));
+        }
+        let after = knobs.snapshot();
+        if after != before {
+            KNOB_STATE.sender().send(after);
+        }
+    }
+}
+
+/// Applies `steps` detents of a resolved ring function. The VFO is handled by
+/// the encoder task because its step size belongs to the knob layers.
+pub fn apply(function: EncoderFunction, steps: i16) {
+    let delta = steps * STEP_SIZE;
+    match function {
+        EncoderFunction::Band => {
+            SCAN_CMD.signal(ScanCommand::Stop);
+            if steps > 0 {
+                BAND_CMD.signal(BandCommand::Up);
+            } else if steps < 0 {
+                BAND_CMD.signal(BandCommand::Down);
             }
-            EncoderFunction::NbLevel => {
-                NB_LEVEL_CMD.signal(NbLevelCommand::Delta(event.delta as i16 * STEP_SIZE));
-            }
-            EncoderFunction::NrLevel => {
-                NR_LEVEL_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::Compression => {
-                COMPRESSION_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::DspBandwidth => {
-                DSP_BANDWIDTH_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::DspShift => {
-                DSP_SHIFT_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::CwPeakWidth => {
-                CW_PEAK_WIDTH_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::CwPitch => {
-                CW_PITCH_CMD.signal(event.delta as i16 * STEP_SIZE);
-            }
-            EncoderFunction::TxEqLow => {
-                TX_EQ_CMD.signal(TxEqCommand::SetLow(event.delta as i8));
-            }
-            EncoderFunction::TxEqMid => {
-                TX_EQ_CMD.signal(TxEqCommand::SetMid(event.delta as i8));
-            }
-            EncoderFunction::TxEqHigh => {
-                TX_EQ_CMD.signal(TxEqCommand::SetHigh(event.delta as i8));
-            }
-            EncoderFunction::RxEqLow => {
-                RX_EQ_CMD.signal(RxEqCommand::SetLow(event.delta as i8));
-            }
-            EncoderFunction::RxEqMid => {
-                RX_EQ_CMD.signal(RxEqCommand::SetMid(event.delta as i8));
-            }
-            EncoderFunction::RxEqHigh => {
-                RX_EQ_CMD.signal(RxEqCommand::SetHigh(event.delta as i8));
-            }
-            EncoderFunction::VoxGain => {
-                VOX_CMD.signal(VoxCommand::GainDelta(event.delta as i16 * STEP_SIZE));
-            }
-            EncoderFunction::VoxDelay => {
-                VOX_CMD.signal(VoxCommand::DelayDelta(event.delta as i16 * STEP_SIZE));
-            }
-            EncoderFunction::VoxAntiTrip => {
-                VOX_CMD.signal(VoxCommand::AntiTripDelta(event.delta as i16 * STEP_SIZE));
-            }
-            EncoderFunction::ScanStep => {
-                SCAN_CMD.signal(ScanCommand::StepDelta(event.delta as i16 * STEP_SIZE));
-            }
-            EncoderFunction::ScanResume => {
-                SCAN_CMD.signal(ScanCommand::ResumeDelta(event.delta as i16));
-            }
-            EncoderFunction::CwWpm => {
-                CW_KEYER_CMD.signal(CwKeyerCommand::WpmDelta(event.delta as i8));
-            }
-            EncoderFunction::CwWeight => {
-                CW_KEYER_CMD.signal(CwKeyerCommand::WeightDelta(event.delta as i8));
-            }
-            EncoderFunction::CwBreakInDelay => {
-                CW_KEYER_CMD.signal(CwKeyerCommand::BreakInDelayDelta(
-                    event.delta as i16 * STEP_SIZE,
-                ));
-            }
-            EncoderFunction::Menu => {}
+        }
+        EncoderFunction::Vfo | EncoderFunction::Menu => {}
+        EncoderFunction::Volume => {
+            VolumeCmd::from_encoder(steps.clamp(i8::MIN as i16, i8::MAX as i16) as i8);
+        }
+        EncoderFunction::Microphone => MICROPHONE_CMD.signal(delta),
+        EncoderFunction::RfPower => RF_POWER_CMD.signal(delta),
+        EncoderFunction::IfGain => IF_GAIN_CMD.signal(delta),
+        EncoderFunction::Clarifier => CLARIFIER_VALUE_CMD.signal(delta),
+        EncoderFunction::Squelch => SQUELCH_CMD.signal(SquelchCommand::Delta(delta)),
+        EncoderFunction::NbLevel => NB_LEVEL_CMD.signal(NbLevelCommand::Delta(delta)),
+        EncoderFunction::NrLevel => NR_LEVEL_CMD.signal(delta),
+        EncoderFunction::Compression => COMPRESSION_CMD.signal(delta),
+        EncoderFunction::DspBandwidth => DSP_BANDWIDTH_CMD.signal(delta),
+        EncoderFunction::DspShift => DSP_SHIFT_CMD.signal(delta),
+        EncoderFunction::FilterWidth => FILTER_CMD.signal(FilterCommand::Step(steps)),
+        EncoderFunction::CwPeakWidth => CW_PEAK_WIDTH_CMD.signal(delta),
+        EncoderFunction::CwPitch => CW_PITCH_CMD.signal(delta),
+        EncoderFunction::TxEqLow => TX_EQ_CMD.signal(TxEqCommand::SetLow(steps as i8)),
+        EncoderFunction::TxEqMid => TX_EQ_CMD.signal(TxEqCommand::SetMid(steps as i8)),
+        EncoderFunction::TxEqHigh => TX_EQ_CMD.signal(TxEqCommand::SetHigh(steps as i8)),
+        EncoderFunction::RxEqLow => RX_EQ_CMD.signal(RxEqCommand::SetLow(steps as i8)),
+        EncoderFunction::RxEqMid => RX_EQ_CMD.signal(RxEqCommand::SetMid(steps as i8)),
+        EncoderFunction::RxEqHigh => RX_EQ_CMD.signal(RxEqCommand::SetHigh(steps as i8)),
+        EncoderFunction::VoxGain => VOX_CMD.signal(VoxCommand::GainDelta(delta)),
+        EncoderFunction::VoxDelay => VOX_CMD.signal(VoxCommand::DelayDelta(delta)),
+        EncoderFunction::VoxAntiTrip => VOX_CMD.signal(VoxCommand::AntiTripDelta(delta)),
+        EncoderFunction::ScanStep => SCAN_CMD.signal(ScanCommand::StepDelta(delta)),
+        EncoderFunction::ScanResume => SCAN_CMD.signal(ScanCommand::ResumeDelta(steps)),
+        EncoderFunction::CwWpm => CW_KEYER_CMD.signal(CwKeyerCommand::WpmDelta(steps as i8)),
+        EncoderFunction::CwWeight => {
+            CW_KEYER_CMD.signal(CwKeyerCommand::WeightDelta(steps as i8))
+        }
+        EncoderFunction::CwBreakInDelay => {
+            CW_KEYER_CMD.signal(CwKeyerCommand::BreakInDelayDelta(delta))
         }
     }
 }

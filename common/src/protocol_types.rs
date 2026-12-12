@@ -279,6 +279,88 @@ impl PacketSerializable for Wm8940StatusEvent {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct MenuStateEvent {
+    pub open: bool,
+}
+
+impl PacketSerializable for MenuStateEvent {
+    const PACKET_TYPE: PacketType = PacketType::MenuStateEvent;
+
+    fn write_payload(&self, payload: &mut [u8]) {
+        payload[0] = self.open as u8;
+    }
+
+    fn read_payload(payload: &[u8]) -> Option<Self> {
+        Some(Self {
+            open: payload[0] != 0,
+        })
+    }
+}
+
+/// Knob layers and the values their legends show (docs/controls/README.md 3.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KnobState {
+    pub squelch_alt: bool,
+    pub shift_alt: bool,
+    pub vfo_lock: bool,
+    pub vfo_coarse: bool,
+    pub muted: bool,
+    pub dsp_filter: bool,
+    pub nr: bool,
+    pub dsp_shift: i16,
+    pub if_gain_raw: i16,
+    pub nr_level_raw: i16,
+    pub nb_level_raw: i16,
+}
+
+impl KnobState {
+    const FLAGS: usize = 32;
+
+    fn write(&self, p: &mut [u8]) {
+        let flags = [
+            self.squelch_alt,
+            self.shift_alt,
+            self.vfo_lock,
+            self.vfo_coarse,
+            self.muted,
+            self.dsp_filter,
+            self.nr,
+        ];
+        p[Self::FLAGS] = flags
+            .iter()
+            .enumerate()
+            .fold(0u8, |acc, (i, on)| acc | ((*on as u8) << i));
+        let values = [self.dsp_shift, self.if_gain_raw, self.nr_level_raw, self.nb_level_raw];
+        for (i, v) in values.iter().enumerate() {
+            let at = Self::FLAGS + 1 + i * 2;
+            p[at..at + 2].copy_from_slice(&v.to_be_bytes());
+        }
+    }
+
+    fn read(p: &[u8]) -> Self {
+        let f = p[Self::FLAGS];
+        let bit = |i: u8| f & (1 << i) != 0;
+        let v = |i: usize| {
+            let at = Self::FLAGS + 1 + i * 2;
+            i16::from_be_bytes([p[at], p[at + 1]])
+        };
+        Self {
+            squelch_alt: bit(0),
+            shift_alt: bit(1),
+            vfo_lock: bit(2),
+            vfo_coarse: bit(3),
+            muted: bit(4),
+            dsp_filter: bit(5),
+            nr: bit(6),
+            dsp_shift: v(0),
+            if_gain_raw: v(1),
+            nr_level_raw: v(2),
+            nb_level_raw: v(3),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct RadioStateCommand {
     pub rssi_dbm: i8,
     pub forward_power_mw: u16,
@@ -301,6 +383,7 @@ pub struct RadioStateCommand {
     pub power_enc_mic: bool,
     pub cursor_index: u8,
     pub cursor_editing: bool,
+    pub knobs: KnobState,
 }
 
 impl PacketSerializable for RadioStateCommand {
@@ -369,6 +452,7 @@ impl PacketSerializable for RadioStateCommand {
         payload[29] = self.cursor_index;
         payload[30] = if self.cursor_editing { 1 } else { 0 };
         payload[31] = self.preselector as u8;
+        self.knobs.write(payload);
     }
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
@@ -424,6 +508,7 @@ impl PacketSerializable for RadioStateCommand {
             power_enc_mic: payload[28] != 0,
             cursor_index: payload[29],
             cursor_editing: payload[30] != 0,
+            knobs: KnobState::read(payload),
         })
     }
 }
@@ -1372,6 +1457,14 @@ mod preselector_tests {
                 power_enc_mic: true,
                 cursor_index: 2,
                 cursor_editing: true,
+                knobs: KnobState {
+                    shift_alt: true,
+                    vfo_lock: true,
+                    nr: true,
+                    dsp_shift: -250,
+                    nb_level_raw: 700,
+                    ..KnobState::default()
+                },
             };
             let mut pkt = Packet::new();
             cmd.serialize(&mut pkt);
@@ -1380,6 +1473,7 @@ mod preselector_tests {
             assert_eq!(got.frequency, 7_100_000);
             assert_eq!(got.rf_gain_mode, RfGainMode::Preamp);
             assert!(got.cursor_editing);
+            assert_eq!(got.knobs, cmd.knobs);
             pkt.data[1 + 31] = 9;
             assert!(RadioStateCommand::deserialize(&pkt).is_none());
         }

@@ -336,6 +336,7 @@ dependencies = [
  "embedded-hal-bus",
  "heapless 0.9.3",
  "image",
+ "libm",
  "panic-probe",
  "static_cell",
  "ufmt",

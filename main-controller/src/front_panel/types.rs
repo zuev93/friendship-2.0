@@ -13,7 +13,6 @@ pub enum ButtonFunction {
     Transmit,       // Button 1 - PTT
     Tone,           // Button 2 - Tone / No Tone
     TransmitMode,   // Button 3 - cycles SSB -> CW -> AM
-    Rit,            // Button 4 - toggles RIT on/off
     RfGain,         // Button 5 - cycles Attenuator -> Normal -> RF Amp
     Agc,            // Button 6 - toggles AGC on/off
     IcomPtt,        // Button 7 - ICOM PTT
@@ -22,8 +21,12 @@ pub enum ButtonFunction {
     NoiseReduction, // Noise reduction on/off
     IcomUpDown,     // Button 9 - ICOM Up/Down
     Filter,         // Cycles crystal filter: Single -> DoubleWide -> DoubleNarrow
-    Cancel,         // Button 10 - Cancel/Back
-    Ok,             // Button 11 - OK/Select
+    // Encoder pushes: short and long press are told apart by `knobs::PushClassifier`.
+    MultiPush,      // SW10: enter / back
+    VfoPush,        // SW4: tuning step / dial lock
+    DspPush,        // SW11: DSP filter / SHIFT <-> NR level
+    ClarifierPush,  // SW6: clarifier Off -> RIT -> XIT / PWR <-> MIC
+    AfPush,         // SW12: AF mute / SQL <-> IF gain
     AutoNotch,
     CwPeak,
     AudioAgc,
@@ -34,7 +37,6 @@ pub enum ButtonFunction {
     Scan,
     CwKeyMode,
     CwPaddleSwap,
-    MicGainSelect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,6 +55,7 @@ pub enum EncoderFunction {
     Menu,
     DspBandwidth,
     DspShift,
+    FilterWidth,
     CwPeakWidth,
     CwPitch,
     TxEqLow,

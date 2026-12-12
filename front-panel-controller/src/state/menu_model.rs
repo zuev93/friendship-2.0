@@ -4,6 +4,8 @@ use heapless::String;
 use druzhba_common::protocol_types::PowerMenuData;
 
 use super::menu::{MenuItemView, MenuScreen};
+use crate::ui::theme::Theme;
+use crate::ui::waterfall::WfPalette;
 
 pub struct MenuItem {
     pub label: &'static str,
@@ -16,6 +18,7 @@ pub enum MenuItemKind {
     Info(&'static str),
     ErrorLog,
     PowerLine(PowerLineKind),
+    Setting(SettingKind),
 }
 
 #[derive(Clone, Copy)]
@@ -26,29 +29,66 @@ pub enum PowerLineKind {
     Rail3v3,
 }
 
+/// A value the push changes in place (shown as `label .... value`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SettingKind {
+    Theme,
+    WaterfallPalette,
+}
+
+impl SettingKind {
+    pub fn value(self) -> &'static str {
+        match self {
+            SettingKind::Theme => Theme::current().name(),
+            SettingKind::WaterfallPalette => WfPalette::current().name(),
+        }
+    }
+
+    /// Steps the setting; returns true when every screen must repaint.
+    pub fn step(self) -> bool {
+        match self {
+            SettingKind::Theme => {
+                Theme::set(Theme::current().toggled());
+                true
+            }
+            SettingKind::WaterfallPalette => {
+                WfPalette::set(WfPalette::current().next());
+                true
+            }
+        }
+    }
+}
+
+/// One shape for every level: groups end in `>` and show a summary value,
+/// leaves show their value right-aligned, settings change on a push.
+///
+/// ```text
+/// Menu
+/// |- Display >        Theme      Dark | Light
+///                     Waterfall  Spectral | Ice | Ember | Phosphor
+/// |- Power >          PD profile, VBUS, PA, 3V3 rail   (V A W)
+/// |- Errors >  <n>    newest first
+/// `- About >          Firmware   <version>
+/// ```
 pub static ROOT_ITEMS: &[MenuItem] = &[
     MenuItem {
-        label: "Radio Info",
+        label: "Display",
         kind: MenuItemKind::Submenu(&[
             MenuItem {
-                label: "Frequency",
-                kind: MenuItemKind::Info(""),
+                label: "Theme",
+                kind: MenuItemKind::Setting(SettingKind::Theme),
             },
             MenuItem {
-                label: "Mode",
-                kind: MenuItemKind::Info(""),
-            },
-            MenuItem {
-                label: "Band",
-                kind: MenuItemKind::Info(""),
+                label: "Waterfall",
+                kind: MenuItemKind::Setting(SettingKind::WaterfallPalette),
             },
         ]),
     },
     MenuItem {
-        label: "Power Info",
+        label: "Power",
         kind: MenuItemKind::Submenu(&[
             MenuItem {
-                label: "PD Profile",
+                label: "PD profile",
                 kind: MenuItemKind::PowerLine(PowerLineKind::PdProfile),
             },
             MenuItem {
@@ -60,23 +100,25 @@ pub static ROOT_ITEMS: &[MenuItem] = &[
                 kind: MenuItemKind::PowerLine(PowerLineKind::Pa),
             },
             MenuItem {
-                label: "3V3 Rail",
+                label: "3V3 rail",
                 kind: MenuItemKind::PowerLine(PowerLineKind::Rail3v3),
             },
         ]),
     },
     MenuItem {
-        label: "Hardware",
+        label: "Errors",
+        kind: MenuItemKind::ErrorLog,
+    },
+    MenuItem {
+        label: "About",
         kind: MenuItemKind::Submenu(&[MenuItem {
-            label: "FW Version",
+            label: "Firmware",
             kind: MenuItemKind::Info(env!("FW_VERSION")),
         }]),
     },
-    MenuItem {
-        label: "Error Log",
-        kind: MenuItemKind::ErrorLog,
-    },
 ];
+
+pub const POWER_ITEM: u8 = 1;
 
 pub struct MenuState {
     pub active: bool,
@@ -103,7 +145,7 @@ pub fn current_items(path: &heapless::Vec<u8, 4>) -> &'static [MenuItem] {
         let idx = path[i] as usize;
         match &items[idx].kind {
             MenuItemKind::Submenu(sub) => items = sub,
-            MenuItemKind::Info(_) | MenuItemKind::ErrorLog | MenuItemKind::PowerLine(_) => break,
+            _ => break,
         }
         i += 1;
     }
@@ -122,7 +164,7 @@ pub fn current_title(path: &heapless::Vec<u8, 4>) -> &'static str {
         title = items[idx].label;
         match &items[idx].kind {
             MenuItemKind::Submenu(sub) => items = sub,
-            MenuItemKind::Info(_) | MenuItemKind::ErrorLog | MenuItemKind::PowerLine(_) => break,
+            _ => break,
         }
         i += 1;
     }
@@ -130,7 +172,7 @@ pub fn current_title(path: &heapless::Vec<u8, 4>) -> &'static str {
 }
 
 pub fn is_power_submenu(path: &heapless::Vec<u8, 4>) -> bool {
-    path.len() == 1 && path[0] == 1
+    path.len() == 1 && path[0] == POWER_ITEM
 }
 
 pub fn format_power_line(data: &PowerMenuData, kind: PowerLineKind) -> String<40> {
@@ -199,6 +241,7 @@ pub fn build_screen(state: &MenuState, error_count: u32) -> MenuScreen {
                 s
             }
             MenuItemKind::PowerLine(_) => String::new(),
+            MenuItemKind::Setting(k) => String::try_from(k.value()).unwrap_or_default(),
         };
         let tone = match &item.kind {
             MenuItemKind::ErrorLog if error_count > 0 => super::menu::MenuItemTone::Error,
@@ -255,7 +298,7 @@ pub fn build_error_log_screen(
     }
 
     MenuScreen {
-        title: "Error Log",
+        title: "Errors",
         items: views,
         cursor: state.cursor,
         active: state.active,

@@ -9,24 +9,32 @@ use crate::hardware::display::displays_ready;
 use crate::hardware::Displays;
 use druzhba_front_panel_controller::state::frame_timing::FrameTiming;
 use druzhba_front_panel_controller::state::input::{
-    FwUiSignal, SweepStatus, WaterfallLineData, WaterfallLineSignal,
+    FwUiSignal, RadioState, RadioStateSignal, SweepStatus, WaterfallLineData, WaterfallLineSignal,
 };
 use druzhba_front_panel_controller::state::row_clock::{
     RowClockGrid, RowContent, WATERFALL_LINE_STALE_US, WATERFALL_ROWS_PER_SEC,
 };
 use druzhba_front_panel_controller::ui;
 use druzhba_front_panel_controller::ui::spectrum_screen::{
-    SpectrumDirty, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer,
+    LegendPatch, ScopeMarks, SpectrumDirty, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer,
+    WaterfallRing,
 };
+use druzhba_front_panel_controller::ui::theme::Palette;
+use druzhba_front_panel_controller::ui::waterfall::WaterfallLut;
+use static_cell::StaticCell;
 
 pub fn spawn_tasks(
     spawner: SendSpawner,
     displays: &'static Displays,
     waterfall_signal: &'static WaterfallLineSignal,
+    radio_state_signal: &'static RadioStateSignal,
     fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
-    spawner.spawn(render_spectrum_task(displays, waterfall_signal, fw_ui, display_index).unwrap());
+    spawner.spawn(
+        render_spectrum_task(displays, waterfall_signal, radio_state_signal, fw_ui, display_index)
+            .unwrap(),
+    );
 }
 
 struct WaterfallRowClock {
@@ -53,9 +61,15 @@ impl WaterfallRowClock {
 async fn render_spectrum_task(
     displays: &'static Displays,
     waterfall_signal: &'static WaterfallLineSignal,
+    radio_state_signal: &'static RadioStateSignal,
     fw_ui: &'static FwUiSignal,
     display_index: usize,
 ) {
+    static LEGENDS: StaticCell<LegendPatch> = StaticCell::new();
+    let legends = LEGENDS.init(LegendPatch::new());
+    let mut radio_rx = radio_state_signal.receiver().unwrap();
+    let mut radio: Option<RadioState> = None;
+    let mut painted_legends: Option<RadioState> = None;
     let mut buf = WaterfallDisplayBuffer::new();
     let slot = displays.slot(display_index);
     let mut pacer = FramePacer::new();
@@ -68,13 +82,16 @@ async fn render_spectrum_task(
     let mut last_real: Option<WaterfallLineData> = None;
     let mut last_arrival_us: Option<u64> = None;
     let mut row_pixels = [0u16; WIDTH];
-    let mut ring_head: u16 = 0;
+    let mut ring = WaterfallRing::new();
+    // Baked waterfall palette; a theme or palette change re-bakes it and
+    // forces a full repaint.
+    let mut lut = WaterfallLut::new();
 
     loop {
         if !displays_ready() {
             Timer::after(Duration::from_millis(50)).await;
             primed = false;
-            ring_head = 0;
+            ring.reset();
             last_real = None;
             last_arrival_us = None;
             row_clock = WaterfallRowClock::new();
@@ -84,7 +101,7 @@ async fn render_spectrum_task(
         match fw.step(slot).await {
             FwUiStep::Showing => {
                 primed = false;
-                ring_head = 0;
+                ring.reset();
                 last_real = None;
                 last_arrival_us = None;
                 row_clock = WaterfallRowClock::new();
@@ -94,6 +111,10 @@ async fn render_spectrum_task(
         }
 
         pacer.wait_frame_slot().await;
+        if lut.sync(Palette::active()) {
+            primed = false;
+            ring.reset();
+        }
 
         let now_us = Instant::now().as_micros();
         let mut newest = None;
@@ -116,18 +137,31 @@ async fn render_spectrum_task(
             buf.clear_live();
         }
 
+        while let Some(s) = radio_rx.try_changed() {
+            radio = Some(s);
+        }
+        let marks_moved = match &radio {
+            Some(s) => buf.set_marks(ScopeMarks::of(s, buf.center_freq(), buf.span_hz())),
+            None => false,
+        };
+        let legends_dirty = match (&radio, &painted_legends) {
+            (Some(now), Some(was)) => !primed || !LegendPatch::same(was, now),
+            (Some(_), None) => true,
+            _ => false,
+        };
+
         let status_dirty = !primed
             || buf.center_freq() != last_center
             || buf.span_hz() != last_span
             || buf.sweep_status() != last_sweep;
-        let spectrum_dirty = !primed || new_real || clear_live;
+        let spectrum_dirty = !primed || new_real || clear_live || marks_moved;
         let dirty = SpectrumDirty {
             status: status_dirty,
             spectrum: spectrum_dirty,
             waterfall: rows_due > 0,
         };
 
-        if primed && !dirty.status && !dirty.spectrum && !dirty.waterfall {
+        if primed && !dirty.status && !dirty.spectrum && !dirty.waterfall && !legends_dirty {
             pacer.mark_frame_done();
             continue;
         }
@@ -149,14 +183,15 @@ async fn render_spectrum_task(
                 SpectrumPartial::write_newest_row(
                     &mut display,
                     &buf,
+                    &lut,
                     &mut row_pixels,
-                    &mut ring_head,
+                    &mut ring,
                 );
             }
         }
 
         let ok = if !primed {
-            ui::spectrum_screen::render(&mut display.fb, &buf, false);
+            ui::spectrum_screen::render(&mut display.fb, Palette::active(), &buf, false);
             FrameTiming::record_render(
                 display.index(),
                 render_started.elapsed().as_micros() as u32,
@@ -173,21 +208,31 @@ async fn render_spectrum_task(
                     display.take_spi_wait_us(),
                 );
             }
-            ring_head = 0;
+            ring.reset();
             presented
         } else {
             if dirty.status {
-                SpectrumPaint::status_band(&mut display.fb, &buf, false);
+                SpectrumPaint::status_band(&mut display.fb, Palette::active(), &buf, false);
             }
             if dirty.spectrum {
-                SpectrumPaint::spectrum_band(&mut display.fb, &buf);
+                SpectrumPaint::spectrum_band(&mut display.fb, Palette::active(), &buf, &lut);
             }
             FrameTiming::record_render(
                 display.index(),
                 render_started.elapsed().as_micros() as u32,
             );
-            SpectrumPartial::present(&mut display, &dirty, ring_head).await
+            SpectrumPartial::present(&mut display, &dirty, &ring).await
         };
+
+        let ok = ok
+            && match (&radio, legends_dirty) {
+                (Some(state), true) => {
+                    legends.render(Palette::active(), state);
+                    painted_legends = Some(*state);
+                    SpectrumPartial::present_legends(&mut display, legends).await
+                }
+                _ => true,
+            };
 
         if ok {
             display.count_frame();
@@ -199,7 +244,8 @@ async fn render_spectrum_task(
         } else {
             druzhba_common::log_error!(mod: "RSpect", "SPI draw failed");
             primed = false;
-            ring_head = 0;
+            painted_legends = None;
+            ring.reset();
             last_real = None;
             last_arrival_us = None;
             row_clock = WaterfallRowClock::new();
@@ -215,17 +261,13 @@ impl SpectrumPartial {
     fn write_newest_row(
         display: &mut crate::hardware::display::Display,
         buf: &WaterfallDisplayBuffer,
+        lut: &WaterfallLut,
         row_pixels: &mut [u16; WIDTH],
-        ring_head: &mut u16,
+        ring: &mut WaterfallRing,
     ) {
-        let wf_y = SpectrumLayout::WATERFALL_Y;
-        let wf_h = SpectrumLayout::WATERFALL_H;
-        buf.fill_newest_waterfall_row(row_pixels);
-        let slot = *ring_head as usize;
-        display
-            .fb
-            .write_rgb565_row((wf_y as usize) + slot, row_pixels);
-        *ring_head = (*ring_head + 1) % wf_h;
+        buf.fill_newest_waterfall_row(Palette::active(), lut, row_pixels);
+        let y = ring.advance();
+        display.fb.write_rgb565_row(y as usize, row_pixels);
     }
 
     async fn present_waterfall_span(
@@ -235,13 +277,33 @@ impl SpectrumPartial {
         width: u16,
         rows: u16,
     ) -> bool {
+        let band = LegendPatch::AREA;
+        let (band_y0, band_y1) = (band.y0 as u16, band.y1 as u16);
+        let (band_x0, band_x1) = (band.x0 as u16, band.x1 as u16);
         let mut done = 0u16;
         while done < rows {
-            let chunk = (rows - done).min(Self::WATERFALL_PRESENT_CHUNK_ROWS);
-            if !display
-                .present_fb_window(0, screen_y + done, fb_y + done, width, chunk)
-                .await
-            {
+            let sy = screen_y + done;
+            let in_band = sy >= band_y0 && sy < band_y1;
+            let edge = if in_band {
+                band_y1
+            } else if sy < band_y0 {
+                band_y0
+            } else {
+                u16::MAX
+            };
+            let chunk = (rows - done)
+                .min(Self::WATERFALL_PRESENT_CHUNK_ROWS)
+                .min(edge - sy);
+            let fy = fb_y + done;
+            let ok = if in_band {
+                display.present_fb_window(0, sy, fy, band_x0, chunk).await
+                    && display
+                        .present_fb_window(band_x1, sy, fy, width - band_x1, chunk)
+                        .await
+            } else {
+                display.present_fb_window(0, sy, fy, width, chunk).await
+            };
+            if !ok {
                 return false;
             }
             done += chunk;
@@ -249,13 +311,27 @@ impl SpectrumPartial {
         true
     }
 
+    async fn present_legends(
+        display: &mut crate::hardware::display::Display,
+        legends: &LegendPatch,
+    ) -> bool {
+        let a = LegendPatch::AREA;
+        display
+            .present_pixels(
+                a.x0 as u16,
+                a.y0 as u16,
+                a.w() as u16,
+                a.h() as u16,
+                legends.bytes(),
+            )
+            .await
+    }
+
     async fn present(
         display: &mut crate::hardware::display::Display,
         dirty: &SpectrumDirty,
-        ring_head: u16,
+        ring: &WaterfallRing,
     ) -> bool {
-        let wf_y = SpectrumLayout::WATERFALL_Y;
-        let wf_h = SpectrumLayout::WATERFALL_H;
         let width = SpectrumLayout::WIDTH;
 
         display.reset_spi_wait_us();
@@ -281,19 +357,12 @@ impl SpectrumPartial {
             }
         }
         if dirty.waterfall {
-            let head = ring_head;
-            let first = wf_h - head;
-            if first > 0
-                && !Self::present_waterfall_span(display, wf_y, wf_y + head, width, first)
-                    .await
-            {
-                return false;
-            }
-            if head > 0
-                && !Self::present_waterfall_span(display, wf_y + first, wf_y, width, head)
-                    .await
-            {
-                return false;
+            for (screen_y, fb_y, rows) in ring.spans() {
+                if rows > 0
+                    && !Self::present_waterfall_span(display, screen_y, fb_y, width, rows).await
+                {
+                    return false;
+                }
             }
         }
         FrameTiming::record_present(

@@ -17,18 +17,17 @@ impl ButtonMapping {
         map.insert(1, ButtonFunction::Transmit).ok();
         map.insert(2, ButtonFunction::Tone).ok();
         map.insert(3, ButtonFunction::TransmitMode).ok();
-        map.insert(4, ButtonFunction::Rit).ok();
+        map.insert(4, ButtonFunction::NoiseReduction).ok();
         map.insert(5, ButtonFunction::RfGain).ok();
         map.insert(6, ButtonFunction::Agc).ok();
 
-        // ICOM interface buttons (7-9)
-        map.insert(7, ButtonFunction::Scan).ok();
-        map.insert(8, ButtonFunction::NoiseReduction).ok();
-        map.insert(9, ButtonFunction::Ok).ok();
-
-        // Encoder buttons (10-11)
-        map.insert(10, ButtonFunction::MicGainSelect).ok();
-        map.insert(11, ButtonFunction::Cancel).ok();
+        // Encoder pushes (docs/controls/README.md 3.2): id 7 = ENC3SW (SW11),
+        // 8 = ENC4SW (SW10), 9 = ENC1SW (SW6), 10 = ENC5SW (SW12), 11 = ENC2SW (VFO).
+        map.insert(7, ButtonFunction::DspPush).ok();
+        map.insert(8, ButtonFunction::MultiPush).ok();
+        map.insert(9, ButtonFunction::ClarifierPush).ok();
+        map.insert(10, ButtonFunction::AfPush).ok();
+        map.insert(11, ButtonFunction::VfoPush).ok();
 
         map.insert(25, ButtonFunction::NoiseBlanker).ok();
 
@@ -66,15 +65,18 @@ impl EncoderMapping {
     pub fn new() -> Self {
         let mut map = FnvIndexMap::new();
 
-        map.insert(0, EncoderFunction::Vfo).ok();
-        map.insert(1, EncoderFunction::RfPower).ok();
-        map.insert(2, EncoderFunction::Volume).ok();
-        map.insert(3, EncoderFunction::Band).ok();
-        map.insert(4, EncoderFunction::Microphone).ok();
-        map.insert(5, EncoderFunction::IfGain).ok();
-        map.insert(6, EncoderFunction::Clarifier).ok();
-        map.insert(7, EncoderFunction::Menu).ok();
-        map.insert(8, EncoderFunction::Squelch).ok();
+        // Rings (docs/controls/README.md 3.2). An outer ring with an alternate is
+        // resolved through `knobs::KnobLayers`: Squelch/IfGain, RfPower/Microphone,
+        // DspShift/NrLevel.
+        map.insert(0, EncoderFunction::Vfo).ok(); // VFO SW4
+        map.insert(1, EncoderFunction::Squelch).ok(); // SW12 outer
+        map.insert(2, EncoderFunction::Volume).ok(); // SW12 inner
+        map.insert(3, EncoderFunction::RfPower).ok(); // SW6 outer
+        map.insert(4, EncoderFunction::FilterWidth).ok(); // SW11 inner
+        map.insert(5, EncoderFunction::Band).ok(); // SW10 outer
+        map.insert(6, EncoderFunction::Menu).ok(); // SW10 inner (MULTI)
+        map.insert(7, EncoderFunction::Clarifier).ok(); // SW6 inner
+        map.insert(8, EncoderFunction::DspShift).ok(); // SW11 outer
         map.insert(9, EncoderFunction::NbLevel).ok();
         map.insert(10, EncoderFunction::Compression).ok();
         map.insert(11, EncoderFunction::NrLevel).ok();

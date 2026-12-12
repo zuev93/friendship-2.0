@@ -10,6 +10,8 @@ use crate::app::types::FilterType;
 pub enum FilterCommand {
     Cycle,
     Set(FilterType),
+    /// Positive steps widen, negative narrow; stops at the ends.
+    Step(i16),
 }
 
 pub static FILTER_CMD: Signal<PlatformMutex, FilterCommand> = Signal::new();
@@ -40,6 +42,14 @@ pub async fn filter_arbiter_task() {
                     filter = f;
                     user_filter = filter;
                     FILTER.sender().send(filter);
+                }
+                FilterCommand::Step(steps) => {
+                    let next = filter.step(steps);
+                    if next != filter {
+                        filter = next;
+                        user_filter = filter;
+                        FILTER.sender().send(filter);
+                    }
                 }
             },
             Either3::Second(transmit_mode) => {

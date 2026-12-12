@@ -33,8 +33,8 @@ impl FrontLinkStats {
 use crate::front_panel::{
     config::{default_button_mapping, default_encoder_mapping},
     events::{
-        ButtonEvent, EncoderEvent, BUTTON_EVENTS, ENCODER_EVENTS, HEADPHONES_CONNECTED,
-        MENU_ENCODER_EVENTS, WM8940_CODEC_READY,
+        ButtonEvent, CursorCommand, EncoderEvent, BUTTON_EVENTS, CURSOR_CMD, ENCODER_EVENTS,
+        HEADPHONES_CONNECTED, MENU_ENCODER_EVENTS, WM8940_CODEC_READY,
     },
     types::{ControlBusType, EncoderFunction},
 };
@@ -47,7 +47,7 @@ use crate::app::types::FrontStats;
 use common::protocol_types::{
     BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, EncoderDirection,
     EncoderEvent as ProtocolEncoderEvent, FrontStatsEvent,
-    HeadphonesEvent as ProtocolHeadphonesEvent, LogEvent, Wm8940StatusEvent,
+    HeadphonesEvent as ProtocolHeadphonesEvent, LogEvent, MenuStateEvent, Wm8940StatusEvent,
 };
 use common::spi_protocol::{PacketSerializable, PacketType};
 
@@ -66,6 +66,13 @@ async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
         Some(PacketType::HeadphonesEvent) => {
             if let Some(event) = ProtocolHeadphonesEvent::deserialize(packet) {
                 handle_headphones_event(event).await;
+            }
+        }
+        Some(PacketType::MenuStateEvent) => {
+            if let Some(event) = MenuStateEvent::deserialize(packet) {
+                if !event.open {
+                    CURSOR_CMD.send(CursorCommand::MenuClosed).await;
+                }
             }
         }
         Some(PacketType::FrontStatsEvent) => {

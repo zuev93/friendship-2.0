@@ -4,7 +4,12 @@ pub mod main_screen;
 pub mod menu_screen;
 pub mod meter_bar;
 pub mod meter_screen;
+pub mod numerals;
+pub mod paint;
 pub mod spectrum_screen;
+pub mod theme;
+pub mod waterfall;
+pub mod widgets;
 
 use embedded_graphics::pixelcolor::Rgb565;
 

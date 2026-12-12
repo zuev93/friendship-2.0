@@ -145,6 +145,18 @@ impl Display {
         self.driver.write_windows(&windows[..n]).await.is_ok()
     }
 
+    pub async fn present_pixels(&mut self, x: u16, y: u16, w: u16, h: u16, pixels: &[u8]) -> bool {
+        use super::buffered_display::{HEIGHT, WIDTH};
+
+        if x as usize + w as usize > WIDTH
+            || y as usize + h as usize > HEIGHT
+            || pixels.len() != w as usize * h as usize * 2
+        {
+            return false;
+        }
+        self.driver.write_window(x, y, w, h, pixels).await.is_ok()
+    }
+
     pub async fn present_fb_window(
         &mut self,
         x: u16,

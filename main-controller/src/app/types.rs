@@ -81,6 +81,19 @@ impl FilterType {
         }
     }
 
+    /// Moves `steps` presets towards wider (positive) or narrower (negative),
+    /// stopping at Wide and CW-Narrow.
+    pub fn step(self, steps: i16) -> Self {
+        const BY_WIDTH: [FilterType; 4] = [
+            FilterType::CwNarrow,
+            FilterType::Narrow,
+            FilterType::Medium,
+            FilterType::Wide,
+        ];
+        let at = BY_WIDTH.iter().position(|f| *f == self).unwrap_or(1) as i16;
+        BY_WIDTH[(at + steps).clamp(0, 3) as usize]
+    }
+
     pub fn default_for_mode(mode: TransmitMode) -> Self {
         match mode {
             TransmitMode::Usb | TransmitMode::Lsb => Self::Narrow,

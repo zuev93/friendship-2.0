@@ -1,4 +1,5 @@
 use core::convert::Infallible;
+use druzhba_front_panel_controller::ui::paint::Surface;
 use embedded_graphics_core::{
     draw_target::DrawTarget,
     geometry::{OriginDimensions, Point, Size},
@@ -173,5 +174,23 @@ impl DrawTarget for BufferedDisplay {
     fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
         self.fill_rect_raw(0, 0, WIDTH as i32, HEIGHT as i32, color);
         Ok(())
+    }
+}
+
+impl Surface for BufferedDisplay {
+    fn pixel(&self, x: i32, y: i32) -> Rgb565 {
+        let o = (y as usize * WIDTH + x as usize) * 2;
+        match self.pixels().get(o..o + 2) {
+            Some(b) => Rgb565::from(RawU16::new(u16::from_be_bytes([b[0], b[1]]))),
+            None => Rgb565::from(RawU16::new(0)),
+        }
+    }
+
+    fn put(&mut self, x: i32, y: i32, c: Rgb565) {
+        let o = (y as usize * WIDTH + x as usize) * 2;
+        let v = RawU16::from(c).into_inner().to_be_bytes();
+        if let Some(b) = self.back_buffer_mut().get_mut(o..o + 2) {
+            b.copy_from_slice(&v);
+        }
     }
 }

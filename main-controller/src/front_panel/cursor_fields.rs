@@ -1,32 +1,64 @@
 use crate::app::types::PreselectorMode;
 
+use crate::front_panel::types::EncoderFunction;
+
+/// MULTI cursor stops in physical order, left to right across the panel:
+/// SPECTRUM legends (SW11 outer, inner), the MAIN strip (row 1, row 2), then
+/// the METER legends (SW6 outer, inner; SW12 outer, inner). Outer ring first.
+/// The front draws the same indices (`front-panel-controller/src/ui/widgets.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorField {
+    Shift,
+    Bandwidth,
     Band,
     TransmitMode,
     Agc,
     RfGain,
     Preselector,
-    Filter,
-    RfPower,
-    Volume,
+    NoiseBlanker,
+    Power,
+    Clarifier,
     Squelch,
+    Volume,
 }
 
 impl CursorField {
-    pub const COUNT: u8 = 9;
+    pub const ALL: [CursorField; 12] = [
+        Self::Shift,
+        Self::Bandwidth,
+        Self::Band,
+        Self::TransmitMode,
+        Self::Agc,
+        Self::RfGain,
+        Self::Preselector,
+        Self::NoiseBlanker,
+        Self::Power,
+        Self::Clarifier,
+        Self::Squelch,
+        Self::Volume,
+    ];
+    pub const COUNT: u8 = Self::ALL.len() as u8;
+    /// Where a back from browse puts the cursor: the top-centre key on MAIN.
+    pub const HOME: u8 = Self::TransmitMode as u8;
 
     pub fn from_index(index: u8) -> Option<Self> {
-        match index {
-            0 => Some(Self::Band),
-            1 => Some(Self::TransmitMode),
-            2 => Some(Self::Agc),
-            3 => Some(Self::RfGain),
-            4 => Some(Self::Preselector),
-            5 => Some(Self::Filter),
-            6 => Some(Self::RfPower),
-            7 => Some(Self::Volume),
-            8 => Some(Self::Squelch),
+        Self::ALL.get(index as usize).copied()
+    }
+
+    /// Moves the cursor; it stops at both ends instead of wrapping across the panel.
+    pub fn step(index: u8, delta: i8) -> u8 {
+        (index as i16 + delta as i16).clamp(0, Self::COUNT as i16 - 1) as u8
+    }
+
+    /// Fields edited through the same function their knob ring drives (so an
+    /// active alternate layer applies), reverted by turning back.
+    pub fn ring(self) -> Option<EncoderFunction> {
+        match self {
+            Self::Shift => Some(EncoderFunction::DspShift),
+            Self::Power => Some(EncoderFunction::RfPower),
+            Self::Clarifier => Some(EncoderFunction::Clarifier),
+            Self::Squelch => Some(EncoderFunction::Squelch),
+            Self::NoiseBlanker => Some(EncoderFunction::NbLevel),
             _ => None,
         }
     }
@@ -63,23 +95,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn index_map_is_by_field() {
+    fn index_map_is_spatial_and_complete() {
+        use CursorField::*;
         let want = [
-            CursorField::Band,
-            CursorField::TransmitMode,
-            CursorField::Agc,
-            CursorField::RfGain,
-            CursorField::Preselector,
-            CursorField::Filter,
-            CursorField::RfPower,
-            CursorField::Volume,
-            CursorField::Squelch,
+            Shift, Bandwidth, Band, TransmitMode, Agc, RfGain, Preselector, NoiseBlanker, Power,
+            Clarifier, Squelch, Volume,
         ];
         assert_eq!(want.len(), CursorField::COUNT as usize);
         for (i, f) in want.into_iter().enumerate() {
             assert_eq!(CursorField::from_index(i as u8), Some(f));
+            assert_eq!(f as u8, i as u8);
         }
         assert_eq!(CursorField::from_index(CursorField::COUNT), None);
+        assert_eq!(CursorField::from_index(CursorField::HOME), Some(TransmitMode));
+    }
+
+    #[test]
+    fn cursor_stops_at_the_panel_edges() {
+        assert_eq!(CursorField::step(0, -1), 0);
+        assert_eq!(CursorField::step(0, 1), 1);
+        assert_eq!(CursorField::step(10, 5), CursorField::COUNT - 1);
+        assert_eq!(CursorField::step(CursorField::COUNT - 1, 1), CursorField::COUNT - 1);
+        let mut i = 0;
+        for _ in 0..CursorField::COUNT {
+            i = CursorField::step(i, 1);
+        }
+        assert_eq!(i, CursorField::COUNT - 1);
     }
 
     #[test]

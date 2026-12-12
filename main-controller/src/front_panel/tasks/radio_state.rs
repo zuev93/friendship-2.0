@@ -1,21 +1,21 @@
-use embassy_futures::select::{
-    select4, select6, Either4, Either6,
-};
+use embassy_futures::select::{select, select4, select6, Either, Either4, Either6};
 
 use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
-        BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, FILTER, FREQUENCY, IF_GAIN_MODE,
-        MICROPHONE, MODE, NB_ACTIVE, PRESELECTOR_MODE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE, VOLUME,
+        BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, DSP_FILTER_ENABLED, DSP_PBT,
+        FILTER, FREQUENCY, IF_GAIN, IF_GAIN_MODE, MICROPHONE, MODE, NB_ACTIVE, NB_LEVEL,
+        NR_ENABLED, NR_LEVEL, PRESELECTOR_MODE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE,
+        VOLUME,
     },
     app::types::{Band, ClarifierMode, IfGainMode, Mode, PreselectorMode, RfGainMode, TransmitMode},
     front_panel::{
-        events::{CURSOR_STATE, POWER_ENCODER_MIC_MODE},
+        events::{CURSOR_STATE, KNOB_STATE},
         types::ControlBusType,
     },
     main_board::events::CURRENT_RSSI2,
 };
-use common::protocol_types::RadioStateCommand;
+use common::protocol_types::{KnobState, RadioStateCommand};
 use druzhba_macros::instrumented;
 
 #[instrumented(TaskId::RadioState)]
@@ -42,6 +42,15 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut power_enc_mic: bool = false;
     let mut cursor_index: u8 = 0xFF;
     let mut cursor_editing: bool = false;
+    let mut knobs = KnobState {
+        dsp_shift: DSP_PBT.try_get().map(|v| v.raw()).unwrap_or(0),
+        if_gain_raw: IF_GAIN.try_get().map(|v| v.raw()).unwrap_or(0),
+        nr_level_raw: NR_LEVEL.try_get().map(|v| v.raw()).unwrap_or(0),
+        nb_level_raw: NB_LEVEL.try_get().map(|v| v.raw()).unwrap_or(0),
+        dsp_filter: DSP_FILTER_ENABLED.try_get().unwrap_or(false),
+        nr: NR_ENABLED.try_get().unwrap_or(false),
+        ..KnobState::default()
+    };
 
     let mut rssi_rcv = CURRENT_RSSI2.receiver().unwrap();
     let mut coupler_rcv = COUPLER_METRICS.receiver().unwrap();
@@ -60,7 +69,13 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
     let mut volume_rcv = VOLUME.receiver().unwrap();
     let mut squelch_rcv = SQUELCH.receiver().unwrap();
     let mut mic_rcv = MICROPHONE.receiver().unwrap();
-    let mut power_enc_mic_rcv = POWER_ENCODER_MIC_MODE.receiver().unwrap();
+    let mut knob_rcv = KNOB_STATE.receiver().unwrap();
+    let mut dsp_filter_rcv = DSP_FILTER_ENABLED.receiver().unwrap();
+    let mut nr_rcv = NR_ENABLED.receiver().unwrap();
+    let mut dsp_pbt_rcv = DSP_PBT.receiver().unwrap();
+    let mut if_gain_rcv = IF_GAIN.receiver().unwrap();
+    let mut nr_level_rcv = NR_LEVEL.receiver().unwrap();
+    let mut nb_level_rcv = NB_LEVEL.receiver().unwrap();
     let mut cursor_state_rcv = CURSOR_STATE.receiver().unwrap();
 
     loop {
@@ -87,9 +102,16 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 squelch_rcv.changed(),
                 cursor_state_rcv.changed(),
                 mic_rcv.changed(),
-                power_enc_mic_rcv.changed(),
+                preselector_rcv.changed(),
             ),
-            preselector_rcv.changed(),
+            select6(
+                knob_rcv.changed(),
+                dsp_filter_rcv.changed(),
+                nr_rcv.changed(),
+                dsp_pbt_rcv.changed(),
+                if_gain_rcv.changed(),
+                select(nr_level_rcv.changed(), nb_level_rcv.changed()),
+            ),
         )
         .await
         {
@@ -151,13 +173,26 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
                 Either6::Fifth(mic) => {
                     microphone_raw = mic.raw();
                 }
-                Either6::Sixth(mic_mode) => {
-                    power_enc_mic = mic_mode;
+                Either6::Sixth(p) => {
+                    preselector = p;
                 }
             },
-            Either4::Fourth(p) => {
-                preselector = p;
-            }
+            Either4::Fourth(fourth) => match fourth {
+                Either6::First(k) => {
+                    power_enc_mic = k.power_alt;
+                    knobs.squelch_alt = k.squelch_alt;
+                    knobs.shift_alt = k.shift_alt;
+                    knobs.vfo_lock = k.vfo_lock;
+                    knobs.vfo_coarse = k.vfo_coarse;
+                    knobs.muted = k.muted;
+                }
+                Either6::Second(on) => knobs.dsp_filter = on,
+                Either6::Third(on) => knobs.nr = on,
+                Either6::Fourth(shift) => knobs.dsp_shift = shift.raw(),
+                Either6::Fifth(gain) => knobs.if_gain_raw = gain.raw(),
+                Either6::Sixth(Either::First(nr)) => knobs.nr_level_raw = nr.raw(),
+                Either6::Sixth(Either::Second(nb)) => knobs.nb_level_raw = nb.raw(),
+            },
         }
 
         let band_u8 = match band {
@@ -200,6 +235,7 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
             power_enc_mic,
             cursor_index,
             cursor_editing,
+            knobs,
         };
 
         {

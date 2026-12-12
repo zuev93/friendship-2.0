@@ -100,7 +100,7 @@ pub enum TaskId {
     CursorTask,
     PowerMenuSender,
 
-    RitModeLed,
+    NrLed,
     RfGainModeLed,
     TransmitModeLed,
     TransmitLed,
@@ -197,7 +197,7 @@ impl TaskId {
             TaskId::FrontPanelAudio => "FpAudio",
             TaskId::CursorTask => "Cursor",
             TaskId::PowerMenuSender => "PwrMenu",
-            TaskId::RitModeLed => "RitLed",
+            TaskId::NrLed => "NrLed",
             TaskId::RfGainModeLed => "RfGainLed",
             TaskId::TransmitModeLed => "TxModeLed",
             TaskId::TransmitLed => "TxLed",

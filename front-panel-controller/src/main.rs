@@ -66,6 +66,7 @@ async fn main(_spawner: Spawner) {
         &input_state.menu_screen,
         &input_state.error_log,
         &input_state.power_menu_data,
+        &input_state.radio_state,
     );
     tasks::render_meter::spawn_tasks(
         spawner_ui,
@@ -78,6 +79,7 @@ async fn main(_spawner: Spawner) {
         spawner_ui,
         hw.displays,
         &input_state.waterfall_line,
+        &input_state.radio_state,
         &input_state.fw_ui,
         2,
     );

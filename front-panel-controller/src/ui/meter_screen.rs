@@ -1,559 +1,401 @@
 use core::fmt::Write;
 
-use embedded_graphics::{
-    mono_font::{ascii::FONT_6X10, MonoTextStyle},
-    pixelcolor::Rgb565,
-    prelude::*,
-    primitives::{PrimitiveStyle, Rectangle},
-    text::Text,
-};
-use heapless::String;
+use libm::{asinf, cosf, sinf};
 
-use crate::state::input::{IfGainMode, Mode, RadioState, RfGainMode, TransmitMode};
-use crate::ui::{
-    meter_bar, BLACK, BLUE, BRIGHT_GREEN, CYAN, DARK_GRAY, DIM_WHITE, GRAY, GREEN, ORANGE, RED,
-    WHITE, YELLOW,
-};
+use crate::state::input::{Mode, RadioState};
+use crate::ui::paint::{Align, Rect, Regions, Run, Surface};
+use crate::ui::theme::{Palette, Rgb, KEY_H, KEY_ROWS};
+use crate::ui::widgets::{Kit, Legend, Legends, Text, CURSOR_PAD};
 
-const DBM_MIN: i8 = -120;
-const DBM_S9: i8 = -73;
-const DBM_MAX: i8 = -13;
+pub struct MeterScreen;
 
-const MAX_POWER_MW: u16 = 50_000;
-const MAX_SWR: u16 = 500;
-const SWR_WARN: u16 = 200;
+struct Dial;
 
-const BAR_X: i32 = 2;
-const BAR_WIDTH: u32 = 170;
-const BAR_HEIGHT: u32 = 14;
+impl Dial {
+    const CX: f32 = 120.0;
+    const CY: f32 = 250.0;
+    const R: f32 = 200.0;
+    const HALF_CHORD: f32 = 92.0;
+    const BASE_Y: f32 = 79.0;
 
-const TEXT_DIM: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, DIM_WHITE);
-const TEXT_WHITE: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, WHITE);
-const TEXT_GRAY: MonoTextStyle<'static, Rgb565> = MonoTextStyle::new(&FONT_6X10, GRAY);
-
-pub mod dirty {
-    pub const STATUS: u8 = 1 << 0;
-    pub const SCALE: u8 = 1 << 1;
-    pub const SMETER: u8 = 1 << 2;
-    pub const POWER: u8 = 1 << 3;
-    pub const SWR: u8 = 1 << 4;
-    pub const DETAIL: u8 = 1 << 5;
-    pub const ALL: u8 = STATUS | SCALE | SMETER | POWER | SWR | DETAIL;
-}
-
-#[derive(Clone, Copy)]
-pub struct Region {
-    pub x: u16,
-    pub y: u16,
-    pub w: u16,
-    pub h: u16,
-}
-
-pub struct MeterRegions;
-
-impl MeterRegions {
-    pub fn fill(mask: u8, out: &mut [Region; 6]) -> usize {
-        if mask == dirty::ALL {
-            out[0] = Region {
-                x: 0,
-                y: 0,
-                w: 240,
-                h: 135,
-            };
-            return 1;
-        }
-        let mut n = 0usize;
-        if mask & dirty::STATUS != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 0,
-                w: 240,
-                h: 14,
-            };
-            n += 1;
-        }
-        if mask & dirty::SCALE != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 14,
-                w: 240,
-                h: 18,
-            };
-            n += 1;
-        }
-        if mask & dirty::SMETER != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 32,
-                w: 240,
-                h: 34,
-            };
-            n += 1;
-        }
-        if mask & dirty::POWER != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 78,
-                w: 240,
-                h: 18,
-            };
-            n += 1;
-        }
-        if mask & dirty::SWR != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 96,
-                w: 240,
-                h: 18,
-            };
-            n += 1;
-        }
-        if mask & dirty::DETAIL != 0 {
-            out[n] = Region {
-                x: 0,
-                y: 115,
-                w: 240,
-                h: 20,
-            };
-            n += 1;
-        }
-        n
+    fn half() -> f32 {
+        asinf(Self::HALF_CHORD / Self::R)
     }
-}
 
-pub fn dirty_mask(
-    prev: Option<&RadioState>,
-    next: &RadioState,
-    prev_peak: i8,
-    next_peak: i8,
-) -> u8 {
-    let Some(p) = prev else {
-        return dirty::ALL;
-    };
-    let mut m = 0u8;
-    if p.mode != next.mode
-        || p.transmit_mode != next.transmit_mode
-        || p.agc_mode != next.agc_mode
-        || p.rf_gain_mode != next.rf_gain_mode
-        || p.filter_bw_hz != next.filter_bw_hz
-        || p.nb_active != next.nb_active
-        || p.cursor_index != next.cursor_index
-        || p.cursor_editing != next.cursor_editing
-    {
-        m |= dirty::STATUS;
+    fn ang(f: f32) -> f32 {
+        let h = Self::half();
+        -h + f * 2.0 * h
     }
-    if p.rssi_dbm != next.rssi_dbm || prev_peak != next_peak {
-        m |= dirty::SMETER;
-    }
-    if p.forward_power_mw != next.forward_power_mw
-        || p.rf_power_centipercent != next.rf_power_centipercent
-        || p.microphone_raw != next.microphone_raw
-        || p.power_enc_mic != next.power_enc_mic
-    {
-        m |= dirty::POWER | dirty::DETAIL;
-    }
-    if p.vswr_x100 != next.vswr_x100 {
-        m |= dirty::SWR | dirty::DETAIL;
-    }
-    m
-}
 
-pub fn render(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState, peak_dbm: i8) {
-    let _ = target.clear(BLACK);
-    render_content(target, state, peak_dbm, dirty::ALL);
-}
+    fn pt(a: f32, r: f32) -> (f32, f32) {
+        (Self::CX + r * sinf(a), Self::CY - r * cosf(a))
+    }
 
-pub fn render_content(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    state: &RadioState,
-    peak_dbm: i8,
-    mask: u8,
-) {
-    if mask == 0 {
-        return;
-    }
-    if mask & dirty::STATUS != 0 {
-        draw_status_bar(target, state);
-    }
-    if mask & dirty::SCALE != 0 {
-        draw_scale(target);
-    }
-    if mask & dirty::SMETER != 0 {
-        draw_smeter_bar(target, state.rssi_dbm, peak_dbm);
-        draw_smeter_readout(target, state.rssi_dbm);
-    }
-    if mask & dirty::POWER != 0 {
-        if state.power_enc_mic {
-            draw_mic_bar(target, state.microphone_raw);
+    fn frac(dbm: i8) -> f32 {
+        let d = dbm as f32;
+        if d <= -73.0 {
+            ((d + 121.0) / 48.0 * 0.5).clamp(0.0, 0.5)
         } else {
-            draw_power_bar(target, state.forward_power_mw, state.rf_power_centipercent);
+            (0.5 + (d + 73.0) / 60.0 * 0.5).min(1.0)
         }
     }
-    if mask & dirty::SWR != 0 {
-        draw_swr_bar(target, state.vswr_x100);
-    }
-    if mask & dirty::DETAIL != 0 {
-        draw_detail_bar(target, state.forward_power_mw, state.vswr_x100);
-    }
-}
 
-fn dbm_to_bar(dbm: i8) -> u16 {
-    let clamped = dbm.clamp(DBM_MIN, DBM_MAX);
-    ((clamped as i32 - DBM_MIN as i32) * 4095 / (DBM_MAX as i32 - DBM_MIN as i32)) as u16
-}
-
-fn s9_bar() -> u16 {
-    dbm_to_bar(DBM_S9)
-}
-
-fn cursor_highlight_color(state: &RadioState, index: u8) -> Option<Rgb565> {
-    if state.cursor_index != index {
-        return None;
+    fn needle(dbm: i8) -> ((f32, f32), (f32, f32)) {
+        let a = Self::ang(Self::frac(dbm));
+        let start = Self::pt(a, (Self::CY - Self::BASE_Y) / cosf(a));
+        (start, Self::pt(a, Self::R + 6.0))
     }
-    if state.cursor_editing {
-        Some(YELLOW)
-    } else {
-        Some(CYAN)
+
+    fn needle_rect(dbm: i8) -> Rect {
+        let (s, t) = Self::needle(dbm);
+        Rect::new(
+            s.0.min(t.0) as i32 - 4,
+            MeterScreen::FACE.y0,
+            s.0.max(t.0) as i32 + 6,
+            MeterScreen::FACE.y1,
+        )
+    }
+
+    fn peak_rect(dbm: i8) -> Rect {
+        let (x, _) = Self::pt(Self::ang(Self::frac(dbm)), Self::R + 8.0);
+        Rect::new(x as i32 - 6, MeterScreen::FACE.y0, x as i32 + 7, MeterScreen::FACE.y1)
     }
 }
 
-fn draw_cursor_outline(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
-    color: Rgb565,
-) {
-    let _ = Rectangle::new(Point::new(x - 1, y), Size::new(w + 2, h))
-        .into_styled(PrimitiveStyle::with_stroke(color, 1))
-        .draw(target);
+pub struct SReading;
+
+impl SReading {
+    pub fn text(dbm: i8) -> Text {
+        let d = dbm as i32;
+        let mut t = Text::new();
+        if d <= -73 {
+            write!(t, "S{}", ((d + 127) / 6).clamp(0, 9)).ok();
+        } else {
+            write!(t, "S9+{}", d + 73).ok();
+        }
+        t
+    }
 }
 
-fn draw_status_bar(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState) {
-    let _ = Rectangle::new(Point::new(0, 0), Size::new(240, 14))
-        .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
-        .draw(target);
-
-    let style = TEXT_DIM;
-    let mode_style = TEXT_WHITE;
-
-    let tx_mode = match state.transmit_mode {
-        TransmitMode::Usb => "USB",
-        TransmitMode::Lsb => "LSB",
-        TransmitMode::Cw => "CW",
-        TransmitMode::Am => "AM",
-    };
-    let tm_w = (tx_mode.len() as u32) * 6;
-    Text::new(tx_mode, Point::new(2, 10), mode_style)
-        .draw(target)
-        .ok();
-    if let Some(color) = cursor_highlight_color(state, 1) {
-        draw_cursor_outline(target, 2, 0, tm_w, 14, color);
-    }
-
-    let agc = match state.agc_mode {
-        IfGainMode::Manual => "AGC:MAN",
-        IfGainMode::AgcFast => "AGC:FAST",
-        IfGainMode::AgcSlow => "AGC:SLOW",
-    };
-    let agc_w = (agc.len() as u32) * 6;
-    Text::new(agc, Point::new(30, 10), style).draw(target).ok();
-    if let Some(color) = cursor_highlight_color(state, 2) {
-        draw_cursor_outline(target, 30, 0, agc_w, 14, color);
-    }
-
-    let mut bw_str: String<8> = String::new();
-    if state.filter_bw_hz >= 1000 {
-        let _ = write!(
-            bw_str,
-            "{}.{}k",
-            state.filter_bw_hz / 1000,
-            (state.filter_bw_hz % 1000) / 100
-        );
-    } else {
-        let _ = write!(bw_str, "{}Hz", state.filter_bw_hz);
-    }
-    let bw_w = (bw_str.len() as u32) * 6;
-    Text::new(&bw_str, Point::new(96, 10), style)
-        .draw(target)
-        .ok();
-    if let Some(color) = cursor_highlight_color(state, 5) {
-        draw_cursor_outline(target, 96, 0, bw_w, 14, color);
-    }
-
-    let rf = match state.rf_gain_mode {
-        RfGainMode::Attenuator => "ATT",
-        RfGainMode::Normal => "IPO",
-        RfGainMode::Preamp => "AMP",
-    };
-    let rf_w = (rf.len() as u32) * 6;
-    Text::new(rf, Point::new(138, 10), style).draw(target).ok();
-    if let Some(color) = cursor_highlight_color(state, 3) {
-        draw_cursor_outline(target, 138, 0, rf_w, 14, color);
-    }
-
-    let (mode_label, mode_color) = match state.mode {
-        Mode::StandBy => ("STBY", GRAY),
-        Mode::Rx => ("RX", BRIGHT_GREEN),
-        Mode::Tx => ("TX", RED),
-        Mode::Booting => ("BOOT", CYAN),
-        Mode::WarmUp(_) => ("WARM", YELLOW),
-        Mode::CoolDown => ("COOL", ORANGE),
-        Mode::Degraded => ("FAULT", RED),
-    };
-    if state.nb_active {
-        let nb_style = MonoTextStyle::new(&FONT_6X10, RED);
-        Text::new("NB", Point::new(186, 10), nb_style)
-            .draw(target)
-            .ok();
-    }
-    let mode_rx_style = MonoTextStyle::new(&FONT_6X10, mode_color);
-    Text::new(mode_label, Point::new(210, 10), mode_rx_style)
-        .draw(target)
-        .ok();
-}
-
-fn draw_scale(target: &mut impl DrawTarget<Color = Rgb565>) {
-    let _ = Rectangle::new(Point::new(0, 14), Size::new(240, 16))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-    let style = TEXT_GRAY;
-
-    let labels: &[(i32, &str)] = &[
-        (0, "1"),
-        (20, "3"),
-        (41, "5"),
-        (61, "7"),
-        (82, "9"),
-        (107, "+20"),
-        (132, "+40"),
-        (157, "+60"),
+impl MeterScreen {
+    const FACE: Rect = Rect::new(4, 28, 236, 84);
+    const BOXES: [Rect; 3] = [
+        Rect::new(6, 7, 66, 26),
+        Rect::new(69, 7, 152, 26),
+        Rect::new(155, 7, 234, 26),
     ];
-    let base_x = BAR_X;
-    for &(offset, label) in labels {
-        Text::new(label, Point::new(base_x + offset, 26), style)
-            .draw(target)
-            .ok();
+    const TX_BADGE: Rect = Rect::new(6, 7, 42, 26);
+    const SET_BOX: Rect = Rect::new(157, 7, 234, 26);
+    const LEGEND_COLS: [[i32; 2]; 2] = [[6, 118], [122, 234]];
+    const BAR_SEGMENTS: i32 = 26;
+    const PO_FULL_SCALE_W: f32 = 60.0;
+
+    pub fn render<S: Surface>(s: &mut S, p: &Palette, state: &RadioState, peak_dbm: i8) {
+        Self::render_regions(s, p, state, peak_dbm, &Regions::full());
     }
 
-    let tick_y: i32 = 28;
-    let _ = Rectangle::new(Point::new(BAR_X, tick_y), Size::new(BAR_WIDTH, 1))
-        .into_styled(PrimitiveStyle::with_fill(GRAY))
-        .draw(target);
-}
-
-fn draw_smeter_bar(target: &mut impl DrawTarget<Color = Rgb565>, dbm: i8, peak_dbm: i8) {
-    let y: i32 = 32;
-    let height: u32 = 16;
-    let value = dbm_to_bar(dbm);
-    let peak = dbm_to_bar(peak_dbm);
-
-    let _ = Rectangle::new(Point::new(BAR_X, y), Size::new(BAR_WIDTH, height))
-        .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
-        .draw(target);
-
-    meter_bar::draw_gradient_meter(
-        target,
-        BAR_X,
-        y,
-        BAR_WIDTH,
-        height,
-        value,
-        4095,
-        s9_bar(),
-        GREEN,
-        YELLOW,
-        DARK_GRAY,
-    );
-
-    if peak > value.saturating_add(40) {
-        let peak_x = (peak as u32 * BAR_WIDTH) / 4095;
-        let _ = Rectangle::new(Point::new(BAR_X + peak_x as i32, y), Size::new(2, height))
-            .into_styled(PrimitiveStyle::with_fill(WHITE))
-            .draw(target);
-    }
-}
-
-fn draw_smeter_readout(target: &mut impl DrawTarget<Color = Rgb565>, dbm: i8) {
-    let y: i32 = 62;
-    let _ = Rectangle::new(Point::new(0, y - 10), Size::new(240, 14))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-
-    let style = TEXT_WHITE;
-    let dim_style = TEXT_DIM;
-
-    let mut s_str: String<12> = String::new();
-
-    if dbm <= DBM_S9 {
-        let s_unit = ((dbm as i32 - DBM_MIN as i32) * 9) / (DBM_S9 as i32 - DBM_MIN as i32);
-        let s_unit = s_unit.clamp(0, 9);
-        let _ = write!(s_str, "S{}", s_unit);
-    } else {
-        let over = dbm as i32 - DBM_S9 as i32;
-        let over = (over / 10) * 10;
-        let _ = write!(s_str, "S9+{}", over);
+    pub fn render_regions<S: Surface>(
+        s: &mut S,
+        p: &Palette,
+        state: &RadioState,
+        peak_dbm: i8,
+        regions: &Regions,
+    ) {
+        for clip in regions.as_slice() {
+            let mut kit = Kit::new(s, p, *clip);
+            kit.background();
+            if state.mode == Mode::Tx {
+                Self::tx(&mut kit, state);
+            } else {
+                Self::rx(&mut kit, state, peak_dbm);
+            }
+            Self::legends(&mut kit, state);
+        }
     }
 
-    Text::new(&s_str, Point::new(130, y), style)
-        .draw(target)
-        .ok();
-
-    let mut dbm_str: String<12> = String::new();
-    let _ = write!(dbm_str, "{} dBm", dbm);
-    Text::new(&dbm_str, Point::new(190, y), dim_style)
-        .draw(target)
-        .ok();
-}
-
-fn draw_power_bar(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    forward_power_mw: u16,
-    rf_power_centipercent: u16,
-) {
-    let y: i32 = 78;
-    let bar_x: i32 = 26;
-    let bar_w: u32 = 144;
-    let label_style = TEXT_DIM;
-    let val_style = TEXT_WHITE;
-
-    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-
-    Text::new("PWR", Point::new(2, y + 10), label_style)
-        .draw(target)
-        .ok();
-
-    meter_bar::draw_meter_bar(
-        target,
-        bar_x,
-        y,
-        bar_w,
-        BAR_HEIGHT,
-        forward_power_mw,
-        MAX_POWER_MW,
-        BLUE,
-        DARK_GRAY,
-    );
-
-    let target_mw = (rf_power_centipercent as u32 * MAX_POWER_MW as u32 / 10000) as u16;
-    let target_x = (target_mw as u32 * bar_w) / MAX_POWER_MW as u32;
-    let _ = Rectangle::new(
-        Point::new(bar_x + target_x as i32, y),
-        Size::new(1, BAR_HEIGHT),
-    )
-    .into_styled(PrimitiveStyle::with_fill(WHITE))
-    .draw(target);
-
-    let mut pwr_str: String<10> = String::new();
-    let watts = forward_power_mw / 1000;
-    let frac = (forward_power_mw % 1000) / 100;
-    let _ = write!(pwr_str, "{}.{} W", watts, frac);
-    Text::new(&pwr_str, Point::new(176, y + 10), val_style)
-        .draw(target)
-        .ok();
-}
-
-fn draw_mic_bar(target: &mut impl DrawTarget<Color = Rgb565>, microphone_raw: i16) {
-    let y: i32 = 78;
-    let bar_x: i32 = 26;
-    let bar_w: u32 = 144;
-    let label_style = TEXT_DIM;
-    let val_style = TEXT_WHITE;
-    const MIC_MAX: u16 = 1000;
-
-    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-
-    Text::new("MIC", Point::new(2, y + 10), label_style)
-        .draw(target)
-        .ok();
-
-    let level = microphone_raw.clamp(0, MIC_MAX as i16) as u16;
-    meter_bar::draw_meter_bar(
-        target,
-        bar_x,
-        y,
-        bar_w,
-        BAR_HEIGHT,
-        level,
-        MIC_MAX,
-        GREEN,
-        DARK_GRAY,
-    );
-
-    let mut mic_str: String<10> = String::new();
-    let pct = (level as u32 * 100) / MIC_MAX as u32;
-    let _ = write!(mic_str, "{}%", pct);
-    Text::new(&mic_str, Point::new(176, y + 10), val_style)
-        .draw(target)
-        .ok();
-}
-
-fn draw_swr_bar(target: &mut impl DrawTarget<Color = Rgb565>, vswr_x100: u16) {
-    let y: i32 = 96;
-    let label_style = TEXT_DIM;
-    let val_style = TEXT_WHITE;
-
-    let _ = Rectangle::new(Point::new(0, y), Size::new(240, BAR_HEIGHT + 4))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-
-    Text::new("SWR", Point::new(2, y + 10), label_style)
-        .draw(target)
-        .ok();
-
-    let bar_color = if vswr_x100 > SWR_WARN { RED } else { GREEN };
-    meter_bar::draw_meter_bar(
-        target, 26, y, 144, BAR_HEIGHT, vswr_x100, MAX_SWR, bar_color, DARK_GRAY,
-    );
-
-    let mut swr_str: String<10> = String::new();
-    let whole = vswr_x100 / 100;
-    let frac = vswr_x100 % 100;
-    if frac < 10 {
-        let _ = write!(swr_str, "{}.0{}:1", whole, frac);
-    } else {
-        let _ = write!(swr_str, "{}.{}:1", whole, frac / 10);
+    pub fn dirty(prev: Option<(&RadioState, i8)>, next: &RadioState, peak: i8) -> Regions {
+        let Some((p, prev_peak)) = prev else {
+            return Regions::full();
+        };
+        if (p.mode == Mode::Tx) != (next.mode == Mode::Tx) {
+            return Regions::full();
+        }
+        let mut out = Regions::new();
+        if next.mode == Mode::Tx {
+            if p.rf_power_centipercent != next.rf_power_centipercent {
+                out.add(Self::SET_BOX.grow(2));
+            }
+            if p.forward_power_mw != next.forward_power_mw {
+                out.add(Self::bar_row(0));
+            }
+            if p.vswr_x100 != next.vswr_x100 {
+                out.add(Self::bar_row(1));
+            }
+        } else {
+            if SReading::text(p.rssi_dbm) != SReading::text(next.rssi_dbm) {
+                out.add(Self::BOXES[0].grow(2));
+            }
+            if SReading::text(prev_peak) != SReading::text(peak) {
+                out.add(Self::BOXES[1].grow(2));
+            }
+            if p.rssi_dbm != next.rssi_dbm {
+                out.add(Self::BOXES[2].grow(2));
+                out.add(Dial::needle_rect(p.rssi_dbm).union(Dial::needle_rect(next.rssi_dbm)));
+            }
+            if prev_peak != peak {
+                out.add(Dial::peak_rect(prev_peak).union(Dial::peak_rect(peak)));
+            }
+        }
+        let (a, b) = (Self::legend_items(p), Self::legend_items(next));
+        for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+            if x != y {
+                out.add(Self::legend_rect(i).grow(CURSOR_PAD));
+            }
+        }
+        out
     }
-    Text::new(&swr_str, Point::new(176, y + 10), val_style)
-        .draw(target)
-        .ok();
-}
 
-fn draw_detail_bar(
-    target: &mut impl DrawTarget<Color = Rgb565>,
-    forward_power_mw: u16,
-    vswr_x100: u16,
-) {
-    let y: i32 = 125;
-    let style = TEXT_DIM;
+    fn bar_row(i: i32) -> Rect {
+        let y = 30 + i * 17;
+        Rect::new(Self::FACE.x0, y, Self::FACE.x1, y + 17)
+    }
 
-    let _ = Rectangle::new(Point::new(0, y - 10), Size::new(240, 14))
-        .into_styled(PrimitiveStyle::with_fill(DARK_GRAY))
-        .draw(target);
+    /// Legend tabs as (legend, rect) in cursor order: PWR, RIT, SQL, VOL.
+    pub fn cursor_stops(s: &RadioState) -> [(Legend, Rect); 4] {
+        let items = Self::legend_items(s);
+        let mut i = 0;
+        items.map(|l| {
+            i += 1;
+            (l, Self::legend_rect(i - 1))
+        })
+    }
 
-    let mut fwd_str: String<12> = String::new();
-    let _ = write!(fwd_str, "FWD:{}W", forward_power_mw / 1000);
-    Text::new(&fwd_str, Point::new(2, y), style)
-        .draw(target)
-        .ok();
+    fn legend_items(s: &RadioState) -> [Legend; 4] {
+        [
+            Legends::power(s),
+            Legends::clarifier_legend(s),
+            Legends::squelch(s),
+            Legends::volume(s),
+        ]
+    }
 
-    let reflected_mw = if vswr_x100 > 100 {
-        let gamma_num = (vswr_x100 as u32).saturating_sub(100);
-        let gamma_den = vswr_x100 as u32 + 100;
-        ((forward_power_mw as u32 * gamma_num * gamma_num) / (gamma_den * gamma_den)) as u16
-    } else {
-        0
-    };
-    let mut ref_str: String<12> = String::new();
-    let ref_w = reflected_mw / 1000;
-    let ref_frac = (reflected_mw % 1000) / 100;
-    let _ = write!(ref_str, "REF:{}.{}W", ref_w, ref_frac);
-    Text::new(&ref_str, Point::new(72, y), style)
-        .draw(target)
-        .ok();
+    /// SW6 tabs on the left (outer PWR/MIC above inner RIT/XIT), SW12 tabs on
+    /// the right (outer SQL/IF above inner VOL).
+    pub fn legend_rect(i: usize) -> Rect {
+        let x = Self::LEGEND_COLS[i / 2];
+        let y = KEY_ROWS[i % 2];
+        Rect::new(x[0], y, x[1], y + KEY_H)
+    }
+
+    fn legends<S: Surface>(kit: &mut Kit<'_, S>, state: &RadioState) {
+        for (i, item) in Self::legend_items(state).iter().enumerate() {
+            let r = Self::legend_rect(i);
+            if kit.pen.touches(r.grow(CURSOR_PAD)) {
+                kit.legend(r, item);
+            }
+        }
+    }
+
+    fn rx<S: Surface>(kit: &mut Kit<'_, S>, state: &RadioState, peak_dbm: i8) {
+        let p = *kit.p;
+        let dbm = state.rssi_dbm;
+        let s_now = SReading::text(dbm);
+        let s_peak = SReading::text(peak_dbm);
+        let mut level = Text::new();
+        write!(level, "{}", dbm).ok();
+        let readouts: [&[Run]; 3] = [
+            &[Run::value(&s_now, p.text)],
+            &[Run::caption("PK", p.dim), Run::value(&s_peak, p.text)],
+            &[Run::value(&level, p.text), Run::caption("dBm", p.dim)],
+        ];
+        for (r, runs) in Self::BOXES.iter().zip(readouts.iter()) {
+            if kit.pen.touches(r.grow(2)) {
+                kit.well(*r, 4.0);
+                kit.pen.label(*r, Align::Center, runs);
+            }
+        }
+        if !kit.pen.touches(Self::FACE) {
+            return;
+        }
+        Self::dial(kit, &p);
+        let ap = Dial::ang(Dial::frac(peak_dbm));
+        let w = 3.2 / Dial::R;
+        kit.pen.convex(
+            &[
+                Dial::pt(ap, Dial::R + 1.5),
+                Dial::pt(ap + w, Dial::R + 8.0),
+                Dial::pt(ap - w, Dial::R + 8.0),
+            ],
+            p.peak,
+            1.0,
+        );
+        let (start, tip) = Dial::needle(dbm);
+        kit.pen.line(
+            (start.0 + 1.3, start.1 + 0.8),
+            (tip.0 + 1.3, tip.1 + 0.8),
+            2.0,
+            p.lo,
+            0.45,
+        );
+        kit.pen.line(start, tip, 3.4, p.lo, 0.75);
+        kit.pen.line(start, tip, 1.8, p.needle, 1.0);
+        let fb = Self::FACE.f();
+        let cover = p.well_bot.mix(p.lo, 0.35);
+        kit.pen.rrect(
+            [fb[0] + 2.0, Dial::BASE_Y - 1.0, fb[2] - 4.0, 4.0],
+            2.0,
+            cover,
+            cover,
+            1.0,
+        );
+        kit.pen.rrect(
+            [fb[0] + 4.0, Dial::BASE_Y - 1.0, fb[2] - 8.0, 1.0],
+            0.0,
+            p.hi,
+            p.hi,
+            0.18,
+        );
+    }
+
+    fn dial<S: Surface>(kit: &mut Kit<'_, S>, p: &Palette) {
+        kit.well(Rect::new(4, 28, 236, 83), 6.0);
+        let center = (Dial::CX, Dial::CY);
+        kit.pen.arc(
+            center,
+            Dial::R,
+            1.6,
+            (Dial::ang(0.0), Dial::ang(0.5)),
+            p.text,
+            0.9,
+        );
+        kit.pen.arc(
+            center,
+            Dial::R + 1.0,
+            3.2,
+            (Dial::ang(0.5), Dial::ang(1.0)),
+            p.over,
+            1.0,
+        );
+        for u in 1..=9 {
+            let a = Dial::ang((u - 1) as f32 / 8.0 * 0.5);
+            let len = if u % 2 == 1 { 6.0 } else { 3.5 };
+            Self::tick(kit, a, len, p.text);
+            if u % 2 == 1 {
+                let mut t = Text::new();
+                write!(t, "{}", u).ok();
+                Self::scale_label(kit, a, 15, &t, p.text);
+            }
+        }
+        for k in 1..=6 {
+            let a = Dial::ang(0.5 + k as f32 / 6.0 * 0.5);
+            let len = if k % 2 == 0 { 6.0 } else { 3.5 };
+            Self::tick(kit, a, len, p.over);
+            if k % 2 == 0 {
+                let mut t = Text::new();
+                write!(t, "+{}", k * 10).ok();
+                Self::scale_label(kit, a, 16, &t, p.over);
+            }
+        }
+    }
+
+    fn tick<S: Surface>(kit: &mut Kit<'_, S>, a: f32, len: f32, c: Rgb) {
+        kit.pen
+            .line(Dial::pt(a, Dial::R - 1.0), Dial::pt(a, Dial::R + len), 1.4, c, 1.0);
+    }
+
+    fn scale_label<S: Surface>(kit: &mut Kit<'_, S>, a: f32, half_w: i32, t: &str, c: Rgb) {
+        let (x, y) = Dial::pt(a, Dial::R + 15.0);
+        let (x, y) = (x as i32, y as i32);
+        let frame = Rect::new(x - half_w, y - 10, x + half_w + 1, y + 11);
+        kit.pen.label(frame, Align::Center, &[Run::caption(t, c)]);
+    }
+
+    fn tx<S: Surface>(kit: &mut Kit<'_, S>, state: &RadioState) {
+        let p = *kit.p;
+        if kit.pen.touches(Self::TX_BADGE.grow(2)) {
+            kit.pill(Self::TX_BADGE, p.tx, Some(p.on_tx));
+            kit.pen
+                .label(Self::TX_BADGE, Align::Center, &[Run::caption("TX", p.on_tx)]);
+        }
+        if kit.pen.touches(Self::SET_BOX.grow(2)) {
+            let mut pct = Text::new();
+            write!(pct, "{}%", state.rf_power_centipercent / 100).ok();
+            kit.well(Self::SET_BOX, 4.0);
+            kit.pen.label(
+                Self::SET_BOX,
+                Align::Center,
+                &[Run::caption("SET", p.dim), Run::value(&pct, p.text)],
+            );
+        }
+        if !kit.pen.touches(Self::FACE) {
+            return;
+        }
+        kit.well(Rect::new(4, 28, 236, 83), 6.0);
+        let watts = state.forward_power_mw as u32 / 1000;
+        let mut po = Text::new();
+        write!(po, "{}", watts).ok();
+        let mut swr = Text::new();
+        write!(swr, "{}.{}", state.vswr_x100 / 100, (state.vswr_x100 % 100) / 10).ok();
+        let rows: [(&str, Option<f32>, &[Run]); 3] = [
+            (
+                "PO",
+                Some(watts as f32 / Self::PO_FULL_SCALE_W),
+                &[Run::value(&po, p.text), Run::caption("W", p.dim)],
+            ),
+            (
+                "SWR",
+                Some((state.vswr_x100 as f32 / 100.0 - 1.0) / 2.0),
+                &[Run::value(&swr, p.text)],
+            ),
+            ("ALC", None, &[Run::value(Legends::PLACEHOLDER, p.dim)]),
+        ];
+        for (i, (cap, frac, value)) in rows.iter().enumerate() {
+            let row = Self::bar_row(i as i32);
+            if !kit.pen.touches(row) {
+                continue;
+            }
+            let y = row.y0;
+            kit.pen.label(
+                Rect::new(8, y, 42, y + 17),
+                Align::Left(2),
+                &[Run::caption(cap, p.dim)],
+            );
+            Self::bar(kit, &p, i, y, frac.unwrap_or(0.0));
+            kit.pen
+                .label(Rect::new(174, y, 234, y + 17), Align::Right(3), value);
+        }
+    }
+
+    fn bar<S: Surface>(kit: &mut Kit<'_, S>, p: &Palette, row: usize, y: i32, frac: f32) {
+        let n = Self::BAR_SEGMENTS;
+        let lit = (frac.clamp(0.0, 1.0) * n as f32 + 0.5) as i32;
+        let yf = y as f32;
+        for k in 0..n {
+            let x = 44.0 + k as f32 * 5.0;
+            let pos = (k as f32 + 0.5) / n as f32;
+            let tone = match row {
+                1 if pos > 0.5 => p.bar_bad,
+                1 if pos > 0.25 => p.bar_warn,
+                1 => p.rx,
+                2 if pos > 0.6 => p.bar_warn,
+                _ => p.bar_on,
+            };
+            if k < lit {
+                kit.pen
+                    .rrect([x, yf + 4.0, 4.0, 8.0], 1.0, tone.mix(p.hi, 0.35), tone, 1.0);
+            } else {
+                kit.pen
+                    .rrect([x, yf + 4.0, 4.0, 8.0], 1.0, p.bar_off, p.bar_off, 1.0);
+            }
+        }
+        for q in 0..=4 {
+            let x = 44.0 + q as f32 * 129.0 / 4.0 - 0.5;
+            kit.pen
+                .rrect([x.min(172.0), yf + 13.5, 1.0, 2.0], 0.0, p.dim, p.dim, 0.8);
+        }
+        if row == 2 {
+            kit.pen
+                .rrect([44.0, yf + 2.0, 129.0 * 0.6, 1.0], 0.0, p.rx, p.rx, 0.8);
+        }
+    }
 }
