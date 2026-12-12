@@ -1,14 +1,18 @@
+use core::cell::RefCell;
 use core::fmt::Write;
 
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::blocking_mutex::Mutex;
+use embassy_sync::once_lock::OnceLock;
 use embedded_graphics::{
     mono_font::{
         ascii::{FONT_10X20, FONT_6X10},
         MonoTextStyle,
     },
-    pixelcolor::Rgb565,
+    pixelcolor::{raw::RawU16, Rgb565},
     prelude::*,
     primitives::{PrimitiveStyle, Rectangle},
-    text::Text,
+    text::{Baseline, Text},
 };
 use heapless::String;
 
@@ -31,6 +35,77 @@ pub mod dirty {
     pub const SMETER: u8 = 1 << 3;
     pub const VOLSQL: u8 = 1 << 4;
     pub const ALL: u8 = STATUS | FREQ | INFO | SMETER | VOLSQL;
+}
+
+#[derive(Clone, Copy)]
+pub struct Region {
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+}
+
+pub struct MainRegions;
+
+impl MainRegions {
+    pub fn fill(mask: u8, out: &mut [Region; 5]) -> usize {
+        if mask == dirty::ALL {
+            out[0] = Region {
+                x: 0,
+                y: 0,
+                w: 240,
+                h: 135,
+            };
+            return 1;
+        }
+        let mut n = 0usize;
+        if mask & dirty::STATUS != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 0,
+                w: 240,
+                h: 14,
+            };
+            n += 1;
+        }
+        if mask & dirty::FREQ != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 16,
+                w: 240,
+                h: 36,
+            };
+            n += 1;
+        }
+        if mask & dirty::INFO != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 58,
+                w: 240,
+                h: 16,
+            };
+            n += 1;
+        }
+        if mask & dirty::SMETER != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 80,
+                w: 240,
+                h: 24,
+            };
+            n += 1;
+        }
+        if mask & dirty::VOLSQL != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 108,
+                w: 240,
+                h: 27,
+            };
+            n += 1;
+        }
+        n
+    }
 }
 
 pub fn dirty_mask(
@@ -96,6 +171,9 @@ pub fn render_content(
 ) {
     if mask == 0 {
         return;
+    }
+    if mask == dirty::ALL {
+        FreqDigits::invalidate();
     }
     if mask & dirty::STATUS != 0 {
         draw_status_bar(target, state, error_count);
@@ -262,29 +340,195 @@ fn draw_status_bar(
     }
 }
 
+struct FreqDigitCanvas {
+    pixels: [Rgb565; FreqDigits::GLYPH_W * FreqDigits::GLYPH_H],
+}
+
+impl OriginDimensions for FreqDigitCanvas {
+    fn size(&self) -> Size {
+        Size::new(FreqDigits::GLYPH_W as u32, FreqDigits::GLYPH_H as u32)
+    }
+}
+
+impl DrawTarget for FreqDigitCanvas {
+    type Color = Rgb565;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        for Pixel(point, color) in pixels {
+            if point.x >= 0
+                && point.y >= 0
+                && point.x < FreqDigits::GLYPH_W as i32
+                && point.y < FreqDigits::GLYPH_H as i32
+            {
+                self.pixels[point.y as usize * FreqDigits::GLYPH_W + point.x as usize] = color;
+            }
+        }
+        Ok(())
+    }
+}
+
+struct FreqLast {
+    bytes: [u8; 16],
+    len: u8,
+    x: i32,
+}
+
+struct FreqDigits;
+
+impl FreqDigits {
+    const GLYPH_W: usize = 10;
+    const GLYPH_H: usize = 20;
+    const GLYPH_BYTES: usize = Self::GLYPH_W * Self::GLYPH_H * 2;
+    const BASELINE_Y: i32 = 40;
+    const GLYPH_TOP_Y: i32 = Self::BASELINE_Y - FONT_10X20.baseline as i32;
+    const CHARS: &'static [u8] = b"0123456789.";
+
+    fn glyphs() -> &'static [[u8; Self::GLYPH_BYTES]; 11] {
+        static GLYPHS: OnceLock<[[u8; FreqDigits::GLYPH_BYTES]; 11]> = OnceLock::new();
+        GLYPHS.get_or_init(Self::render_glyphs)
+    }
+
+    fn last() -> &'static Mutex<CriticalSectionRawMutex, RefCell<FreqLast>> {
+        static LAST: Mutex<CriticalSectionRawMutex, RefCell<FreqLast>> =
+            Mutex::new(RefCell::new(FreqLast {
+                bytes: [0; 16],
+                len: 0,
+                x: 0,
+            }));
+        &LAST
+    }
+
+    fn invalidate() {
+        Self::last().lock(|cell| {
+            cell.borrow_mut().len = 0;
+        });
+    }
+
+    fn render_glyphs() -> [[u8; Self::GLYPH_BYTES]; 11] {
+        let style = MonoTextStyle::new(&FONT_10X20, WHITE);
+        let mut out = [[0u8; Self::GLYPH_BYTES]; 11];
+        for (i, &ch) in Self::CHARS.iter().enumerate() {
+            let mut canvas = FreqDigitCanvas {
+                pixels: [BLACK; Self::GLYPH_W * Self::GLYPH_H],
+            };
+            let mut tmp = [0u8; 2];
+            tmp[0] = ch;
+            let s = core::str::from_utf8(&tmp[..1]).unwrap_or(".");
+            Text::with_baseline(s, Point::new(0, 0), style, Baseline::Top)
+                .draw(&mut canvas)
+                .ok();
+            for (px, slot) in canvas.pixels.iter().zip(out[i].chunks_exact_mut(2)) {
+                let raw = RawU16::from(*px).into_inner();
+                slot[0] = (raw >> 8) as u8;
+                slot[1] = raw as u8;
+            }
+        }
+        out
+    }
+
+    fn glyph_index(ch: u8) -> Option<usize> {
+        match ch {
+            b'0'..=b'9' => Some((ch - b'0') as usize),
+            b'.' => Some(10),
+            _ => None,
+        }
+    }
+
+    fn blit_glyph(
+        target: &mut impl DrawTarget<Color = Rgb565>,
+        x: i32,
+        y: i32,
+        glyph: &[u8; Self::GLYPH_BYTES],
+    ) {
+        let area = Rectangle::new(
+            Point::new(x, y),
+            Size::new(Self::GLYPH_W as u32, Self::GLYPH_H as u32),
+        );
+        let colors = glyph.chunks_exact(2).map(|pair| {
+            Rgb565::from(RawU16::new(u16::from_be_bytes([pair[0], pair[1]])))
+        });
+        let _ = target.fill_contiguous(&area, colors);
+    }
+
+    fn draw(target: &mut impl DrawTarget<Color = Rgb565>, frequency: u32) {
+        let mhz = frequency / 1_000_000;
+        let khz = (frequency % 1_000_000) / 1_000;
+        let hz = frequency % 1_000;
+
+        let mut freq_str: String<16> = String::new();
+        let _ = write!(freq_str, "{}.{:03}.{:03}", mhz, khz, hz);
+        let bytes = freq_str.as_bytes();
+        let text_width = bytes.len() as i32 * Self::GLYPH_W as i32;
+        let freq_x = (240 - text_width) / 2;
+        let glyphs = Self::glyphs();
+
+        let partial = Self::last().lock(|cell| {
+            let last = cell.borrow();
+            last.len == bytes.len() as u8 && last.x == freq_x && last.len > 0
+        });
+
+        if partial {
+            let mut changed = [false; 16];
+            Self::last().lock(|cell| {
+                let last = cell.borrow();
+                for (i, &ch) in bytes.iter().enumerate() {
+                    changed[i] = last.bytes.get(i).copied() != Some(ch);
+                }
+            });
+            for (i, &ch) in bytes.iter().enumerate() {
+                if changed[i] {
+                    if let Some(idx) = Self::glyph_index(ch) {
+                        Self::blit_glyph(
+                            target,
+                            freq_x + i as i32 * Self::GLYPH_W as i32,
+                            Self::GLYPH_TOP_Y,
+                            &glyphs[idx],
+                        );
+                    }
+                }
+            }
+        } else {
+            let _ = Rectangle::new(Point::new(0, 16), Size::new(240, 36))
+                .into_styled(PrimitiveStyle::with_fill(BLACK))
+                .draw(target);
+
+            for (i, &ch) in bytes.iter().enumerate() {
+                if let Some(idx) = Self::glyph_index(ch) {
+                    Self::blit_glyph(
+                        target,
+                        freq_x + i as i32 * Self::GLYPH_W as i32,
+                        Self::GLYPH_TOP_Y,
+                        &glyphs[idx],
+                    );
+                }
+            }
+
+            let unit_style = MonoTextStyle::new(&FONT_6X10, GRAY);
+            Text::new(
+                "MHz",
+                Point::new(freq_x + text_width + 4, Self::BASELINE_Y),
+                unit_style,
+            )
+            .draw(target)
+            .ok();
+        }
+
+        Self::last().lock(|cell| {
+            let mut last = cell.borrow_mut();
+            last.bytes = [0; 16];
+            last.bytes[..bytes.len()].copy_from_slice(bytes);
+            last.len = bytes.len() as u8;
+            last.x = freq_x;
+        });
+    }
+}
+
 fn draw_frequency(target: &mut impl DrawTarget<Color = Rgb565>, frequency: u32) {
-    let _ = Rectangle::new(Point::new(0, 16), Size::new(240, 36))
-        .into_styled(PrimitiveStyle::with_fill(BLACK))
-        .draw(target);
-
-    let mhz = frequency / 1_000_000;
-    let khz = (frequency % 1_000_000) / 1_000;
-    let hz = frequency % 1_000;
-
-    let mut freq_str: String<16> = String::new();
-    let _ = write!(freq_str, "{}.{:03}.{:03}", mhz, khz, hz);
-
-    let freq_style = MonoTextStyle::new(&FONT_10X20, WHITE);
-    let text_width = freq_str.len() as i32 * 10;
-    let freq_x = (240 - text_width) / 2;
-    Text::new(&freq_str, Point::new(freq_x, 40), freq_style)
-        .draw(target)
-        .ok();
-
-    let unit_style = MonoTextStyle::new(&FONT_6X10, GRAY);
-    Text::new("MHz", Point::new(freq_x + text_width + 4, 40), unit_style)
-        .draw(target)
-        .ok();
+    FreqDigits::draw(target, frequency);
 }
 
 fn draw_info_line(target: &mut impl DrawTarget<Color = Rgb565>, state: &RadioState) {

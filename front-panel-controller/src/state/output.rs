@@ -2,7 +2,7 @@ use druzhba_common::PlatformMutex;
 use embassy_sync::channel::Channel;
 
 pub use druzhba_common::protocol_types::{
-    BsodEvent, ButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection, EncoderEvent,
+    BsodEvent, ButtonEvent, ButtonState, EncoderDirection, EncoderEvent, FrontStatsEvent,
     HeadphonesEvent, LogEvent, Wm8940StatusEvent,
 };
 
@@ -13,7 +13,7 @@ pub enum OutputEvent {
     Button(ButtonEvent),
     Encoder(EncoderEvent),
     Headphones(HeadphonesEvent),
-    DisplayFps(DisplayFpsEvent),
+    FrontStats(FrontStatsEvent),
     Log(LogEvent),
     Bsod(BsodEvent),
     Wm8940Status(Wm8940StatusEvent),

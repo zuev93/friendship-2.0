@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use druzhba_common::{
-    drivers::st7789::{Error as St7789Error, Rotation, ST7789},
+    drivers::st7789::{Error as St7789Error, Rotation, WindowWrite, ST7789},
     PlatformMutex,
 };
 use embassy_stm32::{
@@ -33,7 +33,10 @@ static mut FB2: [[u8; BUFFER_SIZE]; 2] = [[0u8; BUFFER_SIZE]; 2];
 #[link_section = ".display3"]
 static mut FB3: [[u8; BUFFER_SIZE]; 2] = [[0u8; BUFFER_SIZE]; 2];
 
-const DISPLAY_SPI_FREQUENCY: Hertz = Hertz(15_000_000);
+// SPI2 kernel PLL2P=64 MHz; request 32_000_000 → embassy Div2 → real bus 32 MHz.
+// Exceeds ST7789V TSCYCW 66 ns (ST7789V_v1.0 p.43); owner-approved out-of-spec experiment.
+// Flip back to 16 MHz (Div4): Hertz(16_000_000).
+const DISPLAY_SPI_FREQUENCY: Hertz = Hertz(32_000_000);
 const BACKLIGHT_PWM_FREQ: Hertz = Hertz(1_000);
 const DISPLAY_RESET_DELAY_MS: u64 = 10;
 
@@ -57,14 +60,134 @@ impl Display {
         Self { driver, fb, index }
     }
 
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
     pub fn count_frame(&self) {
         druzhba_front_panel_controller::state::fps::increment(self.index);
+    }
+
+    pub fn reset_spi_wait_us(&self) {
+        self.driver.reset_spi_wait_us();
+    }
+
+    pub fn take_spi_wait_us(&self) -> u32 {
+        self.driver.take_spi_wait_us()
     }
 
     pub async fn present_back(&mut self) -> bool {
         let ptr = self.fb.pixels() as *const [u8; BUFFER_SIZE];
         let pixels = unsafe { &*ptr };
         self.driver.draw(pixels).await.is_ok()
+    }
+
+    pub async fn present_region(&mut self, x: u16, y: u16, w: u16, h: u16) -> bool {
+        self.present_fb_window(x, y, y, w, h).await
+    }
+
+    pub async fn present_regions(&mut self, regions: &[(u16, u16, u16, u16)]) -> bool {
+        use super::buffered_display::{HEIGHT, WIDTH};
+
+        if regions.is_empty() {
+            return true;
+        }
+
+        const MAX_REGIONS: usize = 8;
+        if regions.len() > MAX_REGIONS {
+            return false;
+        }
+
+        let ptr = self.fb.pixels() as *const [u8; BUFFER_SIZE];
+        let pixels = unsafe { &*ptr };
+
+        let mut windows = [WindowWrite::EMPTY; MAX_REGIONS];
+        let mut n = 0usize;
+        for &(x, y, w, h) in regions {
+            if w == 0 || h == 0 {
+                continue;
+            }
+            if (x as usize) >= WIDTH
+                || (y as usize) >= HEIGHT
+                || (x as usize + w as usize) > WIDTH
+                || (y as usize + h as usize) > HEIGHT
+            {
+                return false;
+            }
+
+            if x == 0 && w as usize == WIDTH {
+                let start = y as usize * WIDTH * 2;
+                let len = h as usize * WIDTH * 2;
+                windows[n] = WindowWrite {
+                    x,
+                    y,
+                    w,
+                    h,
+                    pixels: &pixels[start..start + len],
+                    stride_bytes: w as usize * 2,
+                };
+            } else {
+                let start = (y as usize * WIDTH + x as usize) * 2;
+                let row_bytes = w as usize * 2;
+                let last = start + (h as usize - 1) * WIDTH * 2 + row_bytes;
+                windows[n] = WindowWrite {
+                    x,
+                    y,
+                    w,
+                    h,
+                    pixels: &pixels[start..last],
+                    stride_bytes: WIDTH * 2,
+                };
+            }
+            n += 1;
+        }
+
+        self.driver.write_windows(&windows[..n]).await.is_ok()
+    }
+
+    pub async fn present_fb_window(
+        &mut self,
+        x: u16,
+        screen_y: u16,
+        fb_y: u16,
+        w: u16,
+        h: u16,
+    ) -> bool {
+        use super::buffered_display::{HEIGHT, WIDTH};
+
+        if w == 0 || h == 0 {
+            return true;
+        }
+        if (x as usize) >= WIDTH
+            || (screen_y as usize) >= HEIGHT
+            || (fb_y as usize) >= HEIGHT
+            || (x as usize + w as usize) > WIDTH
+            || (screen_y as usize + h as usize) > HEIGHT
+            || (fb_y as usize + h as usize) > HEIGHT
+        {
+            return false;
+        }
+
+        let ptr = self.fb.pixels() as *const [u8; BUFFER_SIZE];
+        let pixels = unsafe { &*ptr };
+
+        if x == 0 && w as usize == WIDTH {
+            let start = fb_y as usize * WIDTH * 2;
+            let len = h as usize * WIDTH * 2;
+            return self
+                .driver
+                .write_window(x, screen_y, w, h, &pixels[start..start + len])
+                .await
+                .is_ok();
+        }
+
+        let start = (fb_y as usize * WIDTH + x as usize) * 2;
+        let row_bytes = w as usize * 2;
+        let last = start + (h as usize - 1) * WIDTH * 2 + row_bytes;
+        self.driver
+            .write_window_rows(x, screen_y, w, h, &pixels[start..last], WIDTH * 2)
+            .await
+            .is_ok()
     }
 }
 

@@ -9,6 +9,7 @@ edition = "2021"
 embassy-time = { workspace = true }
 embassy-sync = { workspace = true }
 embassy-executor = { workspace = true }
+embassy-futures = { workspace = true }
 
 # HAL traits
 embedded-hal = { workspace = true }
@@ -19,6 +20,10 @@ embedded-hal-bus = { workspace = true }
 ufmt = { workspace = true }
 heapless = { workspace = true }
 defmt = { workspace = true}
+
+[target.'cfg(target_os = "none")'.dependencies]
+embassy-stm32 = { workspace = true, features = ["stm32h563vi", "unstable-pac"] }
+cortex-m = { workspace = true }
 
 [target.'cfg(not(target_os = "none"))'.dependencies]
 critical-section = { version = "1", features = ["std"] }

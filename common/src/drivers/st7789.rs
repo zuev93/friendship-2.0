@@ -1,8 +1,12 @@
+use core::sync::atomic::{AtomicU32, Ordering};
+use embassy_futures::yield_now;
 use embassy_sync::mutex::Mutex;
 use crate::PlatformMutex;
-use embassy_time::Timer;
+use embassy_time::{Instant, Timer};
 use embedded_hal::digital::OutputPin;
 use embedded_hal_async::spi::SpiBus;
+
+static SPI_BUS_WAITERS: AtomicU32 = AtomicU32::new(0);
 
 pub const DISPLAY_WIDTH: u16 = 240;
 pub const DISPLAY_HEIGHT: u16 = 135;
@@ -82,6 +86,44 @@ pub enum Error {
     Gpio,
 }
 
+struct CsGuard<'a, CS: OutputPin> {
+    cs: &'a mut CS,
+}
+
+impl<'a, CS: OutputPin> CsGuard<'a, CS> {
+    fn assert(cs: &'a mut CS) -> Result<Self, Error> {
+        cs.set_low().map_err(|_| Error::Gpio)?;
+        Ok(Self { cs })
+    }
+}
+
+impl<'a, CS: OutputPin> Drop for CsGuard<'a, CS> {
+    fn drop(&mut self) {
+        let _ = self.cs.set_high();
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct WindowWrite<'a> {
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+    pub pixels: &'a [u8],
+    pub stride_bytes: usize,
+}
+
+impl<'a> WindowWrite<'a> {
+    pub const EMPTY: Self = Self {
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        pixels: &[],
+        stride_bytes: 0,
+    };
+}
+
 pub struct ST7789<SPI, DC, CS>
 where
     SPI: SpiBus + 'static,
@@ -95,6 +137,7 @@ where
     col_offset: u16,
     row_offset: u16,
     sleep: bool,
+    spi_wait_us: AtomicU32,
 }
 
 impl<SPI, DC, CS> ST7789<SPI, DC, CS>
@@ -118,7 +161,31 @@ where
             col_offset,
             row_offset,
             sleep: false,
+            spi_wait_us: AtomicU32::new(0),
         }
+    }
+
+    pub fn reset_spi_wait_us(&self) {
+        self.spi_wait_us.store(0, Ordering::Relaxed);
+    }
+
+    pub fn take_spi_wait_us(&self) -> u32 {
+        self.spi_wait_us.swap(0, Ordering::Relaxed)
+    }
+
+    async fn lock_bus(
+        spi: &'static Mutex<PlatformMutex, SPI>,
+        wait_us: &AtomicU32,
+    ) -> embassy_sync::mutex::MutexGuard<'static, PlatformMutex, SPI> {
+        SPI_BUS_WAITERS.fetch_add(1, Ordering::SeqCst);
+        if SPI_BUS_WAITERS.load(Ordering::SeqCst) > 1 {
+            yield_now().await;
+        }
+        let started = Instant::now();
+        let guard = spi.lock().await;
+        SPI_BUS_WAITERS.fetch_sub(1, Ordering::SeqCst);
+        wait_us.fetch_add(started.elapsed().as_micros() as u32, Ordering::Relaxed);
+        guard
     }
 
     pub async fn init(&mut self) -> Result<(), Error> {
@@ -182,7 +249,7 @@ where
     }
 
     pub async fn sleep(&mut self) -> Result<(), Error> {
-        let mut spi = self.spi.lock().await;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
         let mut dc = self.dc.lock().await;
         self.sleep = true;
         self.cs.set_low().map_err(|_| Error::Gpio)?;
@@ -199,38 +266,105 @@ where
     }
 
     pub async fn set_window(&mut self, x: u16, y: u16, w: u16, h: u16) -> Result<(), Error> {
-        let x0 = x + self.col_offset;
-        let x1 = x + w - 1 + self.col_offset;
-        let y0 = y + self.row_offset;
-        let y1 = y + h - 1 + self.row_offset;
-
-        self.send_command(CMD_CASET).await?;
-        self.send_data(&[(x0 >> 8) as u8, x0 as u8, (x1 >> 8) as u8, x1 as u8])
-            .await?;
-
-        self.send_command(CMD_RASET).await?;
-        self.send_data(&[(y0 >> 8) as u8, y0 as u8, (y1 >> 8) as u8, y1 as u8])
-            .await?;
-
-        self.send_command(CMD_RAMWR).await?;
-        Ok(())
+        if self.sleep {
+            return Ok(());
+        }
+        let col_offset = self.col_offset;
+        let row_offset = self.row_offset;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
+        let mut dc = self.dc.lock().await;
+        let _cs = CsGuard::assert(&mut self.cs)?;
+        Self::write_window_header(&mut *spi, &mut *dc, col_offset, row_offset, x, y, w, h).await
     }
 
-    pub async fn write_pixels(&mut self, data: &[u8]) -> Result<(), Error> {
-        self.send_data(data).await
+    pub async fn write_window(&mut self, x: u16, y: u16, w: u16, h: u16, data: &[u8]) -> Result<(), Error> {
+        self.write_windows(&[WindowWrite {
+            x,
+            y,
+            w,
+            h,
+            pixels: data,
+            stride_bytes: w as usize * 2,
+        }])
+        .await
+    }
+
+    pub async fn write_window_rows(
+        &mut self,
+        x: u16,
+        y: u16,
+        w: u16,
+        h: u16,
+        pixels: &[u8],
+        stride_bytes: usize,
+    ) -> Result<(), Error> {
+        self.write_windows(&[WindowWrite {
+            x,
+            y,
+            w,
+            h,
+            pixels,
+            stride_bytes,
+        }])
+        .await
+    }
+
+    pub async fn write_windows(&mut self, windows: &[WindowWrite<'_>]) -> Result<(), Error> {
+        if self.sleep {
+            return Ok(());
+        }
+        if windows.is_empty() {
+            return Ok(());
+        }
+        let col_offset = self.col_offset;
+        let row_offset = self.row_offset;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
+        let mut dc = self.dc.lock().await;
+        for win in windows {
+            let row_bytes = win.w as usize * 2;
+            if row_bytes == 0 || win.h == 0 {
+                continue;
+            }
+            let _cs = CsGuard::assert(&mut self.cs)?;
+            Self::write_window_header(
+                &mut *spi,
+                &mut *dc,
+                col_offset,
+                row_offset,
+                win.x,
+                win.y,
+                win.w,
+                win.h,
+            )
+            .await?;
+            dc.set_high().map_err(|_| Error::Gpio)?;
+            if win.stride_bytes == row_bytes {
+                let len = row_bytes * win.h as usize;
+                spi.write(&win.pixels[..len])
+                    .await
+                    .map_err(|_| Error::Spi)?;
+            } else {
+                for row in 0..win.h as usize {
+                    let start = row * win.stride_bytes;
+                    let end = start + row_bytes;
+                    spi.write(&win.pixels[start..end])
+                        .await
+                        .map_err(|_| Error::Spi)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub async fn draw(&mut self, framebuffer: &[u8]) -> Result<(), Error> {
         let w = self.rotation.width();
         let h = self.rotation.height();
-        self.set_window(0, 0, w, h).await?;
-        self.send_data(framebuffer).await
+        self.write_window(0, 0, w, h, framebuffer).await
     }
 
     pub async fn fill_color(&mut self, color: u16) -> Result<(), Error> {
         let w = self.rotation.width();
         let h = self.rotation.height();
-        self.set_window(0, 0, w, h).await?;
 
         let hi = (color >> 8) as u8;
         let lo = color as u8;
@@ -241,14 +375,25 @@ where
             chunk[i * 2 + 1] = lo;
         }
 
+        if self.sleep {
+            return Ok(());
+        }
+        let col_offset = self.col_offset;
+        let row_offset = self.row_offset;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
+        let mut dc = self.dc.lock().await;
+        let _cs = CsGuard::assert(&mut self.cs)?;
+        Self::write_window_header(&mut *spi, &mut *dc, col_offset, row_offset, 0, 0, w, h).await?;
+        dc.set_high().map_err(|_| Error::Gpio)?;
         let total_pixels = w as u32 * h as u32;
         let mut remaining = total_pixels;
         while remaining > 0 {
             let count = remaining.min(CHUNK_PIXELS as u32);
-            self.send_data(&chunk[..count as usize * 2]).await?;
+            spi.write(&chunk[..count as usize * 2])
+                .await
+                .map_err(|_| Error::Spi)?;
             remaining -= count;
         }
-
         Ok(())
     }
 
@@ -262,37 +407,61 @@ where
         self.send_data(&[rotation.madctl()]).await
     }
 
+    async fn write_window_header(
+        spi: &mut SPI,
+        dc: &mut DC,
+        col_offset: u16,
+        row_offset: u16,
+        x: u16,
+        y: u16,
+        w: u16,
+        h: u16,
+    ) -> Result<(), Error> {
+        let x0 = x + col_offset;
+        let x1 = x + w - 1 + col_offset;
+        let y0 = y + row_offset;
+        let y1 = y + h - 1 + row_offset;
+
+        dc.set_low().map_err(|_| Error::Gpio)?;
+        spi.write(&[CMD_CASET]).await.map_err(|_| Error::Spi)?;
+        dc.set_high().map_err(|_| Error::Gpio)?;
+        spi.write(&[(x0 >> 8) as u8, x0 as u8, (x1 >> 8) as u8, x1 as u8])
+            .await
+            .map_err(|_| Error::Spi)?;
+
+        dc.set_low().map_err(|_| Error::Gpio)?;
+        spi.write(&[CMD_RASET]).await.map_err(|_| Error::Spi)?;
+        dc.set_high().map_err(|_| Error::Gpio)?;
+        spi.write(&[(y0 >> 8) as u8, y0 as u8, (y1 >> 8) as u8, y1 as u8])
+            .await
+            .map_err(|_| Error::Spi)?;
+
+        dc.set_low().map_err(|_| Error::Gpio)?;
+        spi.write(&[CMD_RAMWR]).await.map_err(|_| Error::Spi)?;
+        Ok(())
+    }
+
     async fn send_command(&mut self, cmd: u8) -> Result<(), Error> {
         if self.sleep {
             return Ok(());
         }
-        let mut spi = self.spi.lock().await;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
         let mut dc = self.dc.lock().await;
-        self.cs.set_low().map_err(|_| Error::Gpio)?;
-        let result = async {
-            dc.set_low().map_err(|_| Error::Gpio)?;
-            spi.write(&[cmd]).await.map_err(|_| Error::Spi)?;
-            Ok(())
-        }
-        .await;
-        let _ = self.cs.set_high();
-        result
+        let _cs = CsGuard::assert(&mut self.cs)?;
+        dc.set_low().map_err(|_| Error::Gpio)?;
+        spi.write(&[cmd]).await.map_err(|_| Error::Spi)?;
+        Ok(())
     }
 
     async fn send_data(&mut self, data: &[u8]) -> Result<(), Error> {
         if self.sleep {
             return Ok(());
         }
-        let mut spi = self.spi.lock().await;
+        let mut spi = Self::lock_bus(self.spi, &self.spi_wait_us).await;
         let mut dc = self.dc.lock().await;
-        self.cs.set_low().map_err(|_| Error::Gpio)?;
-        let result = async {
-            dc.set_high().map_err(|_| Error::Gpio)?;
-            spi.write(data).await.map_err(|_| Error::Spi)?;
-            Ok(())
-        }
-        .await;
-        let _ = self.cs.set_high();
-        result
+        let _cs = CsGuard::assert(&mut self.cs)?;
+        dc.set_high().map_err(|_| Error::Gpio)?;
+        spi.write(data).await.map_err(|_| Error::Spi)?;
+        Ok(())
     }
 }

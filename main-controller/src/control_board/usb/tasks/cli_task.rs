@@ -2,7 +2,7 @@ use embassy_stm32::peripherals as stm_peripherals;
 use embassy_stm32::usb::Driver;
 use embassy_usb::class::cdc_acm::CdcAcmClass;
 
-use crate::app::events::{CPU_PERCENT, DISPLAY_FPS, RAM_STATS};
+use crate::app::events::{CPU_PERCENT, FRONT_STATS, RAM_STATS};
 use crate::fw_update::{
     self, data_payload, encode_response, parse_frame, Command, FwError, FwSession, FwTarget,
     Response, BANK_SIZE, ERASE_SIZE, FRAME_SOF, MAX_CHUNK, WRITE_SIZE,
@@ -957,13 +957,79 @@ async fn write_stats(
         cdc.write_packet(&line[..len]).await?;
     }
 
-    if let Some(fps) = DISPLAY_FPS.try_get() {
-        let f = fps.raw();
+    if let Some(stats) = FRONT_STATS.try_get() {
+        let f = stats.fps();
+        let screens = stats.screens();
         let len = write_u32_line(&mut line, b"fps_meter: ", f[0] as u32);
         cdc.write_packet(&line[..len]).await?;
-        let len = write_u32_line(&mut line, b"fps_spectrum: ", f[1] as u32);
+        let len = write_avg_max_line(
+            &mut line,
+            b"rt_meter: ",
+            screens[0].render_avg_us as u32,
+            screens[0].render_max_us as u32,
+        );
         cdc.write_packet(&line[..len]).await?;
-        let len = write_u32_line(&mut line, b"fps_main: ", f[2] as u32);
+        let len = write_avg_max_line(
+            &mut line,
+            b"pt_meter: ",
+            screens[0].present_avg_us as u32,
+            screens[0].present_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"sw_meter: ",
+            screens[0].spi_wait_avg_us as u32,
+            screens[0].spi_wait_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_u32_line(&mut line, b"fps_main: ", f[1] as u32);
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"rt_main: ",
+            screens[1].render_avg_us as u32,
+            screens[1].render_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"pt_main: ",
+            screens[1].present_avg_us as u32,
+            screens[1].present_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"sw_main: ",
+            screens[1].spi_wait_avg_us as u32,
+            screens[1].spi_wait_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_u32_line(&mut line, b"fps_spectrum: ", f[2] as u32);
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"rt_spectrum: ",
+            screens[2].render_avg_us as u32,
+            screens[2].render_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"pt_spectrum: ",
+            screens[2].present_avg_us as u32,
+            screens[2].present_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_avg_max_line(
+            &mut line,
+            b"sw_spectrum: ",
+            screens[2].spi_wait_avg_us as u32,
+            screens[2].spi_wait_max_us as u32,
+        );
+        cdc.write_packet(&line[..len]).await?;
+        let len = write_u32_line(&mut line, b"front_cpu%: ", stats.front_cpu_percent() as u32);
         cdc.write_packet(&line[..len]).await?;
     }
 
@@ -993,26 +1059,43 @@ fn write_u32_line(buf: &mut [u8], prefix: &[u8], val: u32) -> usize {
     let mut pos = 0;
     buf[..prefix.len()].copy_from_slice(prefix);
     pos += prefix.len();
-    if val == 0 {
-        buf[pos] = b'0';
-        pos += 1;
-    } else {
-        let mut digits = [0u8; 10];
-        let mut n = val;
-        let mut count = 0;
-        while n > 0 {
-            digits[count] = b'0' + (n % 10) as u8;
-            n /= 10;
-            count += 1;
-        }
-        for i in (0..count).rev() {
-            buf[pos] = digits[i];
-            pos += 1;
-        }
-    }
+    pos = write_u32_digits(buf, pos, val);
     buf[pos] = b'\r';
     buf[pos + 1] = b'\n';
     pos + 2
+}
+
+fn write_avg_max_line(buf: &mut [u8], prefix: &[u8], avg: u32, max: u32) -> usize {
+    let mut pos = 0;
+    buf[..prefix.len()].copy_from_slice(prefix);
+    pos += prefix.len();
+    pos = write_u32_digits(buf, pos, avg);
+    buf[pos] = b'/';
+    pos += 1;
+    pos = write_u32_digits(buf, pos, max);
+    buf[pos] = b'\r';
+    buf[pos + 1] = b'\n';
+    pos + 2
+}
+
+fn write_u32_digits(buf: &mut [u8], mut pos: usize, val: u32) -> usize {
+    if val == 0 {
+        buf[pos] = b'0';
+        return pos + 1;
+    }
+    let mut digits = [0u8; 10];
+    let mut n = val;
+    let mut count = 0;
+    while n > 0 {
+        digits[count] = b'0' + (n % 10) as u8;
+        n /= 10;
+        count += 1;
+    }
+    for i in (0..count).rev() {
+        buf[pos] = digits[i];
+        pos += 1;
+    }
+    pos
 }
 
 fn write_u32_hex_line(buf: &mut [u8], prefix: &[u8], val: u32) -> usize {

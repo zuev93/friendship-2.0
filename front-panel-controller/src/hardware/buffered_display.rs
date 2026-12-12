@@ -1,7 +1,7 @@
 use core::convert::Infallible;
 use embedded_graphics_core::{
     draw_target::DrawTarget,
-    geometry::{OriginDimensions, Size},
+    geometry::{OriginDimensions, Point, Size},
     pixelcolor::{
         raw::{RawData, RawU16},
         Rgb565,
@@ -26,6 +26,19 @@ impl BufferedDisplay {
 
     pub fn pixels(&self) -> &[u8; BUFFER_SIZE] {
         &self.buffers[self.back as usize]
+    }
+
+    pub fn write_rgb565_row(&mut self, y: usize, row: &[u16; WIDTH]) {
+        if y >= HEIGHT {
+            return;
+        }
+        let buf = self.back_buffer_mut();
+        let start = y * WIDTH * 2;
+        for (i, px) in row.iter().enumerate() {
+            let o = start + i * 2;
+            buf[o] = (*px >> 8) as u8;
+            buf[o + 1] = *px as u8;
+        }
     }
 
     fn back_buffer_mut(&mut self) -> &mut [u8; BUFFER_SIZE] {
@@ -83,6 +96,63 @@ impl DrawTarget for BufferedDisplay {
                 let raw = RawU16::from(color).into_inner();
                 buf[index] = (raw >> 8) as u8;
                 buf[index + 1] = raw as u8;
+            }
+        }
+        Ok(())
+    }
+
+    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Self::Color>,
+    {
+        if area.size.width == 0 || area.size.height == 0 {
+            return Ok(());
+        }
+
+        let display = Rectangle::new(Point::new(0, 0), Size::new(WIDTH as u32, HEIGHT as u32));
+        let drawable = area.intersection(&display);
+        if drawable.size.width == 0 || drawable.size.height == 0 {
+            return Ok(());
+        }
+
+        let mut colors = colors.into_iter();
+        let x0 = area.top_left.x;
+        let y0 = area.top_left.y;
+        let w = area.size.width as i32;
+        let h = area.size.height as i32;
+
+        if drawable == *area {
+            let buf = self.back_buffer_mut();
+            let x0u = x0 as usize;
+            let y0u = y0 as usize;
+            let wu = w as usize;
+            for row in 0..h as usize {
+                let row_start = ((y0u + row) * WIDTH + x0u) * 2;
+                for col in 0..wu {
+                    let Some(color) = colors.next() else {
+                        return Ok(());
+                    };
+                    let raw = RawU16::from(color).into_inner();
+                    let o = row_start + col * 2;
+                    buf[o] = (raw >> 8) as u8;
+                    buf[o + 1] = raw as u8;
+                }
+            }
+            return Ok(());
+        }
+
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                let Some(color) = colors.next() else {
+                    return Ok(());
+                };
+                if x >= 0 && x < WIDTH as i32 && y >= 0 && y < HEIGHT as i32 {
+                    let index = (y as usize * WIDTH + x as usize) * 2;
+                    let raw = RawU16::from(color).into_inner();
+                    let buf = self.back_buffer_mut();
+                    buf[index] = (raw >> 8) as u8;
+                    buf[index + 1] = raw as u8;
+                }
             }
         }
         Ok(())

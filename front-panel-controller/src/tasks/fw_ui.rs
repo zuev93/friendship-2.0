@@ -19,6 +19,7 @@ pub struct FwUiPresenter {
     rx: Receiver<'static, PlatformMutex, Option<FwUiState>, 3>,
     tracker: FwUiTracker,
     painted: Option<FwUiState>,
+    pacer: FramePacer,
 }
 
 impl FwUiPresenter {
@@ -27,6 +28,7 @@ impl FwUiPresenter {
             rx: signal.receiver().unwrap(),
             tracker: FwUiTracker::new(),
             painted: None,
+            pacer: FramePacer::new(),
         }
     }
 
@@ -34,7 +36,7 @@ impl FwUiPresenter {
         Instant::now().as_millis()
     }
 
-    pub async fn step(&mut self, slot: &'static DisplaySlot, pacer: &mut FramePacer) -> FwUiStep {
+    pub async fn step(&mut self, slot: &'static DisplaySlot) -> FwUiStep {
         while let Some(v) = self.rx.try_changed() {
             self.tracker.update(v, Self::now_ms());
         }
@@ -48,12 +50,12 @@ impl FwUiPresenter {
         };
 
         if self.painted != Some(state) {
-            pacer.wait_frame_slot().await;
+            self.pacer.wait_frame_slot().await;
             let mut display = slot.lock().await;
             FwScreen::render(&mut display.fb, &state);
             if display.present_back().await {
                 display.count_frame();
-                pacer.mark_frame_done();
+                self.pacer.mark_frame_done();
                 self.painted = Some(state);
             } else {
                 drop(display);

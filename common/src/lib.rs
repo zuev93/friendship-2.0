@@ -61,6 +61,7 @@ mod host_stubs {
     static DEFMT_MARKER_ERROR_END: u32 = 0;
 }
 
+pub mod cache_maint;
 pub mod drivers;
 pub mod error;
 pub mod fw_image;

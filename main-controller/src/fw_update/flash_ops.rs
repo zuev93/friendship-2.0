@@ -2,6 +2,7 @@ use core::cell::RefCell;
 use core::ptr::write_volatile;
 use core::sync::atomic::{fence, AtomicBool, Ordering as AtomicOrdering};
 
+use common::cache_maint::CacheMaint;
 use embassy_stm32::flash::{Error as FlashError, Flash};
 use embassy_stm32::pac;
 use embassy_stm32::peripherals::FLASH as FLASH_PERI;
@@ -53,26 +54,7 @@ pub fn read_flash_words(abs_addr: u32, out: &mut [u32]) {
 }
 
 pub fn invalidate_icache() {
-    let icache = embassy_stm32::pac::ICACHE;
-    if icache.cr().read().en() {
-        icache.cr().modify(|w| w.set_en(false));
-        while icache.sr().read().busyf() {}
-        icache.fcr().write(|w| w.set_cbsyendf(true));
-        icache.cr().modify(|w| w.set_cacheinv(true));
-        while !icache.sr().read().bsyendf() {}
-        icache.fcr().write(|w| w.set_cbsyendf(true));
-    }
-    let dcache = embassy_stm32::pac::DCACHE1;
-    if dcache.cr().read().en() {
-        dcache.cr().modify(|w| w.set_en(false));
-        while dcache.sr().read().busyf() {}
-        dcache.fcr().write(|w| w.set_cbsyendf(true));
-        dcache.cr().modify(|w| w.set_cacheinv(true));
-        while !dcache.sr().read().bsyendf() {}
-        dcache.fcr().write(|w| w.set_cbsyendf(true));
-    }
-    cortex_m::asm::dsb();
-    cortex_m::asm::isb();
+    CacheMaint::invalidate_after_flash();
 }
 
 fn read_abs(addr: u32, out: &mut [u8]) {

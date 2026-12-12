@@ -13,7 +13,7 @@ pub enum PacketType {
     RadioStateCommand = 0x15,
     WaterfallLineCommand = 0x16,
     MenuCommand = 0x17,
-    DisplayFpsEvent = 0x05,
+    FrontStatsEvent = 0x05,
     Heartbeat = 0x06,
     CrashInfoCommand = 0x18,
     PowerMenuData = 0x19,
@@ -35,7 +35,7 @@ impl PacketType {
             0x01 => Some(PacketType::ButtonEvent),
             0x02 => Some(PacketType::EncoderEvent),
             0x04 => Some(PacketType::HeadphonesEvent),
-            0x05 => Some(PacketType::DisplayFpsEvent),
+            0x05 => Some(PacketType::FrontStatsEvent),
             0x06 => Some(PacketType::Heartbeat),
             0x10 => Some(PacketType::LedCommand),
             0x12 => Some(PacketType::Wm8940Command),
@@ -64,7 +64,7 @@ impl PacketType {
             PacketType::ButtonEvent
                 | PacketType::EncoderEvent
                 | PacketType::HeadphonesEvent
-                | PacketType::DisplayFpsEvent
+                | PacketType::FrontStatsEvent
                 | PacketType::LogEvent
                 | PacketType::BsodEvent
                 | PacketType::Wm8940Status
@@ -136,7 +136,7 @@ mod tests {
             PacketType::ButtonEvent,
             PacketType::EncoderEvent,
             PacketType::HeadphonesEvent,
-            PacketType::DisplayFpsEvent,
+            PacketType::FrontStatsEvent,
             PacketType::LogEvent,
             PacketType::BsodEvent,
             PacketType::Wm8940Status,

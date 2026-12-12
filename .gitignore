@@ -1,6 +1,7 @@
 # Rust
 /target
 /xtask/target
+/target-lane/
 **/*.rs.bk
 
 # Build files

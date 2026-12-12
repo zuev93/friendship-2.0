@@ -9,7 +9,7 @@ use crate::runtime_stats::RamStats;
 
 use super::types::{
     AudioAgcMode, Band, ClarifierMode, ClarifierValue, Compression, CouplerMetrics, CpuPercent,
-    CwBreakInDelay, CwKeyMode, CwPeakWidth, CwPitch, CwWeight, CwWpm, DisplayFps, DspBandwidth,
+    CwBreakInDelay, CwKeyMode, CwPeakWidth, CwPitch, CwWeight, CwWpm, FrontStats, DspBandwidth,
     DspShift, EqGain, FilterType, Frequency, IfGain, IfGainMode, Microphone, Mode, NbLevel,
     NrLevel, PaTemperatures, PreselectorMode, RfGainMode, RfPower, ScanResume, ScanStep, Squelch, SweepRequest,
     TransmitMode, TxDrive, Volume, VoxAntiTrip, VoxDelay, VoxGain, WaterfallLine,
@@ -101,7 +101,7 @@ pub static CW_SIDETONE_ACTIVE: Watch<PlatformMutex, bool, 4> = Watch::new();
 
 pub static CPU_PERCENT: Watch<PlatformMutex, CpuPercent, 2> = Watch::new();
 pub static RAM_STATS: Watch<PlatformMutex, RamStats, 2> = Watch::new();
-pub static DISPLAY_FPS: Watch<PlatformMutex, DisplayFps, 2> = Watch::new();
+pub static FRONT_STATS: Watch<PlatformMutex, FrontStats, 2> = Watch::new();
 
 pub static POWER_READY: Signal<PlatformMutex, ()> = Signal::new();
 pub static FRONT_PANEL_LINK_READY: Signal<PlatformMutex, ()> = Signal::new();

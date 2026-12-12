@@ -16,15 +16,35 @@ impl CpuPercent {
 }
 
 #[derive(Clone, Copy)]
-pub struct DisplayFps([u16; 3]);
+pub struct FrontStats {
+    fps: [u16; 3],
+    front_cpu_percent: u8,
+    screens: [common::protocol_types::ScreenTimingStats; 3],
+}
 
-impl DisplayFps {
-    pub fn new(fps: [u16; 3]) -> Self {
-        Self(fps)
+impl FrontStats {
+    pub fn new(
+        fps: [u16; 3],
+        front_cpu_percent: u8,
+        screens: [common::protocol_types::ScreenTimingStats; 3],
+    ) -> Self {
+        Self {
+            fps,
+            front_cpu_percent,
+            screens,
+        }
     }
 
-    pub fn raw(&self) -> &[u16; 3] {
-        &self.0
+    pub fn fps(&self) -> &[u16; 3] {
+        &self.fps
+    }
+
+    pub fn front_cpu_percent(self) -> u8 {
+        self.front_cpu_percent
+    }
+
+    pub fn screens(&self) -> &[common::protocol_types::ScreenTimingStats; 3] {
+        &self.screens
     }
 }
 

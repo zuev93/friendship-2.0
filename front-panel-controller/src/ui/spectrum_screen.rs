@@ -19,6 +19,34 @@ const WATERFALL_HEIGHT: usize = 90;
 const SPECTRUM_Y: i32 = STATUS_BAR_HEIGHT;
 const WATERFALL_Y: i32 = STATUS_BAR_HEIGHT + SPECTRUM_HEIGHT;
 
+pub struct SpectrumLayout;
+
+impl SpectrumLayout {
+    pub const WIDTH: u16 = 240;
+    pub const STATUS_H: u16 = 12;
+    pub const SPECTRUM_Y: u16 = 12;
+    pub const SPECTRUM_H: u16 = 33;
+    pub const WATERFALL_Y: u16 = 45;
+    pub const WATERFALL_H: u16 = 90;
+    pub const HEIGHT: u16 = 135;
+}
+
+pub struct SpectrumDirty {
+    pub status: bool,
+    pub spectrum: bool,
+    pub waterfall: bool,
+}
+
+impl SpectrumDirty {
+    pub fn full() -> Self {
+        Self {
+            status: true,
+            spectrum: true,
+            waterfall: true,
+        }
+    }
+}
+
 const DBM_MIN: i8 = -120;
 const DBM_MAX: i8 = -20;
 
@@ -35,6 +63,8 @@ pub struct WaterfallDisplayBuffer {
     sweep_status: SweepStatus,
     current_live_start: u8,
     current_live_end: u8,
+    live_bins: [i8; WATERFALL_BINS],
+    has_live: bool,
 }
 
 impl WaterfallDisplayBuffer {
@@ -50,7 +80,30 @@ impl WaterfallDisplayBuffer {
             sweep_status: SweepStatus::Idle,
             current_live_start: 0,
             current_live_end: WATERFALL_BINS as u8,
+            live_bins: [DBM_MIN; WATERFALL_BINS],
+            has_live: false,
         }
+    }
+
+    pub fn has_live(&self) -> bool {
+        self.has_live
+    }
+
+    pub fn set_live(&mut self, data: &WaterfallLineData) {
+        self.center_freq = data.center_freq;
+        self.span_hz = data.span_hz;
+        self.sweep_status = data.sweep_status;
+        self.current_live_start = data.live_start;
+        self.current_live_end = data.live_end;
+        self.live_bins = data.bins;
+        self.has_live = true;
+    }
+
+    pub fn clear_live(&mut self) {
+        self.live_bins = [NO_DATA; WATERFALL_BINS];
+        self.current_live_start = 0;
+        self.current_live_end = WATERFALL_BINS as u8;
+        self.has_live = false;
     }
 
     pub fn push(&mut self, data: &WaterfallLineData) {
@@ -61,23 +114,22 @@ impl WaterfallDisplayBuffer {
         if self.count < WATERFALL_HEIGHT {
             self.count += 1;
         }
-        self.center_freq = data.center_freq;
-        self.span_hz = data.span_hz;
-        self.sweep_status = data.sweep_status;
-        self.current_live_start = data.live_start;
-        self.current_live_end = data.live_end;
+        self.set_live(data);
     }
 
-    fn newest_index(&self) -> usize {
-        if self.write_index == 0 {
-            WATERFALL_HEIGHT - 1
-        } else {
-            self.write_index - 1
+    pub fn push_no_data(&mut self) {
+        self.lines[self.write_index] = [NO_DATA; WATERFALL_BINS];
+        self.live_starts[self.write_index] = 0;
+        self.live_ends[self.write_index] = WATERFALL_BINS as u8;
+        self.write_index = (self.write_index + 1) % WATERFALL_HEIGHT;
+        if self.count < WATERFALL_HEIGHT {
+            self.count += 1;
         }
+        self.clear_live();
     }
 
     fn newest_line(&self) -> &[i8; WATERFALL_BINS] {
-        &self.lines[self.newest_index()]
+        &self.live_bins
     }
 
     fn row_index(&self, row: usize) -> usize {
@@ -92,6 +144,54 @@ impl WaterfallDisplayBuffer {
         let idx = self.row_index(row);
         (self.live_starts[idx], self.live_ends[idx])
     }
+
+    pub fn center_freq(&self) -> u32 {
+        self.center_freq
+    }
+
+    pub fn span_hz(&self) -> u32 {
+        self.span_hz
+    }
+
+    pub fn sweep_status(&self) -> SweepStatus {
+        self.sweep_status
+    }
+
+    pub fn fill_newest_waterfall_row(&self, out: &mut [u16; DISPLAY_WIDTH]) {
+        let rows = self.count.min(WATERFALL_HEIGHT);
+        if rows == 0 {
+            out.fill(RawU16::from(Rgb565::new(2, 2, 4)).into_inner());
+            return;
+        }
+        self.fill_waterfall_row(rows - 1, out);
+    }
+
+    pub fn fill_waterfall_row(&self, row: usize, out: &mut [u16; DISPLAY_WIDTH]) {
+        let line = self.line_at(row);
+        let (live_s, live_e) = self.live_range_at(row);
+        let ls = live_s as usize;
+        let le = live_e as usize;
+        let center_x = DISPLAY_WIDTH / 2;
+
+        for x in 0..DISPLAY_WIDTH {
+            let dbm = line[x];
+            let color = if dbm == NO_DATA {
+                Rgb565::new(2, 2, 4)
+            } else if x >= ls && x < le {
+                dbm_to_color(dbm)
+            } else {
+                dim_color(dbm_to_color(dbm))
+            };
+            out[x] = RawU16::from(color).into_inner();
+        }
+
+        let center_color = if line[center_x] > DBM_MIN + 10 {
+            WHITE
+        } else {
+            DARK_GRAY
+        };
+        out[center_x] = RawU16::from(center_color).into_inner();
+    }
 }
 
 pub fn render(
@@ -104,6 +204,31 @@ pub fn render(
     draw_status_bar(target, buf, stale);
     draw_spectrum(target, buf);
     draw_waterfall(target, buf, stale);
+}
+
+pub struct SpectrumPaint;
+
+impl SpectrumPaint {
+    pub fn status_band(
+        target: &mut impl DrawTarget<Color = Rgb565>,
+        buf: &WaterfallDisplayBuffer,
+        stale: bool,
+    ) {
+        draw_status_bar(target, buf, stale);
+    }
+
+    pub fn spectrum_band(
+        target: &mut impl DrawTarget<Color = Rgb565>,
+        buf: &WaterfallDisplayBuffer,
+    ) {
+        let _ = Rectangle::new(
+            Point::new(0, SPECTRUM_Y),
+            Size::new(DISPLAY_WIDTH as u32, SPECTRUM_HEIGHT as u32),
+        )
+        .into_styled(PrimitiveStyle::with_fill(BLACK))
+        .draw(target);
+        draw_spectrum(target, buf);
+    }
 }
 
 fn draw_status_bar(

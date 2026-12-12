@@ -37,7 +37,7 @@ pub mod events {
     > = Channel::new();
     pub static CPU_PERCENT: Watch<PlatformMutex, CpuPercent, 2> = Watch::new();
     pub static RAM_STATS: Watch<PlatformMutex, RamStats, 2> = Watch::new();
-    pub static DISPLAY_FPS: Watch<PlatformMutex, DisplayFps, 2> = Watch::new();
+    pub static FRONT_STATS: Watch<PlatformMutex, FrontStats, 2> = Watch::new();
     pub static CW_KEY_MODE: Watch<PlatformMutex, CwKeyMode, 2> = Watch::new();
     pub static CW_WPM: Watch<PlatformMutex, CwWpm, 2> = Watch::new();
     pub static CW_WEIGHT: Watch<PlatformMutex, CwWeight, 2> = Watch::new();

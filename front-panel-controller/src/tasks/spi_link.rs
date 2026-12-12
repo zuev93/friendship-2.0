@@ -444,7 +444,7 @@ fn serialize_event(
         OutputEvent::Button(btn) => btn.serialize(packet),
         OutputEvent::Encoder(enc) => enc.serialize(packet),
         OutputEvent::Headphones(hp) => hp.serialize(packet),
-        OutputEvent::DisplayFps(fps) => fps.serialize(packet),
+        OutputEvent::FrontStats(stats) => stats.serialize(packet),
         OutputEvent::Log(log) => log.serialize(packet),
         OutputEvent::Bsod(bsod) => bsod.serialize(packet),
         OutputEvent::Wm8940Status(st) => st.serialize(packet),

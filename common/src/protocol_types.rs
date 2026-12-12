@@ -572,13 +572,67 @@ impl PacketSerializable for HeartbeatEvent {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DisplayFpsEvent {
-    pub fps: [u16; 3],
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenTimingStats {
+    pub render_avg_us: u16,
+    pub render_max_us: u16,
+    pub present_avg_us: u16,
+    pub present_max_us: u16,
+    pub spi_wait_avg_us: u16,
+    pub spi_wait_max_us: u16,
 }
 
-impl PacketSerializable for DisplayFpsEvent {
-    const PACKET_TYPE: PacketType = PacketType::DisplayFpsEvent;
+impl ScreenTimingStats {
+    pub const WIRE_LEN: usize = 12;
+
+    fn write_at(&self, payload: &mut [u8], offset: usize) {
+        let fields = [
+            self.render_avg_us,
+            self.render_max_us,
+            self.present_avg_us,
+            self.present_max_us,
+            self.spi_wait_avg_us,
+            self.spi_wait_max_us,
+        ];
+        for (i, value) in fields.iter().enumerate() {
+            let bytes = value.to_be_bytes();
+            let at = offset + i * 2;
+            payload[at] = bytes[0];
+            payload[at + 1] = bytes[1];
+        }
+    }
+
+    fn read_at(payload: &[u8], offset: usize) -> Self {
+        let mut values = [0u16; 6];
+        for (i, slot) in values.iter_mut().enumerate() {
+            let at = offset + i * 2;
+            *slot = u16::from_be_bytes([payload[at], payload[at + 1]]);
+        }
+        Self {
+            render_avg_us: values[0],
+            render_max_us: values[1],
+            present_avg_us: values[2],
+            present_max_us: values[3],
+            spi_wait_avg_us: values[4],
+            spi_wait_max_us: values[5],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrontStatsEvent {
+    pub fps: [u16; 3],
+    pub front_cpu_percent: u8,
+    pub screens: [ScreenTimingStats; 3],
+}
+
+impl FrontStatsEvent {
+    pub const HEADER_LEN: usize = 7;
+    pub const WIRE_LEN: usize = Self::HEADER_LEN + ScreenTimingStats::WIRE_LEN * 3;
+}
+
+impl PacketSerializable for FrontStatsEvent {
+    const PACKET_TYPE: PacketType = PacketType::FrontStatsEvent;
 
     fn write_payload(&self, payload: &mut [u8]) {
         let f0 = self.fps[0].to_be_bytes();
@@ -590,14 +644,30 @@ impl PacketSerializable for DisplayFpsEvent {
         let f2 = self.fps[2].to_be_bytes();
         payload[4] = f2[0];
         payload[5] = f2[1];
+        payload[6] = self.front_cpu_percent;
+        for (i, screen) in self.screens.iter().enumerate() {
+            screen.write_at(payload, Self::HEADER_LEN + i * ScreenTimingStats::WIRE_LEN);
+        }
     }
 
     fn read_payload(payload: &[u8]) -> Option<Self> {
+        if payload.len() < Self::WIRE_LEN {
+            return None;
+        }
         Some(Self {
             fps: [
                 u16::from_be_bytes([payload[0], payload[1]]),
                 u16::from_be_bytes([payload[2], payload[3]]),
                 u16::from_be_bytes([payload[4], payload[5]]),
+            ],
+            front_cpu_percent: payload[6],
+            screens: [
+                ScreenTimingStats::read_at(payload, Self::HEADER_LEN),
+                ScreenTimingStats::read_at(payload, Self::HEADER_LEN + ScreenTimingStats::WIRE_LEN),
+                ScreenTimingStats::read_at(
+                    payload,
+                    Self::HEADER_LEN + ScreenTimingStats::WIRE_LEN * 2,
+                ),
             ],
         })
     }
@@ -1188,6 +1258,55 @@ mod fw_info_tests {
         FwInfoResponse::new(0, 0, b"a").serialize(&mut pkt);
         pkt.data[3] = 200;
         assert!(FwInfoResponse::deserialize(&pkt).is_none());
+    }
+}
+
+#[cfg(test)]
+mod front_stats_tests {
+    use super::*;
+    use crate::spi_protocol::Packet;
+
+    #[test]
+    fn front_stats_round_trip_keeps_header_and_appends_screen_timing() {
+        let msg = FrontStatsEvent {
+            fps: [10, 20, 30],
+            front_cpu_percent: 42,
+            screens: [
+                ScreenTimingStats {
+                    render_avg_us: 1,
+                    render_max_us: 2,
+                    present_avg_us: 3,
+                    present_max_us: 4,
+                    spi_wait_avg_us: 5,
+                    spi_wait_max_us: 6,
+                },
+                ScreenTimingStats {
+                    render_avg_us: 11,
+                    render_max_us: 12,
+                    present_avg_us: 13,
+                    present_max_us: 14,
+                    spi_wait_avg_us: 15,
+                    spi_wait_max_us: 16,
+                },
+                ScreenTimingStats {
+                    render_avg_us: 21,
+                    render_max_us: 22,
+                    present_avg_us: 23,
+                    present_max_us: 24,
+                    spi_wait_avg_us: 25,
+                    spi_wait_max_us: 26,
+                },
+            ],
+        };
+        let mut pkt = Packet::new();
+        msg.serialize(&mut pkt);
+        assert_eq!(pkt.data[0], PacketType::FrontStatsEvent as u8);
+        assert_eq!(pkt.data[1], 0);
+        assert_eq!(pkt.data[2], 10);
+        assert_eq!(pkt.data[7], 42);
+        assert_eq!(FrontStatsEvent::WIRE_LEN, 43);
+        assert_eq!(FrontStatsEvent::deserialize(&pkt), Some(msg));
+        assert!(FrontStatsEvent::read_payload(&[0; 7]).is_none());
     }
 }
 

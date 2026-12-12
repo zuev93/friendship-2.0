@@ -41,12 +41,13 @@ use crate::front_panel::{
 use crate::runtime_stats::TaskId;
 use druzhba_macros::instrumented;
 
-use crate::app::events::{DISPLAY_FPS, MODE_CMD};
+use crate::app::events::{FRONT_STATS, MODE_CMD};
 use crate::app::tasks::arbiters::mode::ModeCommand;
-use crate::app::types::DisplayFps;
+use crate::app::types::FrontStats;
 use common::protocol_types::{
-    BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, DisplayFpsEvent, EncoderDirection,
-    EncoderEvent as ProtocolEncoderEvent, HeadphonesEvent as ProtocolHeadphonesEvent,     LogEvent, Wm8940StatusEvent,
+    BsodEvent, ButtonEvent as ProtocolButtonEvent, ButtonState, EncoderDirection,
+    EncoderEvent as ProtocolEncoderEvent, FrontStatsEvent,
+    HeadphonesEvent as ProtocolHeadphonesEvent, LogEvent, Wm8940StatusEvent,
 };
 use common::spi_protocol::{PacketSerializable, PacketType};
 
@@ -67,9 +68,13 @@ async fn handle_response_packet(packet: &common::spi_protocol::Packet) {
                 handle_headphones_event(event).await;
             }
         }
-        Some(PacketType::DisplayFpsEvent) => {
-            if let Some(event) = DisplayFpsEvent::deserialize(packet) {
-                DISPLAY_FPS.sender().send(DisplayFps::new(event.fps));
+        Some(PacketType::FrontStatsEvent) => {
+            if let Some(event) = FrontStatsEvent::deserialize(packet) {
+                FRONT_STATS.sender().send(FrontStats::new(
+                    event.fps,
+                    event.front_cpu_percent,
+                    event.screens,
+                ));
             }
         }
         Some(PacketType::LogEvent) => {

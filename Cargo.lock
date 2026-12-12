@@ -298,9 +298,12 @@ dependencies = [
 name = "druzhba-common"
 version = "0.1.0"
 dependencies = [
+ "cortex-m",
  "critical-section",
  "defmt 1.1.0",
  "embassy-executor",
+ "embassy-futures 0.1.2 (git+https://github.com/embassy-rs/embassy?branch=main)",
+ "embassy-stm32",
  "embassy-sync",
  "embassy-time",
  "embedded-hal 1.0.0",

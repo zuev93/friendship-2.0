@@ -120,6 +120,8 @@ pub fn init() -> Hardware {
 
     let p = embassy_stm32::init(config);
 
+    druzhba_common::cache_maint::CacheMaint::enable_icache();
+
     unsafe {
         let mut cp = cortex_m::Peripherals::steal();
         cp.DCB.enable_trace();

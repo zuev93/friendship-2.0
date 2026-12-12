@@ -1,6 +1,7 @@
 use core::ptr::write_volatile;
 use core::sync::atomic::{fence, Ordering};
 
+use druzhba_common::cache_maint::CacheMaint;
 use druzhba_common::fw_image::ImageMeta;
 use embassy_stm32::pac;
 
@@ -286,6 +287,7 @@ pub(crate) fn ecc_detected() -> bool {
 }
 
 fn read_back_unit(addr: u32, unit: &[u8; WRITE_SIZE]) -> Result<(), Error> {
+    CacheMaint::invalidate_after_flash();
     BootGuard::begin_ecc_scope();
     let mut matches = true;
     for (i, chunk) in unit.chunks_exact(4).enumerate() {
@@ -305,6 +307,7 @@ fn read_back_unit(addr: u32, unit: &[u8; WRITE_SIZE]) -> Result<(), Error> {
 }
 
 fn verify_inactive(size: u32, expected_crc: u32) -> Result<(), Error> {
+    CacheMaint::invalidate_after_flash();
     BootGuard::begin_ecc_scope();
     let mut crc: u32 = 0xFFFF_FFFF;
     let mut offset = 0u32;
@@ -331,6 +334,7 @@ fn verify_inactive(size: u32, expected_crc: u32) -> Result<(), Error> {
 }
 
 fn inactive_looks_bootable() -> bool {
+    CacheMaint::invalidate_after_flash();
     let mut hdr = [0u8; 8];
     let ptr = INACTIVE_ABS as *const u8;
     for i in 0..8 {
@@ -389,6 +393,7 @@ pub(crate) fn perform_bank_swap() -> Result<(), Error> {
     pac::FLASH.optcr().modify(|w| w.set_optstrt(true));
     while pac::FLASH.optcr().read().optstrt() {}
     pac::FLASH.optcr().modify(|w| w.set_optlock(true));
+    CacheMaint::invalidate_after_flash();
     Ok(())
 }
 

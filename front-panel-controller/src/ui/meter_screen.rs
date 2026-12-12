@@ -41,6 +41,86 @@ pub mod dirty {
     pub const ALL: u8 = STATUS | SCALE | SMETER | POWER | SWR | DETAIL;
 }
 
+#[derive(Clone, Copy)]
+pub struct Region {
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+}
+
+pub struct MeterRegions;
+
+impl MeterRegions {
+    pub fn fill(mask: u8, out: &mut [Region; 6]) -> usize {
+        if mask == dirty::ALL {
+            out[0] = Region {
+                x: 0,
+                y: 0,
+                w: 240,
+                h: 135,
+            };
+            return 1;
+        }
+        let mut n = 0usize;
+        if mask & dirty::STATUS != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 0,
+                w: 240,
+                h: 14,
+            };
+            n += 1;
+        }
+        if mask & dirty::SCALE != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 14,
+                w: 240,
+                h: 18,
+            };
+            n += 1;
+        }
+        if mask & dirty::SMETER != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 32,
+                w: 240,
+                h: 34,
+            };
+            n += 1;
+        }
+        if mask & dirty::POWER != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 78,
+                w: 240,
+                h: 18,
+            };
+            n += 1;
+        }
+        if mask & dirty::SWR != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 96,
+                w: 240,
+                h: 18,
+            };
+            n += 1;
+        }
+        if mask & dirty::DETAIL != 0 {
+            out[n] = Region {
+                x: 0,
+                y: 115,
+                w: 240,
+                h: 20,
+            };
+            n += 1;
+        }
+        n
+    }
+}
+
 pub fn dirty_mask(
     prev: Option<&RadioState>,
     next: &RadioState,
