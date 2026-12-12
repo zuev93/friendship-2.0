@@ -12,6 +12,8 @@ pub static RF_POWER_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[embassy_executor::task]
 pub async fn rf_power_arbiter_task() {
     let mut rf_power_raw: i16 = 0;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    RF_POWER.sender().send(RfPowerPercent::from_accumulated(rf_power_raw));
 
     loop {
         let delta = RF_POWER_CMD.wait().await;

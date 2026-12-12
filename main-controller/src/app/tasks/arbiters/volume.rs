@@ -79,21 +79,22 @@ impl VolumeCmd {
     }
 }
 
+/// Raw volume per detent: always whole percent of the 0..1000 range, since the
+/// VOL legend shows `raw * 100 / 1000`. A slow turn moves one percent per
+/// detent; a fast spin accelerates in whole-percent steps.
 fn velocity_unit(dt_ms: u32, abs_steps: u8) -> i16 {
+    const PERCENT: i16 = 10;
     let burst = abs_steps as i16;
     let speed = if dt_ms < 12 {
-        40
+        5
     } else if dt_ms < 25 {
-        24
+        3
     } else if dt_ms < 50 {
-        14
-    } else if dt_ms < 100 {
-        8
+        2
     } else {
-        4
+        1
     };
-    let boosted = speed + (burst - 1) * 12;
-    boosted.clamp(4, 80)
+    (speed + (burst - 1)).clamp(1, 8) * PERCENT
 }
 
 fn publish(raw: i16) {
@@ -131,6 +132,25 @@ pub async fn volume_arbiter_task() {
         if new_val != volume {
             volume = new_val;
             publish(volume.raw());
+        }
+    }
+}
+
+#[cfg(all(test, not(target_os = "none")))]
+mod tests {
+    use super::*;
+
+    /// The VOL legend shows `raw * 100 / 1000`: a slow detent is one percent,
+    /// and a fast spin only ever moves whole percents.
+    #[test]
+    fn volume_detents_move_whole_percents() {
+        assert_eq!(velocity_unit(500, 1), 10);
+        assert_eq!(velocity_unit(60, 1), 10);
+        for dt in [0u32, 5, 12, 20, 25, 40, 50, 99, 100, 1000] {
+            for burst in 1u8..=10 {
+                let u = velocity_unit(dt, burst);
+                assert!(u % 10 == 0 && (10..=80).contains(&u), "dt={dt} burst={burst} -> {u}");
+            }
         }
     }
 }

@@ -25,7 +25,7 @@ use crate::app::tasks::arbiters::{
     vox::{VoxCommand, VOX_CMD},
 };
 use crate::front_panel::events::{KnobCommand, ENCODER_EVENTS, KNOB_CMD, KNOB_STATE};
-use crate::front_panel::knobs::KnobLayers;
+use crate::front_panel::knobs::{accumulate, detent_units, KnobLayers};
 use crate::front_panel::types::EncoderFunction;
 use crate::runtime_stats::TaskId;
 
@@ -100,6 +100,8 @@ pub async fn encoder_task() {
 /// the encoder task because its step size belongs to the knob layers.
 pub fn apply(function: EncoderFunction, steps: i16) {
     let delta = steps * STEP_SIZE;
+    let units = steps * detent_units(function);
+    let plain = |v: &i16| Some(*v);
     match function {
         EncoderFunction::Band => {
             SCAN_CMD.signal(ScanCommand::Stop);
@@ -113,17 +115,41 @@ pub fn apply(function: EncoderFunction, steps: i16) {
         EncoderFunction::Volume => {
             VolumeCmd::from_encoder(steps.clamp(i8::MIN as i16, i8::MAX as i16) as i8);
         }
-        EncoderFunction::Microphone => MICROPHONE_CMD.signal(delta),
-        EncoderFunction::RfPower => RF_POWER_CMD.signal(delta),
-        EncoderFunction::IfGain => IF_GAIN_CMD.signal(delta),
-        EncoderFunction::Clarifier => CLARIFIER_VALUE_CMD.signal(delta),
-        EncoderFunction::Squelch => SQUELCH_CMD.signal(SquelchCommand::Delta(delta)),
-        EncoderFunction::NbLevel => NB_LEVEL_CMD.signal(NbLevelCommand::Delta(delta)),
-        EncoderFunction::NrLevel => NR_LEVEL_CMD.signal(delta),
+        EncoderFunction::Microphone => accumulate(&MICROPHONE_CMD, units, plain, |d| d),
+        EncoderFunction::RfPower => accumulate(&RF_POWER_CMD, units, plain, |d| d),
+        EncoderFunction::IfGain => accumulate(&IF_GAIN_CMD, units, plain, |d| d),
+        EncoderFunction::Clarifier => accumulate(&CLARIFIER_VALUE_CMD, units, plain, |d| d),
+        EncoderFunction::Squelch => accumulate(
+            &SQUELCH_CMD,
+            units,
+            |c| match c {
+                SquelchCommand::Delta(d) => Some(*d),
+                _ => None,
+            },
+            SquelchCommand::Delta,
+        ),
+        EncoderFunction::NbLevel => accumulate(
+            &NB_LEVEL_CMD,
+            units,
+            |c| match c {
+                NbLevelCommand::Delta(d) => Some(*d),
+                _ => None,
+            },
+            NbLevelCommand::Delta,
+        ),
+        EncoderFunction::NrLevel => accumulate(&NR_LEVEL_CMD, units, plain, |d| d),
         EncoderFunction::Compression => COMPRESSION_CMD.signal(delta),
         EncoderFunction::DspBandwidth => DSP_BANDWIDTH_CMD.signal(delta),
-        EncoderFunction::DspShift => DSP_SHIFT_CMD.signal(delta),
-        EncoderFunction::FilterWidth => FILTER_CMD.signal(FilterCommand::Step(steps)),
+        EncoderFunction::DspShift => accumulate(&DSP_SHIFT_CMD, units, plain, |d| d),
+        EncoderFunction::FilterWidth => accumulate(
+            &FILTER_CMD,
+            units,
+            |c| match c {
+                FilterCommand::Step(d) => Some(*d),
+                _ => None,
+            },
+            FilterCommand::Step,
+        ),
         EncoderFunction::CwPeakWidth => CW_PEAK_WIDTH_CMD.signal(delta),
         EncoderFunction::CwPitch => CW_PITCH_CMD.signal(delta),
         EncoderFunction::TxEqLow => TX_EQ_CMD.signal(TxEqCommand::SetLow(steps as i8)),
@@ -146,3 +172,4 @@ pub fn apply(function: EncoderFunction, steps: i16) {
         }
     }
 }
+

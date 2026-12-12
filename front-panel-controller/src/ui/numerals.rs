@@ -1,4 +1,5 @@
-use embassy_sync::once_lock::OnceLock;
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicU8, Ordering};
 use heapless::Vec;
 
 use crate::ui::paint::{Fast, Painter, Rect, Sdf, Surface};
@@ -273,16 +274,42 @@ impl Masks {
     const SHADOW_DY: f32 = 1.5;
     const SHADOW_ALPHA: f32 = 0.6;
 
+    /// The masks, built in place on first use. Not `OnceLock::get_or_init`:
+    /// that runs the build inside a critical section, and the build takes tens
+    /// of milliseconds, which froze every interrupt (the SPI link to main
+    /// included) on the first MAIN frame. Only the MAIN render task draws
+    /// numerals, so a second caller just waits for the first build.
     pub fn get() -> &'static Masks {
-        static MASKS: OnceLock<Masks> = OnceLock::new();
-        MASKS.get_or_init(Self::build)
-    }
-
-    fn build() -> Masks {
-        let mut m = Masks {
+        const EMPTY: u8 = 0;
+        const BUILDING: u8 = 1;
+        const READY: u8 = 2;
+        struct Cell(UnsafeCell<Masks>);
+        // SAFETY: written only by the caller that moves STATE from EMPTY to
+        // BUILDING, read only after STATE is READY (release/acquire).
+        unsafe impl Sync for Cell {}
+        static CELL: Cell = Cell(UnsafeCell::new(Masks {
             big: [[0; BIG_MW * BIG_MH]; 10],
             small: [[0; SMALL_MW * SMALL_MH]; 10],
-        };
+        }));
+        static STATE: AtomicU8 = AtomicU8::new(EMPTY);
+
+        if STATE
+            .compare_exchange(EMPTY, BUILDING, Ordering::Acquire, Ordering::Acquire)
+            .is_ok()
+        {
+            // SAFETY: this caller won EMPTY -> BUILDING, so it is the only writer
+            // and nobody reads before READY.
+            Self::build(unsafe { &mut *CELL.0.get() });
+            STATE.store(READY, Ordering::Release);
+        }
+        while STATE.load(Ordering::Acquire) != READY {
+            core::hint::spin_loop();
+        }
+        // SAFETY: READY was published after the last write.
+        unsafe { &*CELL.0.get() }
+    }
+
+    fn build(m: &mut Masks) {
         for d in 0..10u8 {
             Self::fill(
                 &mut m.big[d as usize],
@@ -301,7 +328,6 @@ impl Masks {
                 Face::SMALL_STROKE,
             );
         }
-        m
     }
 
     fn fill(out: &mut [u8], mw: usize, d: u8, w: f32, h: f32, s: f32) {

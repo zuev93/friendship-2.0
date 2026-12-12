@@ -7,7 +7,7 @@ use crate::app::cordic_math::CordicMutex;
 use crate::app::dsp_scratch;
 use crate::app::events::{
     AUDIO_AGC_MODE, CLARIFIER_MODE, CLARIFIER_VALUE, CW_PEAK_ENABLED, CW_PEAK_WIDTH, CW_PITCH,
-    CW_SIDETONE_ACTIVE, DEMOD_MODE_OVERRIDE, DSP_BW, DSP_FILTER_ENABLED, DSP_PBT, FILTER, IF_GAIN,
+    CW_SIDETONE_ACTIVE, DEMOD_MODE_OVERRIDE, ACTIVE_FILTER, DSP_BW, DSP_FILTER_ENABLED, DSP_PBT, IF_GAIN,
     NB_LEVEL, TRANSMIT_MODE,
 };
 use crate::app::types::{
@@ -90,7 +90,7 @@ pub struct DspModule {
     sidetone_active: bool,
     #[dep(IF_GAIN)]
     if_gain: IfGain,
-    #[dep(FILTER)]
+    #[dep(ACTIVE_FILTER)]
     filter_type: FilterType,
 }
 
@@ -150,7 +150,7 @@ impl DspModule {
             cw_peak_width: CwPeakWidth::new(100),
             demod_override: 0,
             clarifier_mode: ClarifierMode::Off,
-            clarifier_value: ClarifierValue::new(0),
+            clarifier_value: ClarifierValue::new(ClarifierValue::CENTER),
             sidetone_active: false,
             if_gain: IfGain::new(0),
             filter_type: FilterType::Narrow,
@@ -542,12 +542,12 @@ impl DspModule {
                 if to == ClarifierMode::Off {
                     self.set_rit_offset(0);
                 } else if to == ClarifierMode::Rit {
-                    self.set_rit_offset(self.clarifier_value.raw() as i32);
+                    self.set_rit_offset(self.clarifier_value.offset_hz());
                 }
             }
             DspModuleDepChange::clarifier_value { to, .. } => {
                 if self.clarifier_mode == ClarifierMode::Rit {
-                    self.set_rit_offset(to.raw() as i32);
+                    self.set_rit_offset(to.offset_hz());
                 }
             }
             DspModuleDepChange::sidetone_active { to, .. } => self.set_cw_key(to),

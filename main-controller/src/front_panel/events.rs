@@ -39,7 +39,11 @@ pub static BUTTON_EVENTS: Channel<PlatformMutex, ButtonEvent, 16> = Channel::new
 
 pub static ENCODER_EVENTS: Channel<PlatformMutex, EncoderEvent, 16> = Channel::new();
 
-pub static MENU_ENCODER_EVENTS: Watch<PlatformMutex, i8, 2> = Watch::new();
+/// MULTI (SW10 inner) detents. One consumer, the cursor task, routes each to
+/// the cursor, an edit or the menu. A channel, not a watch: a watch kept only
+/// the latest delta, and a second subscriber (the menu sender) turned the same
+/// detent into a second menu scroll.
+pub static MENU_ENCODER_EVENTS: Channel<PlatformMutex, i8, 16> = Channel::new();
 
 pub static FRONT_PANEL_AUDIO_SAI_GO: Signal<PlatformMutex, ()> = Signal::new();
 

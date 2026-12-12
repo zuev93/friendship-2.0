@@ -388,6 +388,8 @@ async fn write_text_response(
         write_stats(cdc).await
     } else if cmd == b"cpu" {
         write_cpu(cdc).await
+    } else if cmd == b"polls" {
+        write_polls(cdc).await
     } else if cmd == b"vol" || cmd.starts_with(b"vol ") {
         write_vol(cdc, cmd).await
     } else if cmd == b"pwr" || cmd.starts_with(b"pwr ") {
@@ -427,7 +429,7 @@ async fn write_text_response(
         write_fwbanks(cdc).await
     } else if cmd == b"help" {
         cdc.write_packet(
-            b"Commands: version, status, stats, cpu, mode, power, errors, gain [att|normal|pre], presel [off|1|2], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
+            b"Commands: version, status, stats, cpu, polls, mode, power, errors, gain [att|normal|pre], presel [off|1|2], vol [0-1000], pwr <delta>, nb [50-1750], fwinfo, frontinfo, frontfw, fwtest, fwbanks, fwactivate, dfu, echo <text>, help\r\n",
         )
         .await
     } else {
@@ -939,6 +941,23 @@ async fn write_cpu(
     let mut l = LineBuf::new();
     l.s(b"  other ").pct(snap.other_pct as u32).s(b" ").n(snap.other_ms).s(b"ms");
     cdc.write_packet(l.end()).await
+}
+
+/// Longest single poll per task since the last `polls`, longest first; the
+/// maxima reset on read, so read once, do the action, read again.
+async fn write_polls(
+    cdc: &mut CdcAcmClass<'static, UsbDriver>,
+) -> Result<(), embassy_usb::driver::EndpointError> {
+    let polls = crate::runtime_stats::take_longest_polls::<10>();
+    if polls.is_empty() {
+        return cdc.write_packet(b"polls: none\r\n").await;
+    }
+    for (task, us) in polls {
+        let mut l = LineBuf::new();
+        l.s(b"poll_max ").s(task.name().as_bytes()).s(b" ").n(us).s(b"us");
+        cdc.write_packet(l.end()).await?;
+    }
+    Ok(())
 }
 
 async fn write_stats(

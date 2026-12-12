@@ -1,4 +1,4 @@
-use crate::app::events::{FREQUENCY, MODE, PRESELECTOR_MODE, RF_GAIN_MODE, TX_DRIVE};
+use crate::app::events::{TUNED_FREQUENCY, MODE, PRESELECTOR_MODE, RF_GAIN_MODE, TX_DRIVE};
 use crate::app::types::{Frequency, Mode, PreselectorMode, RfGainMode, TxDrive, WarmUpPhase};
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
@@ -250,7 +250,7 @@ pub struct Bpf {
     #[dep(MODE)]
     mode: Mode,
 
-    #[dep(FREQUENCY)]
+    #[dep(TUNED_FREQUENCY)]
     frequency: Frequency,
 
     #[dep(RF_GAIN_MODE)]

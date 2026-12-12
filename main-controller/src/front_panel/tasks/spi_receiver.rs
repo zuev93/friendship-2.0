@@ -218,7 +218,7 @@ async fn handle_encoder_event(event: ProtocolEncoderEvent) {
 
     match function {
         EncoderFunction::Menu => {
-            MENU_ENCODER_EVENTS.sender().send(delta);
+            MENU_ENCODER_EVENTS.send(delta).await;
         }
         _ => {
             ENCODER_EVENTS.send(EncoderEvent { function, delta }).await;
@@ -229,3 +229,4 @@ async fn handle_encoder_event(event: ProtocolEncoderEvent) {
 async fn handle_headphones_event(event: ProtocolHeadphonesEvent) {
     HEADPHONES_CONNECTED.sender().send(event.connected);
 }
+

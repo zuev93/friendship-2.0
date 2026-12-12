@@ -22,7 +22,7 @@ use druzhba_front_panel_controller::ui::meter_screen::MeterScreen;
 use druzhba_front_panel_controller::ui::paint::Surface;
 use druzhba_front_panel_controller::ui::spectrum_screen;
 use druzhba_front_panel_controller::ui::spectrum_screen::{
-    LegendPatch, ScopeMarks, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer, WaterfallRing,
+    LegendPatch, ScopeDamage, ScopeMarks, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer, WaterfallRing,
 };
 use druzhba_front_panel_controller::ui::waterfall::{AutoFloor, WaterfallLut, WfPalette};
 use druzhba_front_panel_controller::state::input::KnobState;
@@ -932,6 +932,46 @@ fn test_auto_floor_tracks_noise_not_signals() {
             assert!((f - noise).abs() < 3.0, "row {t}: floor {f}, noise {noise}");
         }
     }
+}
+
+/// A retune that only moves the marks repaints the columns they cover; the
+/// scope must then equal a full render, and a small move must stay narrow.
+#[test]
+fn test_scope_damage_matches_full_render() {
+    let _lock = spectrum_lock();
+    let mark = |c: f32, p0: f32, p1: f32| ScopeMarks { cursor: Some(c), pass: Some((p0, p1)) };
+    let moves = [
+        mark(120.0, 96.0, 118.4),
+        mark(120.4, 96.4, 118.8),
+        mark(122.0, 98.0, 120.4),
+        mark(122.0, 98.0, 131.0),
+        mark(122.0, 110.0, 131.0),
+        mark(40.0, 16.0, 38.4),
+        ScopeMarks { cursor: Some(1.2), pass: None },
+        ScopeMarks { cursor: None, pass: Some((200.0, 239.6)) },
+        ScopeMarks::default(),
+        mark(238.7, 214.0, 236.5),
+        mark(120.0, 96.0, 118.4),
+    ];
+    for p in [&Palette::DARK, &Palette::LIGHT] {
+        let lut = WaterfallLut::for_palette(p);
+        let mut buf = spectrum_buffer();
+        buf.set_marks(mark(118.0, 94.0, 116.4));
+        let mut fb = Framebuffer::new();
+        SpectrumPaint::spectrum_band(&mut fb, p, &buf, &lut);
+        for (n, m) in moves.iter().enumerate() {
+            let was = buf.marks();
+            buf.set_marks(*m);
+            let damage = ScopeDamage::between(was, *m);
+            SpectrumPaint::scope_damage(&mut fb, p, &buf, &lut, &damage);
+            let mut full = Framebuffer::new();
+            SpectrumPaint::spectrum_band(&mut full, p, &buf, &lut);
+            assert!(fb.pixels == full.pixels, "move {n} ({m:?}) damage {:?}: partial != full", damage.spans());
+        }
+    }
+    let nudge = ScopeDamage::between(mark(120.0, 96.0, 118.4), mark(120.4, 96.4, 118.8));
+    assert!(nudge.columns() <= 30, "a 10 Hz step repaints {} columns", nudge.columns());
+    assert_eq!(ScopeDamage::between(mark(1.0, 2.0, 3.0), mark(1.0, 2.0, 3.0)).columns(), 0);
 }
 
 /// Scope marks follow sideband, BW and DSP shift, and drop off screen.

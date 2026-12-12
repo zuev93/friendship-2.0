@@ -1,6 +1,6 @@
 #[cfg(target_os = "none")]
 use crate::runtime_stats::TaskId;
-use crate::app::events::{IF_GAIN, IF_GAIN_MODE, MODE, TX_DRIVE};
+use crate::app::events::{ACTIVE_IF_GAIN_MODE, IF_GAIN, MODE, TX_DRIVE};
 use crate::app::types::{IfGain, IfGainMode, Mode, TxDrive};
 use crate::i2c_map::I2cAddress;
 use crate::main_board::types::RssiDbm;
@@ -55,7 +55,7 @@ pub struct IfAmplifier {
     #[dep(IF_GAIN)]
     if_gain: IfGain,
 
-    #[dep(IF_GAIN_MODE)]
+    #[dep(ACTIVE_IF_GAIN_MODE)]
     if_gain_mode: IfGainMode,
 
     #[dep(MODE)]

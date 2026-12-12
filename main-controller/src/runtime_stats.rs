@@ -451,6 +451,38 @@ fn add_poll_cycles(task: Option<TaskId>, cycles: u32) {
     }
 }
 
+/// The longest single poll of each task since the last call, longest first,
+/// and resets them. One poll holds the whole app executor: a poll longer than
+/// the 10.7 ms audio block overruns the speaker I2S ring, and one past 20 ms
+/// times out the I2C transfers waiting behind it.
+#[cfg(target_os = "none")]
+pub fn take_longest_polls<const N: usize>() -> heapless::Vec<(TaskId, u32), N> {
+    let mut max = [0u32; TaskId::COUNT as usize];
+    cortex_m::interrupt::free(|cs| {
+        for (m, s) in max.iter_mut().zip(TASK_STATS.borrow(cs).borrow_mut().iter_mut()) {
+            *m = s.max_us;
+            s.max_us = 0;
+        }
+    });
+    let mut out = heapless::Vec::new();
+    while !out.is_full() {
+        let Some((i, us)) = max.iter().copied().enumerate().filter(|(_, us)| *us > 0).max_by_key(|(_, us)| *us)
+        else {
+            break;
+        };
+        max[i] = 0;
+        if let Some(id) = TaskId::from_usize(i) {
+            let _ = out.push((id, us));
+        }
+    }
+    out
+}
+
+#[cfg(not(target_os = "none"))]
+pub fn take_longest_polls<const N: usize>() -> heapless::Vec<(TaskId, u32), N> {
+    heapless::Vec::new()
+}
+
 pub struct TopTasks {
     pub top: heapless::Vec<TaskLoad, 8>,
     pub other_cycles: u32,
@@ -466,8 +498,9 @@ pub fn take_top_tasks(n: usize) -> TopTasks {
     }
     let other_cycles = OTHER_PERIOD_CYCLES.swap(0, Ordering::Relaxed);
     let poll_cycles = TOTAL_POLL_CYCLES.swap(0, Ordering::Relaxed);
-    let now = cortex_m::peripheral::DWT::cycle_count();
+    // `now` inside the critical section, as in the trace hooks.
     let busy_cycles = cortex_m::interrupt::free(|cs| {
+        let now = cortex_m::peripheral::DWT::cycle_count();
         TRACE.borrow(cs).borrow_mut().take_busy_cycles(now)
     });
 
@@ -515,11 +548,17 @@ pub fn take_top_tasks(n: usize) -> TopTasks {
 mod embassy_trace {
     use super::*;
 
+    /// Read only inside the critical section. Read before it, a preempting
+    /// executor could stamp a later start than this `now` in between, and
+    /// `now - start` wrapped to 2^32 cycles: the 17.2 s Cli "poll" on the bench.
+    fn now() -> u32 {
+        cortex_m::peripheral::DWT::cycle_count()
+    }
+
     #[no_mangle]
     extern "Rust" fn _embassy_trace_poll_start(_executor_id: u32) {
-        let now = cortex_m::peripheral::DWT::cycle_count();
         cortex_m::interrupt::free(|cs| {
-            TRACE.borrow(cs).borrow_mut().poll_start(now);
+            TRACE.borrow(cs).borrow_mut().poll_start(now());
         });
     }
 
@@ -534,17 +573,15 @@ mod embassy_trace {
 
     #[no_mangle]
     extern "Rust" fn _embassy_trace_executor_idle(_executor_id: u32) {
-        let now = cortex_m::peripheral::DWT::cycle_count();
         cortex_m::interrupt::free(|cs| {
-            TRACE.borrow(cs).borrow_mut().executor_idle(now);
+            TRACE.borrow(cs).borrow_mut().executor_idle(now());
         });
     }
 
     #[no_mangle]
     extern "Rust" fn _embassy_trace_task_exec_begin(_executor_id: u32, task_id: u32) {
-        let now = cortex_m::peripheral::DWT::cycle_count();
         let credit = cortex_m::interrupt::free(|cs| {
-            TRACE.borrow(cs).borrow_mut().task_stack_push(task_id, now)
+            TRACE.borrow(cs).borrow_mut().task_stack_push(task_id, now())
         });
         if let Some((task, cycles)) = credit {
             add_poll_cycles(task, cycles);
@@ -553,9 +590,8 @@ mod embassy_trace {
 
     #[no_mangle]
     extern "Rust" fn _embassy_trace_task_exec_end(_executor_id: u32, task_id: u32) {
-        let now = cortex_m::peripheral::DWT::cycle_count();
         let credit = cortex_m::interrupt::free(|cs| {
-            TRACE.borrow(cs).borrow_mut().task_stack_pop(task_id, now)
+            TRACE.borrow(cs).borrow_mut().task_stack_pop(task_id, now())
         });
         if let Some((task, cycles)) = credit {
             add_poll_cycles(task, cycles);

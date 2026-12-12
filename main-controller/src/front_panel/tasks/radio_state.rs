@@ -4,7 +4,7 @@ use crate::runtime_stats::TaskId;
 use crate::{
     app::events::{
         BAND, CLARIFIER_MODE, CLARIFIER_VALUE, COUPLER_METRICS, DSP_FILTER_ENABLED, DSP_PBT,
-        FILTER, FREQUENCY, IF_GAIN, IF_GAIN_MODE, MICROPHONE, MODE, NB_ACTIVE, NB_LEVEL,
+        FILTER, FREQUENCY, IF_GAIN, IF_GAIN_MODE, SWEEP_ACTIVE, MICROPHONE, MODE, NB_ACTIVE, NB_LEVEL,
         NR_ENABLED, NR_LEVEL, PRESELECTOR_MODE, RF_GAIN_MODE, RF_POWER, SQUELCH, TRANSMIT_MODE,
         VOLUME,
     },
@@ -117,7 +117,10 @@ pub async fn radio_state_task(control_bus: ControlBusType) {
         {
             Either4::First(first) => match first {
                 Either6::First(rssi) => {
-                    rssi_dbm = rssi.dbm;
+                    // A waterfall sweep reads RSSI off frequency: not the S-meter.
+                    if !SWEEP_ACTIVE.try_get().unwrap_or(false) {
+                        rssi_dbm = rssi.dbm;
+                    }
                 }
                 Either6::Second(metrics) => {
                     forward_power_mw = (metrics.forward_w * 1000.0) as u16;

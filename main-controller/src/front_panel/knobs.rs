@@ -3,6 +3,8 @@
 //! `KnobLayers`, the buttons task owns a `PushClassifier`.
 
 use crate::front_panel::types::{ButtonFunction, EncoderFunction};
+use common::PlatformMutex;
+use embassy_sync::signal::Signal;
 
 /// One threshold for every encoder push.
 pub const LONG_PRESS_MS: u64 = 1000;
@@ -10,6 +12,42 @@ pub const LONG_PRESS_MS: u64 = 1000;
 pub const ALT_IDLE_MS: u64 = 10_000;
 pub const VFO_FINE_HZ: i32 = 10;
 pub const VFO_COARSE_HZ: i32 = 1_000;
+
+/// Raw units one detent moves, so each detent changes the shown value by one
+/// step. The percent legends (SQL, IF, MIC, NR, NB, PWR) show
+/// `raw * 100 / 1000`; at the old 4 per detent they moved only every second or
+/// third detent. Shift is in Hz (Icom PBT steps 50 Hz; 4 Hz took 250 detents to
+/// ±1 kHz). RIT/XIT: 4 raw = 40 Hz, a 0.04 kHz step on screen. Volume scales in
+/// its own arbiter (whole percents, accelerated).
+pub fn detent_units(f: EncoderFunction) -> i16 {
+    use EncoderFunction::*;
+    match f {
+        Squelch | IfGain | Microphone | RfPower | NrLevel | NbLevel => PERCENT_STEP,
+        DspShift => SHIFT_STEP_HZ,
+        Clarifier => CLARIFIER_STEP,
+        FilterWidth | Band | Vfo | Menu | Volume => 1,
+        _ => LEGACY_STEP,
+    }
+}
+
+pub const PERCENT_STEP: i16 = 10;
+pub const SHIFT_STEP_HZ: i16 = 50;
+pub const CLARIFIER_STEP: i16 = 4;
+const LEGACY_STEP: i16 = 4;
+
+/// Adds `delta` to a delta command its arbiter has not taken yet. A plain
+/// `signal` overwrites, and the encoder task can drain several queued detents
+/// before the arbiter runs, so fast turns lost steps. A pending command of
+/// another kind (a toggle, a set) is replaced, as before.
+pub fn accumulate<T>(
+    cmd: &Signal<PlatformMutex, T>,
+    delta: i16,
+    as_delta: impl Fn(&T) -> Option<i16>,
+    make: impl Fn(i16) -> T,
+) {
+    let pending = cmd.try_take().as_ref().and_then(as_delta).unwrap_or(0);
+    cmd.signal(make(pending.saturating_add(delta)));
+}
 
 /// A value knob whose outer ring has an alternate function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +247,7 @@ impl PushClassifier {
 
 #[cfg(all(test, not(target_os = "none")))]
 mod tests {
+    extern crate std;
     use super::*;
     use crate::front_panel::config::{default_button_mapping, default_encoder_mapping};
     use EncoderFunction as E;
@@ -296,5 +335,84 @@ mod tests {
         c.press(v, 0);
         assert_eq!(c.release(v, LONG_PRESS_MS + 10), Some(Push::Long(v)));
         assert_eq!(c.release(v, 0), None);
+    }
+
+    /// The legends show percent as `raw * 100 / 1000`.
+    fn shown_pct(raw: i16) -> i16 {
+        raw * 100 / 1000
+    }
+
+    #[test]
+    fn every_value_ring_moves_one_shown_step_per_detent() {
+        // Every function on a physical ring or its alternate.
+        let map = default_encoder_mapping();
+        let rings: std::vec::Vec<E> = (0..=8u8)
+            .filter_map(|id| map.get(id))
+            .chain([E::IfGain, E::Microphone, E::NrLevel])
+            .collect();
+        for f in rings {
+            let u = detent_units(f);
+            match f {
+                E::Squelch | E::IfGain | E::Microphone | E::NrLevel => {
+                    assert_eq!(shown_pct(u), 1, "{f:?}")
+                }
+                // PWR shows centipercent / 100 = raw * 10000 / 1000 / 100.
+                E::RfPower => assert_eq!(u as i32 * 10_000 / 1000 / 100, 1),
+                // SFT shows Hz; RIT/XIT shows 10 Hz digits, 10 Hz per raw unit.
+                E::DspShift => assert_eq!(u, SHIFT_STEP_HZ),
+                E::Clarifier => assert_eq!(u, CLARIFIER_STEP),
+                E::FilterWidth | E::Band | E::Vfo | E::Menu | E::Volume => assert_eq!(u, 1, "{f:?}"),
+                other => panic!("ring {other:?} has no detent rule"),
+            }
+        }
+    }
+
+    #[test]
+    fn queued_detents_accumulate_instead_of_overwriting() {
+        static CMD: Signal<PlatformMutex, i16> = Signal::new();
+        for d in [10, 10, -30, 40] {
+            accumulate(&CMD, d, |v| Some(*v), |d| d);
+        }
+        assert_eq!(CMD.try_take(), Some(30));
+
+        #[derive(Debug, PartialEq)]
+        enum Cmd {
+            Delta(i16),
+            Toggle,
+        }
+        static ENUM: Signal<PlatformMutex, Cmd> = Signal::new();
+        let delta = |c: &Cmd| match c {
+            Cmd::Delta(d) => Some(*d),
+            Cmd::Toggle => None,
+        };
+        ENUM.signal(Cmd::Toggle);
+        accumulate(&ENUM, 10, delta, Cmd::Delta);
+        accumulate(&ENUM, 10, delta, Cmd::Delta);
+        assert_eq!(ENUM.try_take(), Some(Cmd::Delta(20)));
+    }
+
+    /// One MULTI detent must reach exactly one consumer: the cursor task routes
+    /// it (browse, edit or menu). The menu sender used to subscribe as well,
+    /// so the open menu scrolled two rows per detent.
+    #[test]
+    fn multi_detents_have_one_consumer() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut consumers = std::vec::Vec::new();
+        let mut stack = std::vec![root];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let src = std::fs::read_to_string(&path).unwrap();
+                    if src.contains(concat!("MENU_ENCODER_EVENTS", ".receive")) {
+                        consumers.push(path);
+                    }
+                }
+            }
+        }
+        assert_eq!(consumers.len(), 1, "MULTI detent consumers: {consumers:?}");
+        assert!(consumers[0].ends_with("cursor.rs"), "{consumers:?}");
     }
 }

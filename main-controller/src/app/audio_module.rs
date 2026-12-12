@@ -210,6 +210,12 @@ impl Audio {
             }
         }
 
+        // The RX DSP stage (DDC, selectivity FIR, demod, FFT) and the mixer stage
+        // (NR, notch, EQ) are each several ms; one poll for both held the app
+        // executor long enough to overrun the speaker I2S ring and time out I2C
+        // transfers waiting behind it. Let them run between the stages.
+        embassy_futures::yield_now().await;
+
         let (vox_transition, speakers, tx_pcm) = {
             let mut mixer = mixer_mtx().lock().await;
             let vox_transition = mixer.process_vox();

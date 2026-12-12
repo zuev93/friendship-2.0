@@ -16,6 +16,8 @@ pub static CLARIFIER_MODE_CMD: Signal<PlatformMutex, ClarifierModeCommand> = Sig
 #[embassy_executor::task]
 pub async fn clarifier_mode_arbiter_task() {
     let mut clarifier_mode = ClarifierMode::Off;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    CLARIFIER_MODE.sender().send(clarifier_mode);
 
     loop {
         let cmd = CLARIFIER_MODE_CMD.wait().await;

@@ -6,7 +6,7 @@
  * ADS1015: AIN0 = forward voltage (AD8310 log detector), AIN1 = reflected voltage (AD8310 log detector)
  */
 
-use crate::app::events::{FREQUENCY, MODE};
+use crate::app::events::{MODE, TUNED_FREQUENCY};
 use crate::app::types::Frequency;
 use crate::i2c_map::I2cAddress;
 use crate::peripherals::types::{PeripheralsI2C, PeripheralsI2cMutex};
@@ -127,7 +127,7 @@ pub struct Lpf {
     #[dep(MODE)]
     mode: crate::app::types::Mode,
 
-    #[dep(FREQUENCY)]
+    #[dep(TUNED_FREQUENCY)]
     frequency: Frequency,
 }
 

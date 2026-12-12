@@ -17,6 +17,8 @@ pub static TRANSMIT_MODE_CMD: Signal<PlatformMutex, TransmitModeCommand> = Signa
 #[embassy_executor::task]
 pub async fn transmit_mode_arbiter_task() {
     let mut transmit_mode = TransmitMode::Usb;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    TRANSMIT_MODE.sender().send(transmit_mode);
 
     loop {
         let cmd = TRANSMIT_MODE_CMD.wait().await;

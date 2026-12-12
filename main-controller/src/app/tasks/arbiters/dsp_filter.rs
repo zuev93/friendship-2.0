@@ -15,6 +15,8 @@ pub static DSP_FILTER_CMD: Signal<PlatformMutex, DspFilterCommand> = Signal::new
 #[embassy_executor::task]
 pub async fn dsp_filter_arbiter_task() {
     let mut enabled = false;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    DSP_FILTER_ENABLED.sender().send(enabled);
 
     loop {
         let cmd = DSP_FILTER_CMD.wait().await;

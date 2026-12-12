@@ -1,4 +1,4 @@
-use crate::app::events::{CLARIFIER_MODE, CLARIFIER_VALUE, FILTER, FREQUENCY, MODE, TRANSMIT_MODE};
+use crate::app::events::{ACTIVE_FILTER, CLARIFIER_MODE, CLARIFIER_VALUE, MODE, TRANSMIT_MODE, TUNED_FREQUENCY};
 use crate::app::types::{ClarifierMode, ClarifierValue, FilterType, Mode, TransmitMode};
 use crate::i2c_map::I2cAddress;
 
@@ -20,10 +20,10 @@ pub enum MixerError {
 pub struct Mixer {
     si5351: Si5351<MainBoardI2C>,
 
-    #[dep(FREQUENCY)]
+    #[dep(TUNED_FREQUENCY)]
     vfo_frequency: u32,
 
-    #[dep(FILTER)]
+    #[dep(ACTIVE_FILTER)]
     filter: FilterType,
 
     #[dep(MODE)]
@@ -48,7 +48,7 @@ impl Mixer {
             mode: Mode::StandBy,
             transmit_mode: TransmitMode::Lsb,
             clarifier_mode: ClarifierMode::Off,
-            clarifier_value: ClarifierValue::new(0),
+            clarifier_value: ClarifierValue::new(ClarifierValue::CENTER),
         }
     }
 
@@ -112,14 +112,14 @@ impl Mixer {
             Mode::Booting | Mode::StandBy | Mode::CoolDown | Mode::WarmUp(_) | Mode::Degraded => 0,
             Mode::Rx => {
                 if self.clarifier_mode == ClarifierMode::Rit {
-                    base_freq.saturating_add_signed(self.clarifier_value.raw() as i32)
+                    base_freq.saturating_add_signed(self.clarifier_value.offset_hz())
                 } else {
                     base_freq
                 }
             }
             Mode::Tx => {
                 if self.clarifier_mode == ClarifierMode::XIT {
-                    base_freq.saturating_add_signed(self.clarifier_value.raw() as i32)
+                    base_freq.saturating_add_signed(self.clarifier_value.offset_hz())
                 } else {
                     base_freq
                 }

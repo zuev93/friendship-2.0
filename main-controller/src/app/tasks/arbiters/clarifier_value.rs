@@ -11,7 +11,9 @@ pub static CLARIFIER_VALUE_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[instrumented(TaskId::ClarifierValueArbiter)]
 #[embassy_executor::task]
 pub async fn clarifier_value_arbiter_task() {
-    let mut clarifier = ClarifierValue::new(0);
+    let mut clarifier = ClarifierValue::new(ClarifierValue::CENTER);
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    CLARIFIER_VALUE.sender().send(clarifier);
 
     loop {
         let delta = CLARIFIER_VALUE_CMD.wait().await;

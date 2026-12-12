@@ -17,6 +17,8 @@ pub static NB_LEVEL_CMD: Signal<PlatformMutex, NbLevelCommand> = Signal::new();
 #[embassy_executor::task]
 pub async fn nb_level_arbiter_task() {
     let mut nb_level = NbLevel::new(0);
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    NB_LEVEL.sender().send(nb_level);
 
     loop {
         let new_val = match NB_LEVEL_CMD.wait().await {

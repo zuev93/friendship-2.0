@@ -12,6 +12,8 @@ pub static IF_GAIN_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[embassy_executor::task]
 pub async fn if_gain_arbiter_task() {
     let mut if_gain = IfGain::new(0);
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    IF_GAIN.sender().send(if_gain);
 
     loop {
         let delta = IF_GAIN_CMD.wait().await;

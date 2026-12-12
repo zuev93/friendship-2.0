@@ -5,7 +5,8 @@ use common::PlatformMutex;
 use embassy_sync::signal::Signal;
 
 use crate::app::{
-    events::{BAND, FREQUENCY, RSSI_FAST_MODE, SWEEP_REQUEST},
+    events::{BAND, FREQUENCY, RSSI_FAST_MODE, SWEEP_REQUEST, TUNED_FREQUENCY},
+    tasks::arbiters::Swept,
     types::{Band, Frequency, SweepRequest},
 };
 
@@ -29,12 +30,16 @@ pub static BAND_CMD: Signal<PlatformMutex, BandCommand> = Signal::new();
 #[instrumented(TaskId::FrequencyArbiter)]
 #[embassy_executor::task]
 pub async fn frequency_arbiter_task() {
-    let mut current_band = Band::Band20m;
-    let mut current_frequency: Frequency = 14_200_000;
-    let mut user_freq = current_frequency;
-    let mut sweep_active = false;
-
+    let mut band = Band::Band20m;
+    let mut freq = Swept::new(14_200_000 as Frequency);
     let mut sweep_request_rcv = SWEEP_REQUEST.receiver().unwrap();
+
+    // Publish the boot values: the panel and the hardware start from these,
+    // not from their own defaults (the panel showed 7.1 MHz until the first
+    // VFO detent jumped it to 14.2 MHz).
+    BAND.sender().send(band);
+    FREQUENCY.sender().send(freq.shown());
+    TUNED_FREQUENCY.sender().send(freq.active());
 
     loop {
         match select3(
@@ -45,63 +50,59 @@ pub async fn frequency_arbiter_task() {
         .await
         {
             Either3::First(cmd) => {
-                match cmd {
-                    FrequencyCommand::Delta(delta) => {
-                        current_frequency = current_frequency
-                            .saturating_add_signed(delta)
-                            .max(MIN_FREQ)
-                            .min(MAX_FREQ);
-                    }
-                    FrequencyCommand::SetAbsolute(freq) => {
-                        current_frequency = freq.max(MIN_FREQ).min(MAX_FREQ);
-                    }
-                }
-
-                let target_band = find_band_for_frequency(current_frequency);
-                if let Some(band) = target_band {
-                    if band != current_band {
-                        current_band = band;
-                        BAND.sender().send(current_band);
+                let next = match cmd {
+                    FrequencyCommand::Delta(delta) => freq.shown().saturating_add_signed(delta),
+                    FrequencyCommand::SetAbsolute(f) => f,
+                };
+                freq.set(next.clamp(MIN_FREQ, MAX_FREQ));
+                if let Some(b) = find_band_for_frequency(freq.shown()) {
+                    if b != band {
+                        band = b;
+                        BAND.sender().send(band);
                     }
                 }
-
-                user_freq = current_frequency;
-                FREQUENCY.sender().send(current_frequency);
+                FREQUENCY.sender().send(freq.shown());
+                if !freq.sweeping() {
+                    TUNED_FREQUENCY.sender().send(freq.active());
+                }
             }
             Either3::Second(cmd) => {
-                match cmd {
+                let next = match cmd {
                     BandCommand::Up => {
-                        current_band = current_band.next();
-                        current_frequency = current_band.lower_frequency();
+                        band = band.next();
+                        band.lower_frequency()
                     }
                     BandCommand::Down => {
-                        current_band = current_band.prev();
-                        current_frequency = current_band.upper_frequency();
+                        band = band.prev();
+                        band.upper_frequency()
                     }
-                    BandCommand::Set(band) => {
-                        current_band = band;
-                        current_frequency = current_band.lower_frequency();
+                    BandCommand::Set(b) => {
+                        band = b;
+                        band.lower_frequency()
                     }
+                };
+                freq.set(next);
+                BAND.sender().send(band);
+                FREQUENCY.sender().send(freq.shown());
+                if !freq.sweeping() {
+                    TUNED_FREQUENCY.sender().send(freq.active());
                 }
-
-                BAND.sender().send(current_band);
-                user_freq = current_frequency;
-                FREQUENCY.sender().send(current_frequency);
             }
-            Either3::Third(req) => match req {
-                SweepRequest::SetFrequency(freq) => {
-                    if !sweep_active {
-                        sweep_active = true;
-                        RSSI_FAST_MODE.sender().send(true);
+            Either3::Third(req) => {
+                match req {
+                    SweepRequest::SetFrequency(f) => {
+                        if !freq.sweeping() {
+                            RSSI_FAST_MODE.sender().send(true);
+                        }
+                        freq.sweep(Some(f));
                     }
-                    FREQUENCY.sender().send(freq);
+                    SweepRequest::Done => {
+                        freq.sweep(None);
+                        RSSI_FAST_MODE.sender().send(false);
+                    }
                 }
-                SweepRequest::Done => {
-                    sweep_active = false;
-                    RSSI_FAST_MODE.sender().send(false);
-                    FREQUENCY.sender().send(user_freq);
-                }
-            },
+                TUNED_FREQUENCY.sender().send(freq.active());
+            }
         }
     }
 }

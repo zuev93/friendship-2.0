@@ -12,6 +12,8 @@ pub static DSP_SHIFT_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[embassy_executor::task]
 pub async fn dsp_shift_arbiter_task() {
     let mut shift = DspShift::new(0);
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    DSP_PBT.sender().send(shift);
 
     loop {
         let delta = DSP_SHIFT_CMD.wait().await;

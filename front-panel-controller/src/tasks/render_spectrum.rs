@@ -16,7 +16,7 @@ use druzhba_front_panel_controller::state::row_clock::{
 };
 use druzhba_front_panel_controller::ui;
 use druzhba_front_panel_controller::ui::spectrum_screen::{
-    LegendPatch, ScopeMarks, SpectrumDirty, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer,
+    LegendPatch, ScopeDamage, ScopeMarks, SpectrumDirty, SpectrumLayout, SpectrumPaint, WaterfallDisplayBuffer,
     WaterfallRing,
 };
 use druzhba_front_panel_controller::ui::theme::Palette;
@@ -140,6 +140,7 @@ async fn render_spectrum_task(
         while let Some(s) = radio_rx.try_changed() {
             radio = Some(s);
         }
+        let marks_was = buf.marks();
         let marks_moved = match &radio {
             Some(s) => buf.set_marks(ScopeMarks::of(s, buf.center_freq(), buf.span_hz())),
             None => false,
@@ -155,6 +156,11 @@ async fn render_spectrum_task(
             || buf.span_hz() != last_span
             || buf.sweep_status() != last_sweep;
         let spectrum_dirty = !primed || new_real || clear_live || marks_moved;
+        // A retune that only moves the cursor or passband repaints the columns
+        // they cover, not the whole scope (a full scope is about 10 ms).
+        let scope_damage = (primed && marks_moved && !new_real && !clear_live)
+            .then(|| ScopeDamage::between(marks_was, buf.marks()))
+            .filter(|d| d.columns() <= SpectrumPartial::PARTIAL_SCOPE_MAX_COLUMNS);
         let dirty = SpectrumDirty {
             status: status_dirty,
             spectrum: spectrum_dirty,
@@ -214,14 +220,20 @@ async fn render_spectrum_task(
             if dirty.status {
                 SpectrumPaint::status_band(&mut display.fb, Palette::active(), &buf, false);
             }
-            if dirty.spectrum {
-                SpectrumPaint::spectrum_band(&mut display.fb, Palette::active(), &buf, &lut);
+            match (dirty.spectrum, &scope_damage) {
+                (true, Some(d)) => {
+                    SpectrumPaint::scope_damage(&mut display.fb, Palette::active(), &buf, &lut, d)
+                }
+                (true, None) => {
+                    SpectrumPaint::spectrum_band(&mut display.fb, Palette::active(), &buf, &lut)
+                }
+                (false, _) => {}
             }
             FrameTiming::record_render(
                 display.index(),
                 render_started.elapsed().as_micros() as u32,
             );
-            SpectrumPartial::present(&mut display, &dirty, &ring).await
+            SpectrumPartial::present(&mut display, &dirty, scope_damage.as_ref(), &ring).await
         };
 
         let ok = ok
@@ -257,6 +269,8 @@ struct SpectrumPartial;
 
 impl SpectrumPartial {
     const WATERFALL_PRESENT_CHUNK_ROWS: u16 = 20;
+    /// Past this a partial scope costs about as much as a full one.
+    const PARTIAL_SCOPE_MAX_COLUMNS: i32 = 160;
 
     fn write_newest_row(
         display: &mut crate::hardware::display::Display,
@@ -330,6 +344,7 @@ impl SpectrumPartial {
     async fn present(
         display: &mut crate::hardware::display::Display,
         dirty: &SpectrumDirty,
+        scope_damage: Option<&ScopeDamage>,
         ring: &WaterfallRing,
     ) -> bool {
         let width = SpectrumLayout::WIDTH;
@@ -337,20 +352,34 @@ impl SpectrumPartial {
         display.reset_spi_wait_us();
         let present_started = Instant::now();
         {
-            let mut bands = [(0u16, 0u16, 0u16, 0u16); 2];
+            let mut bands = [(0u16, 0u16, 0u16, 0u16); 5];
             let mut n = 0usize;
             if dirty.status {
                 bands[n] = (0, 0, width, SpectrumLayout::STATUS_H);
                 n += 1;
             }
-            if dirty.spectrum {
-                bands[n] = (
-                    0,
-                    SpectrumLayout::SPECTRUM_Y,
-                    width,
-                    SpectrumLayout::SPECTRUM_H,
-                );
-                n += 1;
+            match (dirty.spectrum, scope_damage) {
+                (true, Some(d)) => {
+                    for &(x0, x1) in d.spans() {
+                        bands[n] = (
+                            x0 as u16,
+                            SpectrumLayout::SPECTRUM_Y,
+                            (x1 - x0) as u16,
+                            SpectrumLayout::SPECTRUM_H,
+                        );
+                        n += 1;
+                    }
+                }
+                (true, None) => {
+                    bands[n] = (
+                        0,
+                        SpectrumLayout::SPECTRUM_Y,
+                        width,
+                        SpectrumLayout::SPECTRUM_H,
+                    );
+                    n += 1;
+                }
+                (false, _) => {}
             }
             if n > 0 && !display.present_regions(&bands[..n]).await {
                 return false;

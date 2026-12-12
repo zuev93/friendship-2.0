@@ -238,8 +238,18 @@ impl IfGain {
 pub struct ClarifierValue(i16);
 
 impl ClarifierValue {
+    /// 0 Hz. The raw range 0..=1000 is -5..=+5 kHz, 10 Hz per raw unit, as
+    /// the RIT/XIT legend shows it. The hardware used to apply `raw` itself as
+    /// Hz (0..+1 kHz), so the panel and the receiver disagreed.
+    pub const CENTER: i16 = ACCUMULATOR_MAX / 2;
+    pub const HZ_PER_RAW: i32 = 10;
+
     pub fn new(raw: i16) -> Self {
         Self(raw.clamp(0, ACCUMULATOR_MAX))
+    }
+
+    pub fn offset_hz(self) -> i32 {
+        (self.0 - Self::CENTER) as i32 * Self::HZ_PER_RAW
     }
 
     pub fn raw(self) -> i16 {

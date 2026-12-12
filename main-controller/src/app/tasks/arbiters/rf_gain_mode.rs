@@ -17,6 +17,8 @@ pub static RF_GAIN_MODE_CMD: Signal<PlatformMutex, RfGainModeCommand> = Signal::
 #[embassy_executor::task]
 pub async fn rf_gain_mode_arbiter_task() {
     let mut rf_gain_mode = RfGainMode::Normal;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    RF_GAIN_MODE.sender().send(rf_gain_mode);
 
     loop {
         let cmd = RF_GAIN_MODE_CMD.wait().await;

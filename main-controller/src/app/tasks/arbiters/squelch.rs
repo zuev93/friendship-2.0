@@ -18,6 +18,9 @@ pub static SQUELCH_CMD: Signal<PlatformMutex, SquelchCommand> = Signal::new();
 pub async fn squelch_arbiter_task() {
     let mut squelch = Squelch::new(0);
     let mut enabled = false;
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    SQUELCH.sender().send(squelch);
+    SQUELCH_ENABLED.sender().send(enabled);
 
     loop {
         let cmd = SQUELCH_CMD.wait().await;

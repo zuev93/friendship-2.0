@@ -60,6 +60,94 @@ pub struct ScopeMarks {
     pub pass: Option<(f32, f32)>,
 }
 
+/// Column spans of the scope that differ between two sets of marks, merged
+/// and clipped to the screen. A retune that only moves the marks repaints
+/// these instead of the whole scope.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct ScopeDamage {
+    spans: [(i32, i32); 4],
+    len: usize,
+}
+
+impl ScopeDamage {
+    /// Half-width of the cursor notch and line, plus anti-aliasing.
+    const CURSOR_REACH: i32 = 5;
+    /// Bracket and edge lines around a passband edge, plus anti-aliasing.
+    const EDGE_REACH: i32 = 3;
+
+    pub fn between(was: ScopeMarks, now: ScopeMarks) -> Self {
+        let mut d = Self::default();
+        if was.cursor != now.cursor {
+            for cx in [was.cursor, now.cursor].into_iter().flatten() {
+                let c = libm::floorf(cx) as i32;
+                d.add(c - Self::CURSOR_REACH, c + Self::CURSOR_REACH + 1);
+            }
+        }
+        match (was.pass, now.pass) {
+            (Some(a), Some(b)) if a == b => {}
+            (Some((a0, a1)), Some((b0, b1))) => {
+                // The tint and the bracket only change between the old and new edge.
+                d.add_between(a0, b0);
+                d.add_between(a1, b1);
+            }
+            (a, b) => {
+                for (p0, p1) in [a, b].into_iter().flatten() {
+                    d.add_between(p0, p1);
+                }
+            }
+        }
+        d
+    }
+
+    fn add_between(&mut self, a: f32, b: f32) {
+        let (lo, hi) = (a.min(b), a.max(b));
+        self.add(
+            libm::floorf(lo) as i32 - Self::EDGE_REACH,
+            libm::ceilf(hi) as i32 + Self::EDGE_REACH,
+        );
+    }
+
+    fn add(&mut self, x0: i32, x1: i32) {
+        let (mut x0, mut x1) = (x0.max(0), x1.min(DISPLAY_WIDTH as i32));
+        if x0 >= x1 {
+            return;
+        }
+        // Absorb every span this one touches, then insert it in order.
+        let mut kept = [(0, 0); 4];
+        let mut n = 0;
+        for &(a, b) in &self.spans[..self.len] {
+            if b < x0 || a > x1 {
+                kept[n] = (a, b);
+                n += 1;
+            } else {
+                x0 = x0.min(a);
+                x1 = x1.max(b);
+            }
+        }
+        if n == kept.len() {
+            // Out of slots: fold everything into one span.
+            let lo = kept.iter().map(|s| s.0).min().unwrap_or(x0).min(x0);
+            let hi = kept.iter().map(|s| s.1).max().unwrap_or(x1).max(x1);
+            self.spans[0] = (lo, hi);
+            self.len = 1;
+            return;
+        }
+        kept[n] = (x0, x1);
+        n += 1;
+        kept[..n].sort_unstable_by_key(|s| s.0);
+        self.spans = kept;
+        self.len = n;
+    }
+
+    pub fn spans(&self) -> &[(i32, i32)] {
+        &self.spans[..self.len]
+    }
+
+    pub fn columns(&self) -> i32 {
+        self.spans().iter().map(|(a, b)| b - a).sum()
+    }
+}
+
 impl ScopeMarks {
     pub fn of(s: &RadioState, center_hz: u32, span_hz: u32) -> Self {
         if span_hz == 0 {
@@ -354,7 +442,22 @@ impl Scope {
     const H: usize = SPECTRUM_HEIGHT as usize;
 
     pub fn render<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, lut: &WaterfallLut) {
+        Self::render_columns(s, p, buf, lut, 0, DISPLAY_WIDTH as i32);
+    }
+
+    /// The scope inside columns `x0..x1` only, pixel for pixel what a full
+    /// render puts there: every layer is per column, and the marks and strokes
+    /// are clipped rather than shortened.
+    pub fn render_columns<S: Surface>(
+        s: &mut S,
+        p: &Palette,
+        buf: &WaterfallDisplayBuffer,
+        lut: &WaterfallLut,
+        x0: i32,
+        x1: i32,
+    ) {
         let r = Self::AREA;
+        let cols = x0.max(0) as usize..x1.min(DISPLAY_WIDTH as i32).max(0) as usize;
         let floor = buf.floor();
         let bottom = floor - Self::BELOW_FLOOR_DB;
         let usable = (r.h() - 2) as f32;
@@ -387,13 +490,15 @@ impl Scope {
         let bins = buf.newest_line();
         let live = buf.current_live_start as usize..buf.current_live_end as usize;
 
-        let mut pen = Painter::new(s, r);
-        let mut ys = [r.y1 as f32 - 1.0; DISPLAY_WIDTH];
-        for x in 0..DISPLAY_WIDTH {
+        let mut pen = Painter::new(s, Rect::new(cols.start as i32, r.y0, cols.end as i32, r.y1));
+        let ys: [f32; DISPLAY_WIDTH] = core::array::from_fn(|x| match bins[x] {
+            NO_DATA => r.y1 as f32 - 1.0,
+            dbm => y_of(dbm as f32),
+        });
+        for x in cols.clone() {
             let dbm = bins[x];
             let has = dbm != NO_DATA;
-            let top = if has { y_of(dbm as f32) } else { r.y1 as f32 - 1.0 };
-            ys[x] = top;
+            let top = ys[x];
             let level = match (has, live.contains(&x)) {
                 (false, _) => 0,
                 (true, true) => AutoFloor::level(dbm, floor),
@@ -432,8 +537,8 @@ impl Scope {
             PEAK_EMPTY => r.y1 as f32 + 2.0,
             v => y_of(v as f32 / 2.0),
         });
-        Self::stroke(&mut pen, &peak, p.peak, 0.5);
-        Self::stroke(&mut pen, &ys, p.trace, 0.95);
+        Self::stroke(&mut pen, &peak, p.peak, 0.5, cols.clone());
+        Self::stroke(&mut pen, &ys, p.trace, 0.95, cols);
 
         let y0 = r.y0 as f32;
         if let Some((p0, p1)) = marks.pass {
@@ -452,9 +557,15 @@ impl Scope {
     /// One-pixel anti-aliased polyline drawn column by column: each column
     /// covers the vertical run from its neighbours' midpoints, softened at
     /// both ends. Much cheaper than a distance-field line per segment.
-    fn stroke<S: Surface>(pen: &mut Painter<S>, ys: &[f32; DISPLAY_WIDTH], c: Rgb, alpha: f32) {
+    fn stroke<S: Surface>(
+        pen: &mut Painter<S>,
+        ys: &[f32; DISPLAY_WIDTH],
+        c: Rgb,
+        alpha: f32,
+        cols: core::ops::Range<usize>,
+    ) {
         const HALF: f32 = 0.6;
-        for x in 0..DISPLAY_WIDTH {
+        for x in cols {
             let y = ys[x];
             let prev = if x > 0 { (ys[x - 1] + y) * 0.5 } else { y };
             let next = if x + 1 < DISPLAY_WIDTH { (ys[x + 1] + y) * 0.5 } else { y };
@@ -623,5 +734,18 @@ impl SpectrumPaint {
 
     pub fn spectrum_band<S: Surface>(s: &mut S, p: &Palette, buf: &WaterfallDisplayBuffer, lut: &WaterfallLut) {
         Scope::render(s, p, buf, lut);
+    }
+
+    /// Only the scope columns a marks move damaged.
+    pub fn scope_damage<S: Surface>(
+        s: &mut S,
+        p: &Palette,
+        buf: &WaterfallDisplayBuffer,
+        lut: &WaterfallLut,
+        damage: &ScopeDamage,
+    ) {
+        for &(x0, x1) in damage.spans() {
+            Scope::render_columns(s, p, buf, lut, x0, x1);
+        }
     }
 }

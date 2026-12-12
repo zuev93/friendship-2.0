@@ -12,6 +12,8 @@ pub static NR_LEVEL_CMD: Signal<PlatformMutex, i16> = Signal::new();
 #[embassy_executor::task]
 pub async fn nr_level_arbiter_task() {
     let mut nr_level = NrLevel::new(0);
+    // Boot value: the panel and the hardware start from it, not from their own defaults.
+    NR_LEVEL.sender().send(nr_level);
 
     loop {
         let delta = NR_LEVEL_CMD.wait().await;

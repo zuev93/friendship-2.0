@@ -57,12 +57,10 @@ pub async fn cursor_task() {
     let mut saved_value = SavedValue::None;
     let mut turned: i16 = 0;
 
-    let mut menu_encoder_rcv = MENU_ENCODER_EVENTS.receiver().unwrap();
-
     publish_cursor(cursor_index, false);
 
     loop {
-        let event = select(CURSOR_CMD.receive(), menu_encoder_rcv.changed()).await;
+        let event = select(CURSOR_CMD.receive(), MENU_ENCODER_EVENTS.receive()).await;
         match (mode, event) {
             (CursorMode::Browsing, Either::First(CursorCommand::Enter)) => {
                 saved_value = snapshot_value(cursor_index);

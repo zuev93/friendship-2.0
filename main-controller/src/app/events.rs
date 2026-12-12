@@ -24,6 +24,14 @@ pub static SWEEP_REQUEST: Watch<PlatformMutex, SweepRequest, 4> = Watch::new();
 pub static SWEEP_ACTIVE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static RSSI_FAST_MODE: Watch<PlatformMutex, bool, 4> = Watch::new();
 pub static IF_GAIN_MODE: Watch<PlatformMutex, IfGainMode, 8> = Watch::new();
+// FREQUENCY, FILTER and IF_GAIN_MODE are the operator's settings: the panel,
+// CAT, scan and the sweep scheduler follow them. The hardware follows these
+// three, which equal them except while a waterfall sweep retunes the receiver
+// (see `arbiters::Swept`). One watch for both made the panel show every sweep
+// bin as a frequency jump and the forced Wide filter as a BW jump.
+pub static TUNED_FREQUENCY: Watch<PlatformMutex, Frequency, 4> = Watch::new();
+pub static ACTIVE_FILTER: Watch<PlatformMutex, FilterType, 4> = Watch::new();
+pub static ACTIVE_IF_GAIN_MODE: Watch<PlatformMutex, IfGainMode, 2> = Watch::new();
 pub static WATERFALL_LINE: Watch<PlatformMutex, WaterfallLine, 4> = Watch::new();
 pub static WATERFALL_SPAN: Watch<PlatformMutex, u32, 4> = Watch::new();
 pub static SWEEP_DATA: Watch<PlatformMutex, WaterfallLine, 4> = Watch::new();
