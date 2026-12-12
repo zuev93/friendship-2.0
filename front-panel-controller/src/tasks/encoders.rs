@@ -7,6 +7,7 @@ use crate::hardware::{QeiEncoder, QeiEncoders, SoftwareEncoder, SoftwareEncoders
 use druzhba_front_panel_controller::state::output::{
     EncoderDirection, EncoderEvent, OutputEvent, OUTPUT_EVENTS,
 };
+use druzhba_front_panel_controller::state::quadrature::SoftQuadratureDecoder;
 
 pub fn spawn_tasks(
     spawner: SendSpawner,
@@ -67,37 +68,36 @@ async fn qei_encoders_task(mut encoders: heapless::Vec<QeiEncoder, 3>) {
 #[embassy_executor::task]
 async fn software_encoders_task(mut encoders: heapless::Vec<SoftwareEncoder, 6>) {
     let qei_count = 3;
-    let mut last_stable = [false; 6];
-    let mut directions = [EncoderDirection::Clockwise; 6];
-    let mut middle_passed = [false; 6];
+    let mut decoders = [SoftQuadratureDecoder::new(); 6];
+
+    for (i, encoder) in encoders.iter_mut().enumerate() {
+        let a = encoder.channel_a.is_high();
+        let b = encoder.channel_b.is_high();
+        decoders[i] = SoftQuadratureDecoder::from_pins(a, b);
+    }
 
     loop {
         Timer::after(SOFT_ENCODER_POLL_INTERVAL).await;
 
         for (i, encoder) in encoders.iter_mut().enumerate() {
-            let clk = encoder.channel_a.is_high();
-            let dt = encoder.channel_b.is_high();
-
-            if clk == dt {
-                if middle_passed[i] {
-                    OUTPUT_EVENTS
-                        .send(OutputEvent::Encoder(EncoderEvent {
-                            id: (qei_count + i) as u8,
-                            direction: directions[i],
-                            steps: 1,
-                        }))
-                        .await;
-                    last_stable[i] = clk;
-                    middle_passed[i] = false;
-                }
-            } else {
-                middle_passed[i] = true;
-                if clk != last_stable[i] {
-                    directions[i] = EncoderDirection::Clockwise;
-                } else {
-                    directions[i] = EncoderDirection::CounterClockwise;
-                }
+            let a = encoder.channel_a.is_high();
+            let b = encoder.channel_b.is_high();
+            let steps = decoders[i].update(a, b);
+            if steps == 0 {
+                continue;
             }
+
+            OUTPUT_EVENTS
+                .send(OutputEvent::Encoder(EncoderEvent {
+                    id: (qei_count + i) as u8,
+                    direction: if steps > 0 {
+                        EncoderDirection::Clockwise
+                    } else {
+                        EncoderDirection::CounterClockwise
+                    },
+                    steps: steps.unsigned_abs() as i8,
+                }))
+                .await;
         }
     }
 }

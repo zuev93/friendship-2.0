@@ -5,4 +5,5 @@ pub mod input;
 pub mod menu;
 pub mod menu_model;
 pub mod output;
+pub mod quadrature;
 pub mod row_clock;
